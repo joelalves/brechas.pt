@@ -1,5 +1,5 @@
 ---
-import { categorias, dadosParaFiltro, dadosEmDestaque, categoriaDe } from '../data/categorias'
+import { categorias, dadosEmDestaque, categoriaDe } from '../data/categorias'
 import Layout from './Layout.astro'
 import Icon from './Icon.astro'
 import Grafico from './Grafico.astro'
@@ -83,7 +83,6 @@ const agora = Date.parse(hoje())
 const recentes = todas
   .filter((f) => ['Muito alto', 'Alto'].includes(f.risco) && agora - Date.parse(f.data) < 30 * 86400000)
   .slice(0, 4)
-const gruposDados = todas.map((f) => dadosParaFiltro(f.dados))
 const explorar = [
   ['Setor', 'setor', todas.map((f) => f.setor)],
   ['Dados em causa', 'dados', todas.flatMap((f) => f.dados)],
@@ -395,74 +394,16 @@ const explorar = [
             </div>
           ))}
         </div>
-        <h3 class="titulo-categorias" id="tipos-de-dados">
-          Tipos de dados expostos
-        </h3>
-        <div class="categorias">
-          {categorias.map((c) => (
-            <a
-              href={caminho(new URLSearchParams({ dados: c.nome })) + '#registo'}
-              aria-current={params.get('dados') === c.nome ? 'page' : undefined}
-            >
-              <Icon name={c.id} size={20} /> {c.nome}
-              <span>{gruposDados.filter((ds) => ds.includes(c.nome)).length}</span>
-            </a>
-          ))}
-        </div>
       </section>
     )}
   </div>
 </Layout>
 <style>
-  .titulo-categorias {
-    margin-top: 30px;
-  }
-  .categorias {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-    margin-top: 12px;
-  }
-  @media (max-width: 900px) {
-    .categorias {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-  @media (max-width: 600px) {
-    .categorias {
-      grid-template-columns: 1fr;
-    }
-  }
   .resumo :global(svg) {
     color: var(--green);
     vertical-align: -2px;
     margin-right: 2px;
   }
-  .categorias a {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 12px 15px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    font-size: 15px;
-    text-decoration: none;
-    background: var(--surface);
-  }
-  .categorias a:hover,
-  .categorias a[aria-current] {
-    color: var(--green);
-    border-color: currentColor;
-  }
-  .categorias a :global(svg) {
-    color: var(--green);
-  }
-  .categorias span {
-    margin-left: auto;
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-  }
-
   .alerta-editorial {
     display: grid;
     gap: 0.25rem;

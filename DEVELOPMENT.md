@@ -6,7 +6,7 @@ A branch `dev` integra as alterações do projeto original até [9068234](https:
 
 | Área | O que comparar com a produção |
 | --- | --- |
-| Registo | Os seis filtros em **Dados** e os atalhos com ícones em **Explorar o registo**. Os totais mostram as notícias do registo, sem alegações em investigação. |
+| Registo | Os seis tipos de dados encontram-se em **Filtros → Dados**. A lista destaca o dado selecionado em cada resultado. |
 | Notícias | Ligações aos novos guias para nome de utilizador, mensagens privadas, dados económicos, denúncias ou sanções, IP ou localização e assinatura. Os termos originais das fontes mantêm-se nas exportações. |
 | Rodapé | Ligações à Guatemala, ao Panamá e ao projeto de origem em Espanha. |
 | Identidade visual | Sete logótipos adicionais, sem importar incidentes espanhóis. |
