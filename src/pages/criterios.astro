@@ -13,6 +13,25 @@ import { riesgos } from '../data/registro'
       Portugal. Uma falha de serviço, por si só, não prova uma fuga de dados. Este projeto independente não
       representa as autoridades portuguesas.
     </p>
+    <h2 id="recolha">O que significa «Por validar»?</h2>
+    <p>
+      Publicamos automaticamente fichas com uma fonte identificada e sinais de exposição de dados em Portugal.
+      A indicação «Por validar» significa que a equipa ainda não reviu a ficha. A recolha pode interpretar mal
+      um aviso ou juntar incidentes distintos. Confirma os detalhes nas fontes antes de agir.
+    </p>
+    <p>
+      Todos os dias consultamos os canais RSS da RTP, do ECO, do Pplware e do SAPO TEK. Procuramos referências
+      recentes a entidades e serviços com ligação a Portugal. Também usamos os metadados públicos de
+      incidentes verificados em domínios .pt do
+      <a href="https://haveibeenpwned.com/" rel="noreferrer">
+        Have I Been Pwned
+      </a>
+      . Adaptamos as categorias de dados para português ao abrigo da
+      <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">
+        licença CC BY 4.0
+      </a>
+      . As regras podem deixar casos de fora.
+    </p>
     <h2>Como se valida uma notícia?</h2>
     <p>
       A equipa confere a entidade, a data e o impacto descrito em comunicados, avisos oficiais ou notícias com
@@ -26,8 +45,9 @@ import { riesgos } from '../data/registro'
     </p>
     <h2 id="risco">Como se estima o risco?</h2>
     <p>
-      É uma avaliação editorial das consequências possíveis para as pessoas, sujeita a revisão. A
-      sensibilidade dos dados e a possibilidade de os combinar pesam mais do que o número de registos.
+      Nas fichas automáticas, a estimativa inicial segue regras baseadas nos tipos de dados identificados. A
+      equipa pode alterar essa avaliação durante a revisão. A sensibilidade dos dados e a possibilidade de os
+      combinar pesam mais do que o número de registos.
     </p>
     <dl>
       {[
@@ -35,6 +55,7 @@ import { riesgos } from '../data/registro'
         'Combinação de identificadores, contactos ou documentos que facilita fraude dirigida.',
         'Contactos ou informação operacional que pode facilitar mensagens fraudulentas, com impacto ainda limitado ou em apuramento.',
         'Informação pouco sensível e de alcance restrito, com poucas possibilidades de abuso conhecidas.',
+        'A fonte ainda não permite estimar as consequências com confiança.',
       ].map((t, i) => (
         <div>
           <dt>{riesgos[i]}</dt>

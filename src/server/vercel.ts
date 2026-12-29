@@ -103,14 +103,16 @@ async function guardar(db: Base, anterior?: Leitura) {
 
 // Cada pedido trabalha sobre uma cópia em memória. Só há confirmação após a escrita
 // condicional. Um conflito exige nova leitura, sem repetir decisões automaticamente.
-export async function abrirEdicao(segredo: string) {
+export const abrirEdicao = (segredo: string) => abrirEscrita(segredo)
+export const abrirRecolha = () => abrirEscrita()
+async function abrirEscrita(segredo?: string) {
   const atual = await obter()
   if (atual?.statusCode === 304) throw new Indisponivel()
   const db = abrir(':memory:')
   try {
     if (atual) db.deserialize(atual.dados)
     else for (const ficha of amostra) criar(db, ficha, 'importação')
-    await sincronizarEditor(db, segredo)
+    if (segredo !== undefined) await sincronizarEditor(db, segredo)
     const alteracoes = () => Number(db.prepare('SELECT total_changes() AS n').get()!.n)
     const inicio = alteracoes()
     return {

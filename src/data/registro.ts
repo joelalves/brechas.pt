@@ -1,9 +1,17 @@
 import { enlaceWeb } from './enlace-web.ts'
 import { normalizar, palabras, contiene } from './busqueda.ts'
 
-export const riesgos = ['Muito alto', 'Alto', 'Médio', 'Baixo'] as const
+export const riesgos = ['Muito alto', 'Alto', 'Médio', 'Baixo', 'Por avaliar'] as const
 export const certezas = ['Exposição confirmada', 'Alcance em análise', 'Exposição por confirmar'] as const
-export const estados = ['Rascunho', 'Em revisão', 'Aprovada', 'Publicada', 'Rejeitada', 'Retirada'] as const
+export const estados = [
+  'Rascunho',
+  'Em revisão',
+  'Aprovada',
+  'Por validar',
+  'Publicada',
+  'Rejeitada',
+  'Retirada',
+] as const
 export type Estado = (typeof estados)[number]
 export type Riesgo = (typeof riesgos)[number]
 export interface Ficha {
@@ -23,6 +31,7 @@ export interface Ficha {
   canal: string
 }
 export interface Publicacao extends Ficha {
+  automatica?: boolean
   id: string
   publicada: string
 }

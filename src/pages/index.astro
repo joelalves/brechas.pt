@@ -128,7 +128,9 @@ const ativas = q || opcoes.some((op) => params.get(op.nome)) || params.get('orde
             <div class="entity">
               <Entidade nome={f.entidade} />
               <div>
-                <strong>{f.entidade}</strong>
+                <strong>
+                  {f.entidade} {f.automatica && <small class="auto">Por validar</small>}
+                </strong>
                 <span>{f.titulo}</span>
               </div>
             </div>
@@ -174,10 +176,7 @@ const ativas = q || opcoes.some((op) => params.get(op.nome)) || params.get('orde
       </div>
     ) : (
       <>
-        <p class="muted">
-          Ainda não há notícias publicadas. A equipa editorial verifica as fontes de cada caso antes de o
-          divulgar.
-        </p>
+        <p class="muted">Ainda não há notícias publicadas. As próximas recolhas vão aparecer aqui.</p>
         <div class="directory apoio">
           <a class="box case-link" href="/verificar">
             <Icon name="escudo" size={27} />

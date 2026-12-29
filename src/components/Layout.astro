@@ -66,6 +66,21 @@ const demo = process.env.BRECHAS_DEMO === '1'
       <slot />
     </main>
     <footer>
+      {(sessao ||
+        Astro.locals.publicacoes?.some((f) =>
+          f.fontes.some((url) => url.startsWith('https://haveibeenpwned.com/')),
+        )) && (
+        <p class="wrap credit">
+          Inclui dados adaptados do{' '}
+          <a href="https://haveibeenpwned.com/" rel="noreferrer">
+            Have I Been Pwned
+          </a>{' '}
+          ·{' '}
+          <a href="https://creativecommons.org/licenses/by/4.0/" rel="noreferrer">
+            CC BY 4.0
+          </a>
+        </p>
+      )}
       <div class="wrap foot">
         <span>
           <b>brechas.pt</b> <span class="sep">/</span>{' '}

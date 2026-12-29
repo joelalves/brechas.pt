@@ -72,10 +72,37 @@ export function criar(db: Base, f: Ficha, autor: string) {
     return id
   })
 }
+// Só o importador pode usar esta via. Não é uma ação aceite no formulário editorial.
+// A transação da recolha inclui ainda a deduplicação e o registo da execução.
+export function publicarAutomaticamente(db: Base, f: Ficha, original?: Registo) {
+  validar(f)
+  const data = new Date().toISOString()
+  const id = original?.id ?? identificador(f.entidade) + '-' + randomUUID().slice(0, 8)
+  const json = JSON.stringify(f)
+  const visivel = JSON.stringify({ ...f, automatica: true })
+  if (original) {
+    const resultado = db
+      .prepare(
+        `UPDATE fichas SET estado='Por validar', versao=2, publicada=?, atualizada=?, visivel=?
+      WHERE id=? AND estado='Rascunho' AND versao=1 AND trabalho=? AND publicada IS NULL
+      AND EXISTS(SELECT 1 FROM historico WHERE ficha=? AND versao=1 AND autor='importação')`,
+      )
+      .run(data, data, visivel, id, json, id)
+    if (!resultado.changes) return
+  } else {
+    db.prepare(
+      `INSERT INTO fichas(id,estado,versao,trabalho,atualizada,visivel,publicada)
+      VALUES (?,'Por validar',1,?,?,?,?)`,
+    ).run(id, json, data, visivel, data)
+  }
+  anotar(db, id, original ? 2 : 1, 'recolha automática', data, 'Publicação automática')
+  return id
+}
+
 type Decisao = { acao: string; ficha?: Ficha; motivo?: string; conferido?: boolean }
 const passos: Record<string, { de: Estado[]; para: Estado; evento: string }> = {
   guardar: {
-    de: ['Rascunho', 'Rejeitada', 'Aprovada', 'Publicada', 'Retirada', 'Em revisão'],
+    de: ['Rascunho', 'Rejeitada', 'Aprovada', 'Publicada', 'Retirada', 'Em revisão', 'Por validar'],
     para: 'Rascunho',
     evento: 'Edição',
   },
@@ -83,6 +110,12 @@ const passos: Record<string, { de: Estado[]; para: Estado; evento: string }> = {
   aprovar: { de: ['Em revisão'], para: 'Aprovada', evento: 'Aprovação' },
   rejeitar: { de: ['Em revisão'], para: 'Rejeitada', evento: 'Rejeição' },
   publicar: { de: ['Aprovada'], para: 'Publicada', evento: 'Publicação' },
+  validar: { de: ['Por validar'], para: 'Publicada', evento: 'Validação editorial' },
+  corrigir: {
+    de: ['Por validar', 'Publicada', 'Rascunho', 'Aprovada', 'Rejeitada', 'Em revisão'],
+    para: 'Publicada',
+    evento: 'Correção validada e publicada',
+  },
   retirar: { de: [], para: 'Retirada', evento: 'Retirada' },
 }
 export function alterar(db: Base, id: string, versao: number, autor: string, d: Decisao) {
@@ -93,22 +126,23 @@ export function alterar(db: Base, id: string, versao: number, autor: string, d: 
     const passo = Object.hasOwn(passos, d.acao) ? passos[d.acao] : undefined
     if (!passo || !(d.acao === 'retirar' ? r.publicada : passo.de.includes(r.estado)))
       throw new ErroEditorial('Esta decisão não está disponível no estado atual.')
-    if (d.acao === 'aprovar' && !d.conferido)
+    if (d.acao === 'corrigir' && !r.publicada) throw new ErroEditorial('A notícia não está pública.')
+    if (['aprovar', 'validar', 'corrigir'].includes(d.acao) && !d.conferido)
       throw new ErroEditorial('Confirma que verificaste as fontes e as recomendações.')
     const motivo = d.motivo?.trim() || ''
     if (['rejeitar', 'retirar'].includes(d.acao) && (!motivo || motivo.length > 700))
       throw new ErroEditorial('Indica um motivo interno com 1 a 700 caracteres.')
-    const ficha = d.acao === 'guardar' ? d.ficha : r.trabalho
+    const ficha = ['guardar', 'corrigir'].includes(d.acao) ? d.ficha : r.trabalho
     if (!ficha) throw new ErroEditorial('Não foi possível ler a notícia.')
-    validar(ficha, ['rever', 'aprovar', 'publicar'].includes(d.acao))
+    validar(ficha, ['rever', 'aprovar', 'publicar', 'validar', 'corrigir'].includes(d.acao))
     const data = new Date().toISOString()
     const json = JSON.stringify(ficha)
     db.prepare(
       `UPDATE fichas SET trabalho=?, estado=?, versao=versao+1, atualizada=?,
-      visivel=CASE ? WHEN 'publicar' THEN ? WHEN 'retirar' THEN NULL ELSE visivel END,
+      visivel=CASE WHEN ? IN ('publicar','validar','corrigir') THEN ? WHEN ?='retirar' THEN NULL ELSE visivel END,
       publicada=CASE ? WHEN 'publicar' THEN ? WHEN 'retirar' THEN NULL ELSE publicada END
       WHERE id=?`,
-    ).run(json, passo.para, data, d.acao, json, d.acao, data, id)
+    ).run(json, passo.para, data, d.acao, json, d.acao, d.acao, data, id)
     anotar(db, id, versao + 1, autor, data, passo.evento, motivo)
   })
 }

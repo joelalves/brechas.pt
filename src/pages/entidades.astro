@@ -27,7 +27,7 @@ const grupos = Map.groupBy(lista, (f) => f.entidade)
                 <small>
                   {fecha(f.data, true)} · {f.setor}
                 </small>
-                {f.titulo}
+                {f.titulo} {f.automatica && <small class="auto">Por validar</small>}
               </span>
               <Icon name="direita" />
             </a>

@@ -13,7 +13,7 @@ const db = Astro.locals.db!
 const r = nova ? null : obter(db, id)
 if (!nova && !r) return Astro.rewrite('/404')
 const form = Astro.locals.form
-const envio = form?.get('acao') === 'guardar'
+const envio = ['guardar', 'corrigir'].includes(form?.get('acao') || '')
 const editar = nova || Astro.url.searchParams.has('editar') || envio
 const ficha = envio ? lerFicha(form!) : (r?.trabalho ?? lerFicha(new URLSearchParams()))
 const versao = r?.versao ?? 0
@@ -21,7 +21,7 @@ let erro = ''
 let conflito = false
 if (form) {
   try {
-    if (nova && !envio) throw new ErroEditorial('Guarda um rascunho para começar.')
+    if (nova && form.get('acao') !== 'guardar') throw new ErroEditorial('Guarda um rascunho para começar.')
     if (nova) return Astro.redirect('/admin/' + criar(db, ficha, s.conta), 303)
     alterar(db, id, Number(form.get('versao')), s.conta, {
       acao: form.get('acao') || '',
@@ -60,13 +60,15 @@ const ultima = eventos[0]
   )}
   {r?.publicada && (
     <p class="info">
-      {editar || r.estado !== 'Publicada'
-        ? 'A versão anterior continuará pública até nova publicação ou retirada.'
-        : 'A notícia está pública.'}{' '}
+      {r.estado === 'Por validar'
+        ? 'A notícia foi publicada automaticamente e aguarda validação editorial.'
+        : editar || r.estado !== 'Publicada'
+          ? 'A versão anterior continuará pública até nova publicação ou retirada.'
+          : 'A notícia está pública e validada.'}{' '}
       <a href={'/brecha/' + id}>Ver no registo</a>
     </p>
   )}
-  {editar && !conflito && <Editor f={ficha} versao={versao} csrf={s.csrf} />}
+  {editar && !conflito && <Editor f={ficha} versao={versao} csrf={s.csrf} publica={!!r?.publicada} />}
   {!editar && r && (
     <>
       <div class="box review">
@@ -75,6 +77,19 @@ const ultima = eventos[0]
           <a href={link + '?editar=1'}>Editar notícia</a>
         </div>
         {ultima?.motivo && <p class="reason">Motivo interno · {ultima.motivo}</p>}
+        {r.estado === 'Por validar' && (
+          <form method="post" class="stack">
+            <input type="hidden" name="csrf" value={s.csrf} />
+            <input type="hidden" name="versao" value={versao} />
+            <label class="check">
+              <input type="checkbox" required name="conferido" value="sim" /> Confirmei a entidade, as fontes,
+              a data, o impacto e as recomendações.
+            </label>
+            <button class="btn primary" name="acao" value="validar">
+              Validar notícia publicada
+            </button>
+          </form>
+        )}
         {r.estado === 'Rascunho' && (
           <p>Confere a pré-visualização e envia a notícia para validação. Os rascunhos não são públicos.</p>
         )}

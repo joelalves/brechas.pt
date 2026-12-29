@@ -4,7 +4,16 @@ import Icon from '../../components/Icon.astro'
 import { painel } from '../../server/editorial'
 import { estados, instante } from '../../data/registro'
 import { normalizar } from '../../data/busqueda'
-if (!Astro.locals.sessao) return Astro.redirect('/admin/entrar')
+import { recolher } from '../../server/fontes'
+import { integrar, relatorios } from '../../server/recolha'
+const s = Astro.locals.sessao
+if (!s) return Astro.redirect('/admin/entrar')
+if (Astro.locals.form?.get('acao') === 'recolher') {
+  integrar(Astro.locals.db!, await recolher(), 'manual')
+  return Astro.redirect('/admin#recolha', 303)
+}
+const [ultima, ...anteriores] = relatorios(Astro.locals.db!)
+const pendentes = 'Por validar'
 const todas = painel(Astro.locals.db!)
 const estado = Astro.url.searchParams.get('estado') || ''
 const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 100)
@@ -18,7 +27,7 @@ const lista = todas.filter(
 <Layout title="Painel editorial">
   <section class="subpage">
     <div class="overline">
-      <Icon name="candado" /> Backoffice · {Astro.locals.sessao.conta}
+      <Icon name="candado" /> Backoffice · {s.conta}
     </div>
     <div class="between">
       <h1>Notícias</h1>
@@ -27,7 +36,64 @@ const lista = todas.filter(
         Nova notícia
       </a>
     </div>
-    <form method="get" class="filters admin-filters">
+    <section class="box coleta" id="recolha" aria-label="Recolha automática">
+      <div class="between">
+        <div>
+          <h2>Recolha automática</h2>
+          <p class="fine muted">
+            {import.meta.env.BRECHAS_VERCEL && process.env.CRON_SECRET
+              ? 'Todos os dias entre as 07h00 e as 08h00 UTC.'
+              : 'Execução manual disponível.'}{' '}
+            As notícias ficam públicas com a indicação «Por validar».
+          </p>
+        </div>
+        <form method="post" action="/admin">
+          <input type="hidden" name="csrf" value={s.csrf} />
+          <button class="btn" name="acao" value="recolher">
+            Recolher agora
+          </button>
+        </form>
+      </div>
+      {ultima && (
+        <>
+          <p class="fine">
+            Última recolha {ultima.iniciativa} · {instante(ultima.quando)} · {ultima.publicadas} publicadas ·{' '}
+            {ultima.repetidas} referências repetidas
+          </p>
+          {ultima.fontes.some((f) => f.falhou) && (
+            <p role="status" class="erro">
+              Falha na consulta de{' '}
+              {ultima.fontes
+                .filter((f) => f.falhou)
+                .map((f) => f.nome)
+                .join(', ')}
+              .
+            </p>
+          )}
+          <details>
+            <summary>Fontes e histórico</summary>
+            <ul>
+              {ultima.fontes.map((f) => (
+                <li>
+                  {f.nome} ·{' '}
+                  {f.falhou ? 'indisponível' : f.lidas + ' entradas, ' + f.selecionadas + ' selecionadas'}
+                </li>
+              ))}
+            </ul>
+            {anteriores.map((r) => (
+              <p>
+                {instante(r.quando)} · {r.iniciativa} · {r.publicadas} publicadas ·{' '}
+                {r.fontes.filter((f) => f.falhou).length} fontes indisponíveis
+              </p>
+            ))}
+          </details>
+        </>
+      )}
+      <a class="textlink" href={'/admin?estado=' + encodeURIComponent(pendentes) + '#lista'}>
+        Por validar ({todas.filter((r) => r.estado === pendentes).length}) <Icon name="direita" size={16} />
+      </a>
+    </section>
+    <form method="get" id="lista" class="filters admin-filters">
       <label class="search">
         <Icon name="pesquisar" />
         <input
@@ -62,7 +128,10 @@ const lista = todas.filter(
         </span>
         <span>
           <span class="status">{r.estado}</span>
-          {r.publicada && r.estado !== 'Publicada' && <small>Versão anterior visível</small>}
+          {r.publicada && r.estado === 'Por validar' && <small>Publicação automática</small>}
+          {r.publicada && !['Publicada', 'Por validar'].includes(r.estado) && (
+            <small>Versão anterior visível</small>
+          )}
         </span>
         <small>{instante(r.atualizada)}</small>
         <Icon name="direita" />

@@ -29,7 +29,7 @@ const outras = cercanas(
             <small>
               {o.entidade} · {fecha(o.data, true)}
             </small>
-            {o.titulo}
+            {o.titulo} {o.automatica && <small class="auto">Por validar</small>}
           </span>
           <Icon name="direita" />
         </a>

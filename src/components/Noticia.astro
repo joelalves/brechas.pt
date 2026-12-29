@@ -4,7 +4,7 @@ import Verificar from './Verificar.astro'
 import Icon from './Icon.astro'
 import Riesgo from './Riesgo.astro'
 import Entidade from './Entidade.astro'
-const { f, previa = false } = Astro.props as { f: Ficha; previa?: boolean }
+const { f, previa = false } = Astro.props as { f: Ficha & { automatica?: boolean }; previa?: boolean }
 const passos = (texto: string) =>
   texto
     .split('\n')
@@ -20,6 +20,15 @@ const passos = (texto: string) =>
       <span>{f.setor}</span>
     </div>
     {previa ? <h2>{f.titulo}</h2> : <h1>{f.titulo}</h1>}
+    {f.automatica && (
+      <p class="aviso-auto">
+        <b>Por validar</b> · Esta ficha foi publicada automaticamente. Consulta as{' '}
+        <a href="#fontes">fontes</a> para confirmar os detalhes.
+      </p>
+    )}
+    {!previa && !f.automatica && !Astro.locals.demonstracao && process.env.BRECHAS_DEMO !== '1' && (
+      <p class="revista">Validada pela equipa editorial</p>
+    )}
     <div class="meta">
       {f.data && <time datetime={f.data}>Divulgação · {fecha(f.data)}</time>}
       <span>{f.certeza}</span>
@@ -71,7 +80,7 @@ const passos = (texto: string) =>
           <li>{s}</li>
         ))}
       </ul>
-      <h2>Fontes públicas</h2>
+      <h2 id="fontes">Fontes públicas</h2>
       <ol class="sources">
         {f.fontes.map((url) => (
           <li>

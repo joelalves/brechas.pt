@@ -9,4 +9,4 @@ for (const f of amostra) {
   criar(db, f, 'importação')
   total++
 }
-console.log('Rascunhos importados — ' + total + '. A publicação requer validação no backoffice.')
+console.log('Rascunhos importados — ' + total + '. A próxima recolha publica as fichas iniciais intactas.')

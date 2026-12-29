@@ -1,6 +1,6 @@
 # brechas.pt
 
-Registo independente de incidentes com possível impacto em dados pessoais em Portugal. Podes procurar uma entidade, consultar as fontes de uma notícia e perceber que medidas tomar. A equipa editorial valida cada ficha antes da publicação.
+Registo independente de incidentes com possível impacto em dados pessoais em Portugal. Podes procurar uma entidade, consultar as fontes de uma notícia e perceber que medidas tomar. As notícias recolhidas automaticamente ficam públicas com a indicação «Por validar» até à revisão editorial.
 
 [Site em produção](https://brechas-pt.vercel.app/) · [Casos de uso](docs/CASOS-DE-USO.md) · [Exemplo de notícia](docs/noticia.png) · [Backoffice em revisão](docs/revisao.png) · [Guia técnico](DEVELOPMENT.md)
 
@@ -25,13 +25,19 @@ Abre o [registo local](http://127.0.0.1:4321/) e o [backoffice](http://127.0.0.1
 
 A demonstração inclui seis fichas com fontes públicas sobre Dominios.pt, Universidade da Madeira, EPAL, Worten, CTT e TAP Air Portugal. Os níveis de risco são avaliações editoriais. As medidas propostas visam reduzir o risco e não atribuem causas sem confirmação.
 
-## Percurso de uma notícia
+## Recolha automática
+
+Um processo diário na Vercel consulta a RTP, o ECO, o Pplware, o SAPO TEK e os metadados públicos do Have I Been Pwned. A [configuração da recolha](docs/VERCEL.md#recolha-diária) explica a seleção, a deduplicação e os limites.
+
+No [painel editorial](https://brechas-pt.vercel.app/admin), abre **Por validar**. Podes validar a ficha visível, corrigi-la com **Validar e publicar alterações**, guardar uma revisão privada ou retirar a notícia. **Recolher agora** permite antecipar a execução. O painel indica a última execução e eventuais falhas por fonte.
+
+## Criar uma notícia manualmente
 
 1. Em **Nova notícia**, introduz o título e a entidade para guardar um rascunho.
 2. Acrescenta a data de divulgação, o setor, o risco estimado, o grau de confirmação, os tipos de dados, os factos e o impacto. Inclui pelo menos uma fonte HTTPS.
 3. Preenche as medidas para a organização, os cuidados ao alcance dos utilizadores e as ações imediatas. Se existir, indica o canal oficial de apoio ou de verificação.
 4. Confere a pré-visualização e seleciona **Enviar para revisão**. Verifica as fontes e os destinos das ligações. Podes rejeitar a notícia com um motivo interno ou confirmar a revisão e aprovar.
-5. Seleciona **Publicar notícia**. Uma correção fica privada até nova aprovação e publicação. A retirada exige um motivo e remove imediatamente a ficha do registo público.
+5. Seleciona **Publicar notícia**. Se escolheres **Guardar rascunho**, só a versão anterior continua pública. A retirada exige um motivo e remove imediatamente a ficha do registo público.
 
 É possível usar contas diferentes ou gerir o ciclo com uma única conta. O painel permite procurar por título e entidade, filtrar por estado e consultar o histórico de decisões.
 
@@ -46,7 +52,7 @@ npm run build
 npm start
 ```
 
-O registo começa vazio até publicares a primeira notícia. As fichas e as contas ficam em `var/brechas.sqlite` por omissão. O [guia técnico](DEVELOPMENT.md) explica como mudar a localização, configurar HTTPS, criar cópias de segurança e correr os testes.
+O registo começa vazio até à primeira publicação ou recolha. As fichas e as contas ficam em `var/brechas.sqlite` por omissão. O [guia técnico](DEVELOPMENT.md) explica como mudar a localização, configurar HTTPS, criar cópias de segurança e correr os testes.
 
 ## Privacidade e correções
 

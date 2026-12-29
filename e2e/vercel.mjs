@@ -23,13 +23,15 @@ delete process.env.BRECHAS_ORIGIN
 delete process.env.BRECHAS_ADMIN_PASSWORD
 delete process.env.BLOB_STORE_ID
 delete process.env.BLOB_READ_WRITE_TOKEN
+delete process.env.CRON_SECRET
 process.env.VERCEL_PROJECT_PRODUCTION_URL = host
 process.env.VERCEL_ENV = 'production'
 const { default: app } = await import(new URL(config.handler, pasta))
 let cookie = '',
   csrf = ''
-async function pedido(path, campos) {
+async function pedido(path, campos, auth) {
   const headers = { host, 'x-forwarded-proto': 'https', 'x-forwarded-for': '192.0.2.1' }
+  if (auth) headers.authorization = 'Bearer ' + auth
   if (cookie) headers.cookie = cookie
   if (campos) headers.origin = origem
   const req = new Request(origem + path, {
@@ -133,6 +135,62 @@ test('função Astro da Vercel', async (t) => {
     cookie = resp.headers.get('set-cookie').split(';')[0]
     assert.equal((await pedido('/admin')).status, 200)
   })
+  await t.test(
+    'o job exige autenticação, só corre em produção e permite revisão e execução manual',
+    async () => {
+      const rota = '/api/recolher'
+      const token = randomUUID()
+      const antes = revisao()
+      assert.equal((await pedido(rota)).status, 401)
+      process.env.CRON_SECRET = token
+      assert.equal((await pedido(rota, null, randomUUID())).status, 401)
+      process.env.VERCEL_ENV = 'preview'
+      assert.equal((await pedido(rota, null, token)).status, 503)
+      assert.equal(revisao(), antes)
+      process.env.VERCEL_ENV = 'production'
+      const original = globalThis.fetch
+      globalThis.fetch = async (url, options) => {
+        assert.equal(options.redirect, 'error')
+        if (url.includes('pplware')) return new Response('Indisponível', { status: 503 })
+        if (url.includes('haveibeenpwned')) return new Response('[]')
+        const item = url.endsWith('/economia')
+          ? '<item><title>Credibom confirma fuga de dados pessoais</title><link>https://www.rtp.pt/noticias/economia/incidente-de-teste_n1111</link><pubDate>' +
+            new Date(Date.now() - 60000).toUTCString() +
+            '</pubDate></item>'
+          : ''
+        return new Response('<rss><channel>' + item + '</channel></rss>')
+      }
+      try {
+        const realizado = await pedido(rota, null, token)
+        assert.equal(realizado.status, 200)
+        const relatorio = JSON.parse(realizado.html)
+        assert.equal(relatorio.publicadas, 6)
+        assert.equal(relatorio.fontes.filter((f) => f.falhou).length, 2)
+        const home = (await pedido('/')).html
+        assert.match(home, /Por validar/)
+        assert.doesNotMatch(home, /Worten/)
+        const id = home.match(/href="\/brecha\/(credibom-[a-f0-9]+)"/)?.[1]
+        assert.ok(id)
+        assert.match((await pedido('/brecha/' + id)).html, /publicada automaticamente/)
+        const painel = (await pedido('/admin')).html
+        assert.match(painel, /Recolher agora/)
+        csrf = painel.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
+        assert.ok(csrf)
+        assert.equal((await pedido('/admin', { acao: 'recolher', csrf: 'invalido' })).status, 403)
+        assert.equal((await pedido('/admin', { acao: 'recolher' })).status, 303)
+        assert.match((await pedido('/admin')).html, /0 publicadas/)
+        assert.equal(
+          (await pedido('/admin/' + id, { acao: 'validar', versao: 1, conferido: 'sim' })).status,
+          303,
+        )
+        assert.doesNotMatch((await pedido('/brecha/' + id)).html, /publicada automaticamente/)
+        assert.equal(JSON.parse((await pedido(rota, null, token)).html).publicadas, 0)
+      } finally {
+        globalThis.fetch = original
+        delete process.env.CRON_SECRET
+      }
+    },
+  )
   await t.test(
     'a substituição da palavra-passe revoga sessões e a falta de configuração bloqueia a edição',
     async () => {

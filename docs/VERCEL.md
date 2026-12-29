@@ -26,18 +26,28 @@ Sem armazenamento ligado, o site mostra uma demonstração identificada com seis
 
 1. No projeto, abre **Storage → Create Database → Blob**. Cria um armazenamento **Private** dedicado ao brechas.pt. Escolhe uma região europeia disponível e liga o armazenamento ao projeto apenas em **Production**. Mantém os nomes de variáveis propostos pela Vercel.
 2. Em **Settings → Environment Variables**, cria `BRECHAS_ADMIN_PASSWORD` só em **Production** e marca-a como sensível. Gera uma frase-passe exclusiva de 15 a 256 caracteres no teu gestor de palavras-passe. Guarda-a aí. Não a coloques no GitHub, em capturas de ecrã nem em mensagens.
-3. Em **Deployments**, abre o menu da última versão de `main` e escolhe **Redeploy**. As alterações às variáveis aplicam-se ao novo deployment.
-4. Abre o domínio principal de produção, acrescenta `/admin` e entra com o utilizador `editor`. Os seis exemplos aparecem como rascunhos. Revê os factos e fontes, envia para revisão, confirma, aprova e publica apenas as notícias que validaste.
+3. Cria também `CRON_SECRET` em **Production** como **Secret**, com 32 bytes aleatórios codificados em base64url. Usa um valor independente da palavra-passe editorial. Em **Deployments**, abre o menu da última versão de `main` e escolhe **Redeploy**. As alterações às variáveis aplicam-se ao novo deployment.
+4. Abre o domínio principal de produção, acrescenta `/admin` e entra com o utilizador `editor`. Usa **Recolher agora** ou aguarda pela execução diária. Revê as fontes das notícias em **Por validar**.
 5. Numa janela privada, verifica se a notícia ficou visível. Testa uma correção guardada como rascunho e confirma que a versão pública se mantém. Uma retirada deve fazer a ficha deixar de estar disponível.
 
 A ligação ao Blob disponibiliza `BLOB_STORE_ID` com autenticação OIDC ou, em ligações mais antigas, `BLOB_READ_WRITE_TOKEN`. O código usa o SDK da Vercel no servidor. Nunca publiques o ficheiro SQLite ou as variáveis secretas. Um armazenamento público não serve para este projeto.
+
+## Recolha diária
+
+A [configuração do projeto](../vercel.json) agenda `GET /api/recolher` às 07h UTC. No plano Hobby a execução pode ocorrer em qualquer minuto dessa hora. Depois da publicação confirma o agendamento em **Settings → Cron Jobs**. A Vercel envia a credencial no cabeçalho Authorization. A rota recusa chamadas sem a credencial, fora de produção ou sem armazenamento e edição configurados. Nunca incluas o segredo num URL. A execução manual usa a sessão editorial e a proteção CSRF.
+
+O processo consulta seis feeds RSS e um catálogo público. Os endereços fixos e regras estão em [fontes.ts](../src/server/fontes.ts). O leitor só consulta esses endereços. Aceita artigos recentes, até 30 dias, com entidade identificável, ligação a Portugal e sinais de exposição de dados. Exclui indícios de desmentido, perguntas e suspeitas sem suporte. Os domínios .pt do [Have I Been Pwned](https://haveibeenpwned.com/) podem incluir incidentes históricos. Os metadados são adaptados ao abrigo da [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). O processo não procura emails, não copia artigos e não descarrega dados divulgados.
+
+A primeira execução publica também as seis fichas iniciais que ainda conservem o conteúdo, a versão e a autoria da importação. Os restantes rascunhos ficam privados. A [integração](../src/server/recolha.ts) guarda as origens e agrupa referências à mesma entidade num intervalo de 30 dias. A regra pode juntar episódios diferentes ou perder notícias quando uma fonte deixa de as listar. Nesses casos, cria a ficha em falta manualmente. Os resumos seguem modelos e podem precisar de correção.
+
+O painel mostra os dez últimos resultados e a base conserva trinta. Se uma fonte falhar, as restantes continuam. Quando todas falham, a rota guarda o relatório e devolve 503. Usa **Recolher agora** para repetir depois de resolver a falha. Uma retirada conserva o histórico e impede a reimportação da mesma origem.
 
 ## 3. Domínio e resolução de problemas
 
 | Situação | Como proceder |
 | --- | --- |
 | A página continua em demonstração | Abre o domínio de produção. Confirma a ligação do Blob a Production e volta a publicar depois de ligar o armazenamento. |
-| O registo está vazio | A base privada contém apenas rascunhos até à primeira publicação. |
+| O registo está vazio | Verifica o histórico das recolhas e os estados no painel editorial. |
 | Edição indisponível | Confirma a variável `BRECHAS_ADMIN_PASSWORD` em Production, a ligação ao Blob e o último deployment. |
 | Acesso ao painel com erro 403 | Usa o domínio principal, sem o sufixo de um deployment específico. O servidor valida a origem de cada formulário. |
 | Conflito 409 | Outro pedido alterou o registo. Abre novamente a notícia e verifica o histórico antes de repetir a decisão. |

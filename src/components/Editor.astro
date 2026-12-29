@@ -1,6 +1,11 @@
 ---
 import { riesgos, certezas, hoje, type Ficha } from '../data/registro'
-const { f, versao, csrf } = Astro.props as { f: Ficha; versao: number; csrf: string }
+const { f, versao, csrf, publica } = Astro.props as {
+  f: Ficha
+  versao: number
+  csrf: string
+  publica?: boolean
+}
 const campos = [
   ['factos', 'O que aconteceu', 'Descreve o incidente e a resposta da entidade.'],
   ['impacto', 'Impacto e incerteza', 'Distingue o que foi confirmado do que continua em análise.'],
@@ -12,7 +17,6 @@ const campos = [
 
 <form method="post" class="editor stack">
   <input type="hidden" name="versao" value={versao} />
-  <input type="hidden" name="acao" value="guardar" />
   <input type="hidden" name="csrf" value={csrf} />
   <div class="box stack">
     <h2>Identificação</h2>
@@ -117,7 +121,21 @@ const campos = [
     </p>
   </div>
   <div class="between">
-    <button class="btn primary">Guardar rascunho</button>
+    <button class="btn primary" name="acao" value="guardar">
+      Guardar rascunho
+    </button>
     <a href={versao ? Astro.url.pathname : '/admin'}>Cancelar</a>
   </div>
+  {publica && (
+    <div class="box stack">
+      <h2>Atualizar a versão pública</h2>
+      <label class="check">
+        <input type="checkbox" name="conferido" value="sim" /> Verifiquei as fontes e confirmo as alterações
+        para publicação imediata.
+      </label>
+      <button class="btn ink" name="acao" value="corrigir">
+        Validar e publicar alterações
+      </button>
+    </div>
+  )}
 </form>
