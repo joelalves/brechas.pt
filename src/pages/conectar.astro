@@ -1,0 +1,75 @@
+---
+import Pagina from '../components/Pagina.astro'
+import { origem } from '../data/publico'
+const base = origem(Astro.url)
+const canal = process.env.TELEGRAM_CHANNEL_URL ?? ''
+const telegram = /^https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{4,31}$/.test(canal)
+---
+
+<Pagina
+  titulo="Acompanhar o registo"
+  grupo="Acesso público"
+  intro="Recebe as novas notícias, analisa os dados ou consulta o registo a partir de um assistente. As fichas automáticas ficam assinaladas até à validação editorial."
+>
+  <div class="quadros">
+    <section class="painel leitura">
+      <h2>RSS</h2>
+      <p>Adiciona o endereço ao teu leitor de RSS. Inclui as 100 publicações mais recentes.</p>
+      <a id="rss" href="/rss.xml">
+        {base + '/rss.xml'}
+      </a>
+      <p>
+        <button class="btn small" data-copiar="rss" hidden>
+          Copiar endereço
+        </button>
+      </p>
+    </section>
+    <section class="painel leitura">
+      <h2>Dados abertos</h2>
+      <p>
+        Consulta as fichas públicas ou as séries da CNPD e do CERT.PT. Os ficheiros incluem fontes e o estado
+        de revisão.
+      </p>
+      <div class="botoes">
+        <a href="/dados/registo.json">JSON</a>
+        <a href="/dados/registo.csv">CSV</a>
+        <a href="/estatisticas#descarregar">Séries oficiais</a>
+      </div>
+    </section>
+    <section class="painel leitura">
+      <h2>Assistentes de IA</h2>
+      <p>
+        Adiciona este endereço como servidor MCP remoto por HTTP. A ferramenta <code>pesquisar_brechas</code>{' '}
+        consulta apenas a versão pública.
+      </p>
+      <code id="mcp">{base + '/mcp'}</code>
+      <p>
+        <button class="btn small" data-copiar="mcp" hidden>
+          Copiar endereço MCP
+        </button>
+      </p>
+      <p>
+        Podes pedir ao assistente que mostre incidentes de 2026 no setor da educação, com as fontes e o estado
+        de validação.
+      </p>
+    </section>
+    <section class="painel leitura">
+      <h2>Telegram</h2>
+      {telegram ? (
+        <a href={canal} rel="noreferrer">
+          Abrir canal de alertas ↗
+        </a>
+      ) : (
+        <p>
+          Podes partilhar a ligação de cada notícia no Telegram. Ainda não existe um canal de alertas
+          associado a este projeto.
+        </p>
+      )}
+      <h2>Instalar a aplicação</h2>
+      <p>
+        No menu do navegador, escolhe a opção de instalar a aplicação ou adicionar ao ecrã principal. Para
+        consultar as notícias atualizadas precisas de ligação à Internet.
+      </p>
+    </section>
+  </div>
+</Pagina>

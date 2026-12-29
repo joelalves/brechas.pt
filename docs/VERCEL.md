@@ -65,6 +65,23 @@ A consulta pública verifica a versão no armazenamento e só devolve as notíci
 
 O limite de 8 MiB por base é uma escolha deste projeto. As escritas transferem o ficheiro completo. Faz cópias de segurança privadas e acompanha a utilização no painel da Vercel. Para um volume elevado de edições, planeia a migração para uma base de dados transacional antes de atingir o limite. Um rollback do código não restaura o conteúdo da base.
 
+## Comunicações confidenciais
+
+1. Abre `/admin/avisos` através da conta editorial e seleciona **Gerar chaves e guardar ficheiro privado**. O navegador cria a chave localmente. Guarda o ficheiro JSON num local cifrado e uma cópia de segurança separada. O próprio ficheiro não tem palavra-passe. Não o envies para o GitHub ou para a Vercel.
+2. Confirma que guardaste a chave e escolhe **Ativar com a chave pública**. Só então aparece o formulário público em `/avisar`. Uma mensagem privada é uma pista a verificar, nunca uma notícia automática.
+3. Na caixa de entrada, seleciona o ficheiro privado no dispositivo e usa **Ler neste dispositivo**. O ficheiro não é enviado ao servidor. Elimina as mensagens após a análise quando já não forem necessárias.
+4. Para trocar de chave, suspende a receção e ativa uma chave nova. Conserva as chaves anteriores enquanto existirem mensagens que dependam delas. Não há recuperação da chave privada pelo servidor.
+
+O navegador usa Web Crypto com uma chave AES-GCM nova por envio, protegida por RSA-OAEP. A base privada contém a chave pública, mensagens cifradas, identificadores e datas. A aplicação não pede nome ou email. O canal não garante anonimato de rede. As comunicações não aceitam anexos, têm um limite de 3 000 caracteres e a caixa admite até 100 entradas. As janelas de receção usam as mensagens existentes, com limites globais de 5 por minuto e 40 por dia. As cópias de segurança podem conter mensagens antigas.
+
+## Indicadores e integrações
+
+Os relatórios anuais, mapa, RSS, CSV, JSON, sitemap e pesquisa de leitura por MCP usam o mesmo conjunto de fichas públicas. O endereço do MCP é `/mcp`, a ferramenta é `pesquisar_brechas` e os argumentos opcionais são `q`, `ano`, `risco`, `setor`, `dados` e `limite` (1 a 30). Na configuração atual, os clientes HTTP podem usar a mesma origem ou enviar pedidos sem cabeçalho Origin.
+
+As séries nacionais são revistas manualmente em `src/data/indicadores.ts`. Na atualização, confere os links, o período e a comparabilidade dos indicadores. A base geográfica derivada de DGT, Portugal 2016, foi simplificada a partir de [geoBoundaries gbOpen PRT ADM1](https://www.geoboundaries.org/api/current/gbOpen/PRT/ADM1/). A [geometria adaptada](../src/data/mapa.json) é disponibilizada segundo a [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). O mapa conta localizações documentadas das entidades e nunca representa vítimas.
+
+Para apresentar uma ligação a um canal Telegram já existente, define `TELEGRAM_CHANNEL_URL` em Production no formato `https://t.me/nome_do_canal` e volta a publicar. A aplicação não envia mensagens para esse canal. As fichas permitem partilha manual. O RSS funciona sem configuração adicional.
+
 ## Verificar antes de publicar
 
 ```sh

@@ -14,7 +14,41 @@ export const estados = [
 ] as const
 export type Estado = (typeof estados)[number]
 export type Riesgo = (typeof riesgos)[number]
-export interface Ficha {
+export const regioes = [
+  'Açores',
+  'Aveiro',
+  'Beja',
+  'Braga',
+  'Bragança',
+  'Castelo Branco',
+  'Coimbra',
+  'Évora',
+  'Faro',
+  'Guarda',
+  'Leiria',
+  'Lisboa',
+  'Madeira',
+  'Portalegre',
+  'Porto',
+  'Santarém',
+  'Setúbal',
+  'Viana do Castelo',
+  'Vila Real',
+  'Viseu',
+]
+const extras = [
+  'tipo',
+  'regiao',
+  'incidente',
+  'detecao',
+  'fornecedor',
+  'resposta',
+  'certificacao',
+  'fonteCertificado',
+  'logotipo',
+] as const
+export interface Ficha extends Partial<Record<(typeof extras)[number], string>> {
+  contextoEditado?: 'sim'
   titulo: string
   entidade: string
   setor: string
@@ -32,6 +66,7 @@ export interface Ficha {
 }
 export interface Publicacao extends Ficha {
   automatica?: boolean
+  revista?: string
   id: string
   publicada: string
 }
@@ -85,6 +120,8 @@ export function lerFicha(form: URLSearchParams): Ficha {
     agora: campo('agora'),
     fontes: lista('fontes', /\n/),
     canal: campo('canal'),
+    ...(campo('contextoEditado') === 'sim' ? { contextoEditado: 'sim' as const } : {}),
+    ...Object.fromEntries(extras.map((k) => [k, campo(k)]).filter(([, v]) => v)),
   }
 }
 function ligacao(url: string) {
@@ -134,7 +171,31 @@ export function validar(f: Ficha, completa = true) {
   if (f.certeza && !certezas.some((c) => c === f.certeza)) erro('Indica o grau de confirmação.')
   f.fontes.forEach(ligacao)
   if (f.canal) ligacao(f.canal)
+  if (f.tipo && !['Empresa', 'Instituição'].includes(f.tipo)) erro('Seleciona a natureza da entidade.')
+  if (f.regiao && !regioes.includes(f.regiao)) erro('Seleciona um distrito ou região autónoma.')
+  for (const d of [f.incidente, f.detecao]) {
+    if (
+      d &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(d) ||
+        !Number.isFinite(Date.parse(d)) ||
+        new Date(d).toISOString().slice(0, 10) !== d ||
+        d > hoje())
+    )
+      erro('Revê as datas da cronologia.')
+  }
+  if (f.incidente && f.detecao && f.incidente > f.detecao) erro('A deteção não pode anteceder o incidente.')
+  if (f.incidente && f.data && f.incidente > f.data) erro('O incidente não pode ser posterior à divulgação.')
+  if (
+    (f.fornecedor?.length ?? 0) > 100 ||
+    (f.resposta?.length ?? 0) > 1800 ||
+    (f.certificacao?.length ?? 0) > 120
+  )
+    erro('Revê o comprimento dos campos adicionais.')
+  if (f.fonteCertificado) ligacao(f.fonteCertificado)
+  if (f.logotipo && !/^\/logos\/[a-z0-9-]{1,70}\.(png|webp|svg)$/.test(f.logotipo))
+    erro('Usa um logótipo local da pasta /logos/.')
   if (!completa) return
+  if (!!f.certificacao !== !!f.fonteCertificado) erro('Indica a certificação e a respetiva fonte oficial.')
   if (!f.data || !f.setor || !f.risco || !f.certeza || !f.dados.length)
     erro('Falta a data, o setor, o risco, o grau de confirmação ou a lista de dados.')
   if (!f.factos || !f.impacto) erro('Descreve os factos e o impacto conhecido.')
@@ -143,18 +204,48 @@ export function validar(f: Ficha, completa = true) {
   if (!f.fontes.length) erro('É obrigatória pelo menos uma fonte pública.')
 }
 
+// Os complementos só se aplicam a esta fonte e a esta notícia. Uma edição manual prevalece.
+export function contexto(f: Ficha) {
+  const fonte = (parte: string) => f.fontes.some((url) => url.includes(parte)) && !f.contextoEditado
+  const tipo =
+    f.tipo ||
+    (/administração pública/i.test(f.setor) ||
+    /^(universidade|município|câmara municipal|instituto público) /i.test(f.entidade)
+      ? 'Instituição'
+      : 'Empresa')
+  const regiao =
+    f.regiao || (fonte('_n1785830') ? 'Madeira' : fonte('/ginasio-gofit-sofre-ciberataque-') ? 'Lisboa' : '')
+  const incidente =
+    f.incidente ||
+    (fonte('haveibeenpwned.com/Breach/tapairportugal')
+      ? '2022-08-25'
+      : fonte('haveibeenpwned.com/Breach/MarketMoveis')
+        ? '2023-08-30'
+        : '')
+  const detecao = f.detecao || (fonte('_n1787631') ? '2026-12-17' : '')
+  const fornecedor = f.fornecedor || (fonte('_n1787631') ? 'Prestador externo sem identificação pública' : '')
+  return { tipo, regiao, incidente, detecao, fornecedor }
+}
+
 export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
   const termos = palabras((p.get('q') ?? '').slice(0, 100)).slice(0, 12)
   const coincide = contiene(termos)
   const obter = (chave: string) => p.get(chave) || ''
+  const grupos = Map.groupBy(fichas, (f) => f.entidade)
   const lista = fichas.filter(
     (f) =>
+      (obter('repetidas') !== '1' || grupos.get(f.entidade)!.length > 1) &&
+      (!obter('regiao') || contexto(f).regiao === obter('regiao')) &&
+      (!obter('tipo') || contexto(f).tipo === obter('tipo')) &&
+      (!obter('mes') || f.data.slice(5, 7) === obter('mes')) &&
+      (!obter('estado') || (f.automatica ? 'pendente' : 'revista') === obter('estado')) &&
       (!obter('ano') || f.data.slice(0, 4) === obter('ano')) &&
       (!obter('risco') || f.risco === obter('risco')) &&
       (!obter('setor') || f.setor === obter('setor')) &&
       (!obter('dados') || f.dados.includes(obter('dados'))) &&
-      coincide(normalizar([f.entidade, f.titulo, f.setor, ...f.dados].join(' '))),
+      coincide(normalizar([f.entidade, f.titulo, f.setor, contexto(f).fornecedor, ...f.dados].join(' '))),
   )
+  if (obter('ordem') === 'nome') return lista.sort((a, b) => a.entidade.localeCompare(b.entidade, 'pt-PT'))
   if (obter('ordem') === 'antigas') return lista.reverse()
   if (obter('ordem') === 'risco') {
     const peso = (r: string) => riesgos.findIndex((x) => x === r)

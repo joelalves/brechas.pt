@@ -1,0 +1,122 @@
+---
+import Pagina from '../components/Pagina.astro'
+import { canal } from '../server/avisos'
+import { base } from '../server/db'
+import { abrirRecolha } from '../server/vercel'
+let ativa: ReturnType<typeof canal>
+if (!Astro.locals.semEdicao) {
+  if (import.meta.env.BRECHAS_VERCEL) {
+    try {
+      const leitura = await abrirRecolha()
+      try {
+        ativa = canal(leitura.db)
+      } finally {
+        leitura.db.close()
+      }
+    } catch {
+      Astro.response.status = 503
+    }
+  } else ativa = canal(base())
+}
+---
+
+<Pagina
+  titulo="Comunicar uma brecha"
+  grupo="Canal confidencial"
+  intro="Envia uma pista para análise editorial. As mensagens privadas nunca são publicadas automaticamente. Para reportar um incidente às autoridades, usa os canais oficiais."
+>
+  <section class="painel leitura">
+    {ativa ? (
+      <>
+        <h2>Mensagem para a redação</h2>
+        <p>
+          Não incluas nomes de vítimas, contactos pessoais, palavras-passe, ficheiros ou dados expostos.
+          Indica a organização, a data aproximada e, se existir, uma fonte pública.
+        </p>
+        <p>
+          O navegador cifra o texto antes do envio. Não pedimos nome ou email. O alojamento pode registar
+          dados técnicos da ligação.
+        </p>
+        <div id="canal" data-publica={ativa.publica} data-marca={ativa.marca} class="stack">
+          <label>
+            O que aconteceu?
+            <textarea
+              id="mensagem"
+              rows="7"
+              maxlength="3000"
+              autocomplete="off"
+              spellcheck="false"
+            ></textarea>
+          </label>
+          <button type="button" class="btn ink" id="enviar" disabled>
+            Cifrar e enviar
+          </button>
+          <p role="status" id="estado-aviso">
+            É necessário um navegador com JavaScript e Web Crypto.
+          </p>
+        </div>
+        <details>
+          <summary>Identificador da chave pública</summary>
+          <code>{ativa.marca}</code>
+        </details>
+      </>
+    ) : (
+      <>
+        <h2>O envio confidencial está inativo</h2>
+        <p>
+          A redação ainda não disponibilizou uma chave pública neste endereço. Não envies informações
+          confidenciais através de uma página pública.
+        </p>
+        <p>
+          Se quiseres sugerir uma correção baseada numa fonte já pública, consulta os{' '}
+          <a href="/criterios">critérios de revisão</a>.
+        </p>
+      </>
+    )}
+  </section>
+  <section class="leitura">
+    <h2>Canais oficiais em Portugal</h2>
+    <a class="case-link" href="https://www.cncs.gov.pt/pt/como-reportar-um-incidente/" rel="noreferrer">
+      Comunicar um incidente ao CERT.PT ↗
+    </a>
+    <a class="case-link" href="https://www.cnpd.pt/cidadaos/participacoes/" rel="noreferrer">
+      Fazer uma participação à CNPD ↗
+    </a>
+  </section>
+  <script>
+    import { cifrar } from '../data/canal'
+    const canal = document.getElementById('canal')
+    if (canal && globalThis.crypto?.subtle) {
+      const estado = document.querySelector<HTMLElement>('#estado-aviso')!
+      const btn = document.querySelector<HTMLButtonElement>('#enviar')!
+      const campo = document.querySelector<HTMLTextAreaElement>('#mensagem')!
+      estado.textContent = 'Entre 20 e 3 000 caracteres.'
+      btn.disabled = false
+      btn.onclick = async () => {
+        const texto = campo.value.trim()
+        if (texto.length < 20 || texto.length > 3000) {
+          estado.textContent = 'Escreve entre 20 e 3 000 caracteres.'
+          return
+        }
+        btn.disabled = true
+        try {
+          const pacote = await cifrar(canal.dataset.publica!, texto)
+          const r = await fetch('/api/aviso', {
+            method: 'POST',
+            mode: 'same-origin',
+            referrerPolicy: 'same-origin',
+            credentials: 'omit',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...pacote, marca: canal.dataset.marca }),
+          })
+          if (r.status !== 201 || !(await r.json()).recebido) throw Error()
+          campo.value = ''
+          estado.textContent = 'Mensagem recebida. A equipa editorial vai analisá-la.'
+        } catch {
+          estado.textContent = 'Não foi possível confirmar a entrega. Atualiza a página ou tenta mais tarde.'
+          btn.disabled = false
+        }
+      }
+    }
+  </script>
+</Pagina>

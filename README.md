@@ -4,7 +4,17 @@ Registo independente de incidentes com possível impacto em dados pessoais em Po
 
 [Site em produção](https://brechas-pt.vercel.app/) · [Casos de uso](docs/CASOS-DE-USO.md) · [Exemplo de notícia](docs/noticia.png) · [Backoffice em revisão](docs/revisao.png) · [Guia técnico](DEVELOPMENT.md)
 
-![Demonstração do registo português com pesquisa, filtros e seis notícias](docs/registo.png)
+![Registo português com separadores para empresas e instituições e série anual da CNPD](docs/registo.png)
+
+## Explorar o registo
+
+- [Brechas](https://brechas-pt.vercel.app/brechas), [empresas](https://brechas-pt.vercel.app/empresas) e [instituições](https://brechas-pt.vercel.app/instituicoes) com pesquisa imediata, filtros combinados, histórico por entidade e marca de novidade. A tecla `/` abre a pesquisa.
+- [Estatísticas e mapa](https://brechas-pt.vercel.app/estatisticas), [relatório anual](https://brechas-pt.vercel.app/relatorio/2026), prazos de divulgação, fornecedores, certificações e decisões documentadas.
+- [Guias](https://brechas-pt.vercel.app/guias) por tipo de dado e modelos para pedir acesso e apagamento. A seleção em [As minhas empresas](https://brechas-pt.vercel.app/minhas-empresas) só existe no navegador.
+- [RSS, ficheiros CSV e JSON e servidor MCP](https://brechas-pt.vercel.app/conectar). O catálogo tem também vistas em [castelhano](https://brechas-pt.vercel.app/es) e [catalão](https://brechas-pt.vercel.app/ca). As fichas e orientações mantêm a redação portuguesa.
+- [Comunicações confidenciais](https://brechas-pt.vercel.app/admin/avisos) com ativação pela equipa editorial. Consulta a [configuração e os limites](docs/VERCEL.md#comunicações-confidenciais) antes de receber mensagens.
+
+O registo e os relatórios usam apenas as versões públicas das notícias. As séries nacionais da CNPD e do CERT.PT são transcrições dos relatórios identificados na página. Têm períodos e metodologias diferentes. A equipa atualiza estes indicadores em [indicadores.ts](src/data/indicadores.ts) quando confirma um novo relatório. A recolha diária de notícias é independente.
 
 ## Publicar na Vercel
 
@@ -62,6 +72,6 @@ Para propor uma correção, identifica a notícia e uma fonte pública. Evita pu
 
 ## Origem e licença
 
-Adaptação de [brechas.es](https://github.com/midudev/brechas.es), de Miguel Ángel Durán (midudev). Mantém a base em Astro, a pesquisa e sugestões adaptadas, os tipos de letra e elementos da identidade visual. A edição portuguesa tem um servidor Node.js e um backoffice próprio. Os dados operacionais, canais de denúncia e serviços específicos de Espanha ficam separados desta instalação.
+Adaptação de [brechas.es](https://github.com/midudev/brechas.es), de Miguel Ángel Durán (midudev). Mantém a base em Astro, a pesquisa e sugestões adaptadas, os tipos de letra e elementos da identidade visual. O catálogo também recupera a lógica de visitas e o transporte MCP do original. A edição portuguesa tem um servidor Node.js e um backoffice próprio. Os dados operacionais, canais de denúncia e serviços específicos de Espanha ficam separados desta instalação.
 
 Código sob [licença MIT](LICENSE). Tipos de letra sob [SIL Open Font License](src/fonts/OFL.txt). Os nomes das entidades são usados para identificar os incidentes.

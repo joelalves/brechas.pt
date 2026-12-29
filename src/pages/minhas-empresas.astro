@@ -1,0 +1,49 @@
+---
+import Pagina from '../components/Pagina.astro'
+import Casos from '../components/Casos.astro'
+import { identificador, unica } from '../data/registro'
+const lista = Astro.locals.publicacoes ?? []
+const nomes = unica(lista.map((f) => f.entidade))
+---
+
+<Pagina
+  titulo="As minhas empresas"
+  grupo="Acompanhamento"
+  intro="Seleciona organizações que usas. Esta lista fica no navegador deste dispositivo. A referência a uma empresa não significa que os teus dados pessoais tenham sido expostos."
+>
+  <noscript>Ativa o JavaScript para guardares a tua seleção neste dispositivo.</noscript>
+  <section class="painel">
+    <h2>Entidades a acompanhar</h2>
+    {nomes.map((n) => (
+      <div class="entre">
+        <a href={'/entidade/' + identificador(n)}>{n}</a>
+        <button type="button" class="btn small" data-guardar={identificador(n)} hidden>
+          Guardar entidade
+        </button>
+      </div>
+    ))}
+    {!nomes.length && <p>Não existem entidades no registo.</p>}
+  </section>
+  <section>
+    <h2>Exposição possível</h2>
+    <p id="acompanhamento" role="status"></p>
+    <p class="fonte-linha">
+      Contactos, identificadores e referências de compras de diferentes notícias podem tornar uma mensagem
+      fraudulenta mais credível. A coincidência de categorias não identifica uma pessoa.
+    </p>
+    {lista.map((f) => (
+      <div
+        hidden
+        data-caso={identificador(f.entidade)}
+        data-risco={f.risco}
+        data-dados={JSON.stringify(f.dados)}
+      >
+        <Casos lista={[f]} />
+      </div>
+    ))}
+    <div class="botoes">
+      <a href="/guias">Guias de proteção</a>
+      <a href="/verificar">Verificar exposição</a>
+    </div>
+  </section>
+</Pagina>

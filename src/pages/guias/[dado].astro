@@ -1,0 +1,33 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import Casos from '../../components/Casos.astro'
+import { guias, guiaDe } from '../../data/guias'
+const guia = guias.find((g) => g.id === Astro.params.dado)
+if (!guia) return Astro.rewrite('/404')
+const lista = (Astro.locals.publicacoes ?? []).filter((f) => f.dados.some((d) => guiaDe(d) === guia))
+---
+
+<Pagina titulo={guia.nome} intro={guia.risco} grupo="Guias de proteção">
+  <section class="painel leitura">
+    <h2>O que fazer agora</h2>
+    <ol>
+      {guia.passos.map((s) => (
+        <li>{s}</li>
+      ))}
+    </ol>
+    <a href={guia.fonte} rel="noreferrer">
+      {guia.origem} ↗
+    </a>
+  </section>
+  <div class="botoes">
+    <a href="/verificar">Verificar exposição</a>
+    <a href="/guias#direitos">Modelos de pedidos</a>
+    <a href="/guias">Todos os guias</a>
+  </div>
+  {lista.length > 0 && (
+    <section>
+      <h2>Incidentes com estes dados</h2>
+      <Casos {lista} />
+    </section>
+  )}
+</Pagina>

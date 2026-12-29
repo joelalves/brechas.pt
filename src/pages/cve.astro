@@ -1,0 +1,27 @@
+---
+import Pagina from '../components/Pagina.astro'
+import Grafico from '../components/Grafico.astro'
+import { cve } from '../data/indicadores'
+---
+
+<Pagina
+  titulo="Vulnerabilidades publicadas"
+  grupo="Contexto internacional"
+  intro="O catálogo CVE identifica vulnerabilidades divulgadas publicamente. Um registo CVE, por si só, não demonstra que ocorreu uma intrusão ou exposição de dados."
+>
+  <div class="quadros">
+    <Grafico serie={cve} />
+    <div class="painel leitura">
+      <h2>Como interpretar a série</h2>
+      <p>
+        Contagem mundial por ano completo, calculada a partir da série mensal do brechas.es com corte em 23 de
+        dezembro de 2026. A cobertura e o ritmo de publicação do catálogo variam.
+      </p>
+      <p>
+        O gráfico termina em 2025 para permitir a comparação de anos completos. Estes valores não entram nas
+        estatísticas de incidentes portugueses.
+      </p>
+      <a href="/estatisticas">Consultar as séries portuguesas →</a>
+    </div>
+  </div>
+</Pagina>

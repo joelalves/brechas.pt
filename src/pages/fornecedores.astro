@@ -1,0 +1,30 @@
+---
+import Pagina from '../components/Pagina.astro'
+import Casos from '../components/Casos.astro'
+import { contexto, unica } from '../data/registro'
+const lista = (Astro.locals.publicacoes ?? []).filter((f) => contexto(f).fornecedor)
+const grupos = Map.groupBy(lista, (f) => {
+  const nome = contexto(f).fornecedor
+  return nome === 'Prestador externo sem identificação pública' ? f.id : nome
+})
+---
+
+<Pagina
+  titulo="Fornecedores"
+  intro="Incidentes em que a notícia identifica a participação de um prestador externo. A menção de um fornecedor não estabelece responsabilidade pelo incidente."
+>
+  {[...grupos.values()]
+    .sort((a, b) => b.length - a.length)
+    .map((g) => (
+      <section class="painel">
+        <h2>{contexto(g[0]).fornecedor}</h2>
+        <p>
+          {unica(g.map((f) => f.entidade)).length}{' '}
+          {unica(g.map((f) => f.entidade)).length === 1 ? 'entidade' : 'entidades'} · {g.length}{' '}
+          {g.length === 1 ? 'caso' : 'casos'}
+        </p>
+        <Casos lista={g} />
+      </section>
+    ))}
+  {!lista.length && <p class="note">Ainda não há fornecedores documentados nas fichas.</p>}
+</Pagina>

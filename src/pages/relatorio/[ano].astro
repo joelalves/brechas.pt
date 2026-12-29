@@ -1,0 +1,64 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import Resumo from '../../components/Resumo.astro'
+import Casos from '../../components/Casos.astro'
+import { anos } from '../../data/indicadores'
+import { contexto, fecha, hoje } from '../../data/registro'
+const todas = Astro.locals.publicacoes ?? []
+const ano = Astro.params.ano!
+const opcoes = anos(todas)
+if (!opcoes.includes(ano)) return Astro.rewrite('/404')
+const lista = todas.filter((f) => f.data.startsWith(ano + '-'))
+const comFornecedor = lista.filter((f) => contexto(f).fornecedor)
+const comDatas = lista.filter((f) => contexto(f).detecao || contexto(f).incidente)
+---
+
+<Pagina
+  titulo={'Relatório de ' + ano}
+  grupo="Brechas.pt · balanço anual"
+  intro={
+    'Casos com divulgação em ' +
+    ano +
+    ' disponíveis no registo em ' +
+    fecha(hoje()) +
+    '. A cobertura das fontes varia ao longo do tempo. Os meses sem registos podem ter incidentes por identificar.'
+  }
+>
+  <div class="botoes">
+    {opcoes.map((a) => (
+      <a href={'/relatorio/' + a} aria-current={a === ano ? 'page' : undefined}>
+        {a}
+      </a>
+    ))}
+    <a href="/estatisticas">Estatísticas nacionais</a>
+    <a href={'/dados/registo.csv?ano=' + ano}>Descarregar CSV</a>
+  </div>
+  <Resumo {lista} {ano} />
+  <div class="quadros">
+    <section class="painel">
+      <h2>Fornecedores</h2>
+      <p>
+        Há {comFornecedor.length} {comFornecedor.length === 1 ? 'registo' : 'registos'} com referência a um
+        prestador externo.
+      </p>
+      <a class="entre" href="/fornecedores">
+        Ver fornecedores <span>→</span>
+      </a>
+    </section>
+    <section class="painel">
+      <h2>Cronologia</h2>
+      <p>
+        Em {comDatas.length} {comDatas.length === 1 ? 'caso' : 'casos'} é conhecida a data do incidente ou da
+        deteção.
+      </p>
+      <a class="entre" href="/prazos">
+        Comparar os intervalos <span>→</span>
+      </a>
+    </section>
+  </div>
+  <section>
+    <h2>Casos de {ano}</h2>
+    <Casos {lista} />
+    {!lista.length && <p>Sem registos publicados.</p>}
+  </section>
+</Pagina>

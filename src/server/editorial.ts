@@ -42,11 +42,18 @@ export function historico(db: Base, id: string) {
 export function publicadas(db: Base): Publicacao[] {
   return db
     .prepare(
-      `SELECT id,visivel,publicada FROM fichas WHERE visivel IS NOT NULL
+      `SELECT id,visivel,publicada,(SELECT MAX(instante) FROM historico
+        WHERE ficha=fichas.id AND acao IN ('Validação editorial','Correção validada e publicada','Publicação')) AS revista
+      FROM fichas WHERE visivel IS NOT NULL
     ORDER BY json_extract(visivel,'$.data') DESC, publicada DESC`,
     )
     .all()
-    .map((r) => ({ ...JSON.parse(String(r.visivel)), id: r.id, publicada: r.publicada }))
+    .map((r) => ({
+      ...JSON.parse(String(r.visivel)),
+      id: r.id,
+      publicada: r.publicada,
+      ...(r.revista ? { revista: r.revista } : {}),
+    }))
 }
 function anotar(db: Base, id: string, v: number, autor: string, data: string, acao: string, motivo = '') {
   db.prepare('INSERT INTO historico(ficha,versao,autor,instante,acao,motivo) VALUES (?,?,?,?,?,?)').run(

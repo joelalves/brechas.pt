@@ -1,0 +1,40 @@
+---
+import Pagina from '../components/Pagina.astro'
+---
+
+<Pagina
+  titulo="Manifesto"
+  grupo="O projeto"
+  intro="Quem entrega os seus dados a uma organização deve conseguir perceber o que aconteceu, o que se sabe e como se proteger."
+>
+  <section class="leitura">
+    <h2>Uma memória pública dos incidentes</h2>
+    <p>
+      As notícias dispersam-se, os avisos desaparecem e as pessoas continuam com dúvidas. Reunimos as fontes
+      públicas num registo pesquisável sobre Portugal, com um histórico por entidade e orientações concretas
+      para quem possa ter sido afetado.
+    </p>
+    <h2>Mostrar também as incertezas</h2>
+    <p>
+      Distinguimos a existência de um incidente da confirmação de uma fuga de dados. As notícias recolhidas
+      automaticamente ficam assinaladas até à revisão editorial. Uma recomendação de prevenção não identifica
+      a causa de uma falha.
+    </p>
+    <h2>Proteger quem já foi exposto</h2>
+    <p>
+      Não publicamos os dados das vítimas nem ligações para bases de dados roubadas. Nunca te pedimos a
+      palavra-passe de um serviço para verificar se foste afetado.
+    </p>
+    <h2>Um projeto aberto</h2>
+    <p>
+      O Brechas.pt nasceu do{' '}
+      <a href="https://github.com/midudev/brechas.es">brechas.es de Miguel Ángel Durán</a>. O{' '}
+      <a href="https://github.com/joelalves/brechas.pt">código da versão portuguesa</a> está aberto a
+      contribuições. Para corrigir uma notícia, indica a ficha e uma fonte verificável.
+    </p>
+    <div class="botoes">
+      <a href="/criterios">Critérios editoriais</a>
+      <a href="/avisar">Comunicar um incidente</a>
+    </div>
+  </section>
+</Pagina>

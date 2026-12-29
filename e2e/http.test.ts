@@ -58,6 +58,72 @@ test('HTTP em produção com base temporária', async (t) => {
   const agir = (v: number, acao: string, outros: Record<string, string> = {}) =>
     post(admin, { versao: String(v), acao, ...outros })
 
+  const mcp = (json: object, origin = origem) =>
+    fetch(origem + '/mcp', {
+      method: 'POST',
+      headers: { origin, 'Content-type': 'application/json' },
+      body: JSON.stringify(json),
+    })
+  const verificarCanais = async (visivel: boolean) => {
+    for (const url of [
+      '/dados/registo.csv',
+      '/dados/registo.json',
+      '/rss.xml',
+      '/sitemap.xml',
+      '/entidades',
+      '/minhas-empresas',
+    ]) {
+      const r = await get(url)
+      assert.equal(r.status, 200, url)
+      const texto = await r.text()
+      assert.equal(texto.includes(publica), visivel, url)
+      assert.doesNotMatch(texto, /Observação confidencial|Atualização do aviso|Histórico editorial|Rascunho/)
+    }
+    const resultado = await mcp({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: 'pesquisar_brechas', arguments: { q: 'evora' } },
+    })
+    assert.equal(resultado.status, 200)
+    const texto = await resultado.text()
+    assert.equal(texto.includes(publica), visivel)
+    assert.doesNotMatch(texto, /Observação confidencial|Atualização do aviso/)
+  }
+  await t.test('os indicadores, dados e ferramentas públicas estão acessíveis', async () => {
+    for (const url of [
+      '/estatisticas',
+      '/prazos',
+      '/fornecedores',
+      '/conectar',
+      '/certificacoes',
+      '/minhas-empresas',
+      '/guias',
+      '/guias/iban',
+      '/cve',
+      '/sancoes',
+      '/avisar',
+      '/manifesto',
+      '/aviso-legal',
+      '/robots.txt',
+      '/dados/indicadores.csv',
+    ]) {
+      assert.equal((await get(url)).status, 200, url)
+    }
+    const linhas = await (await get('/dados/indicadores.json')).json()
+    assert.equal(linhas.length, 15)
+    assert.equal(linhas[5].valor, 472)
+    assert.equal(linhas[14].valor, 2758)
+    assert.equal((await get('/dados/interno.json')).status, 404)
+    assert.equal((await get('/admin/avisos')).status, 302)
+    assert.equal(
+      (await mcp({ jsonrpc: '2.0', id: 7, method: 'initialize' }, 'https://example.org')).status,
+      403,
+    )
+    const dados = await (await mcp({ jsonrpc: '2.0', id: 7, method: 'tools/list' })).json()
+    assert.equal(dados.result.tools[0].name, 'pesquisar_brechas')
+    assert.equal((await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202)
+  })
   await t.test('as páginas públicas não pedem dados para verificar a exposição', async () => {
     for (const url of ['/', '/criterios', '/entidades', '/verificar']) {
       const r = await get(url)
@@ -131,6 +197,15 @@ test('HTTP em produção com base temporária', async (t) => {
     const html = await (await get(publica)).text()
     assert.match(html, /Comunicado de Évora/)
     assert.doesNotMatch(html, /Atualização do aviso/)
+    await verificarCanais(true)
+    assert.match(await (await get('/relatorio/2022')).text(), /Comunicado de Évora/)
+    assert.match(await (await get('/brechas/2022/setor-tecnologia')).text(), /Comunicado de Évora/)
+    assert.equal((await get('/brechas/2022/2022')).status, 404)
+    assert.doesNotMatch(await (await get('/instituicoes')).text(), /href="\/entidade\/dominios-pt"/)
+    assert.match(await (await get('/empresas')).text(), /href="\/entidade\/dominios-pt"/)
+    assert.match(await (await get('/es')).text(), /lang="es"/)
+    assert.match(await (await get('/ca')).text(), /lang="ca"/)
+    assert.match(await (await get('/entidade/dominios-pt')).text(), /Comunicado de Évora/)
     assert.equal((await agir(8, 'rever')).status, 303)
     assert.equal((await agir(9, 'aprovar', { conferido: 'sim' })).status, 303)
     assert.equal((await agir(10, 'publicar')).status, 303)
@@ -141,6 +216,8 @@ test('HTTP em produção com base temporária', async (t) => {
     assert.equal((await agir(11, 'retirar', { motivo: 'Informação revista' })).status, 303)
     assert.equal((await get(publica)).status, 404)
     assert.doesNotMatch(await (await get('/entidades')).text(), /Dominios.pt/)
+    assert.equal((await get('/entidade/dominios-pt')).status, 404)
+    await verificarCanais(false)
     assert.equal((await post('/admin/sair', {})).status, 303)
     assert.equal((await get('/admin', true)).headers.get('location'), login)
   })

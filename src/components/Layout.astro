@@ -1,6 +1,8 @@
 ---
 import Icon from './Icon.astro'
 import '../styles/global.css'
+import '../styles/portal.css'
+import { menu } from '../data/indicadores'
 interface Props {
   title: string
   descricao?: string
@@ -11,6 +13,25 @@ const {
 } = Astro.props
 const sessao = Astro.locals.sessao
 const rota = Astro.url.pathname
+const publico = !rota.startsWith('/admin')
+const principal = rota === '/' || /^\/(brechas|empresas|instituicoes)(\/|$)/.test(rota)
+const canonica = new URL(
+  rota,
+  process.env.BRECHAS_ORIGIN ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL
+      : Astro.url.origin),
+)
+const dadosSEO = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': rota.startsWith('/brecha/') ? 'Article' : principal ? 'CollectionPage' : 'WebPage',
+  name: title,
+  headline: title,
+  description: descricao,
+  inLanguage: 'pt-PT',
+  url: canonica.href,
+  isPartOf: { '@type': 'WebSite', name: 'brechas.pt', url: canonica.origin },
+}).replaceAll('<', '\\u003c')
 const demo = process.env.BRECHAS_DEMO === '1'
 ---
 
@@ -22,9 +43,28 @@ const demo = process.env.BRECHAS_DEMO === '1'
     <meta name="theme-color" content="#fcfbf8" />
     <meta name="description" content={descricao} />
     <title>{title} · brechas.pt</title>
+    {publico && (
+      <>
+        <link rel="canonical" href={canonica.href} />
+        <link rel="alternate" type="application/rss+xml" title="brechas.pt" href="/rss.xml" />
+        <meta property="og:url" content={canonica.href} />
+        <meta property="og:title" content={title + ' · brechas.pt'} />
+        <meta property="og:description" content={descricao} />
+        <meta property="og:locale" content="pt_PT" />
+        <meta property="og:type" content={rota.startsWith('/brecha/') ? 'article' : 'website'} />
+        {rota === '/' &&
+          ['pt-PT', 'es', 'ca'].map((i) => (
+            <link rel="alternate" hreflang={i} href={canonica.origin + '/' + (i === 'pt-PT' ? '' : i)} />
+          ))}
+        <link rel="apple-touch-icon" href="/icone-192.png" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <script type="application/ld+json" is:inline set:html={dadosSEO}></script>
+        <script is:inline src="/tema.js"></script>
+      </>
+    )}
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   </head>
-  <body>
+  <body class:list={{ publico, principal }}>
     <a class="skip" href="#conteudo">
       Saltar para o conteúdo
     </a>
@@ -35,16 +75,35 @@ const demo = process.env.BRECHAS_DEMO === '1'
           brechas<span>.pt</span>
         </a>
         <nav aria-label="Principal">
-          <a href="/#registo" aria-current={rota === '/' || rota.startsWith('/brecha/') ? 'page' : undefined}>
+          <a href="/#registo" aria-current={principal || rota.startsWith('/brecha/') ? 'page' : undefined}>
             Registo
           </a>
-          <a href="/entidades" aria-current={rota.startsWith('/entidades') ? 'page' : undefined}>
+          <a href="/entidades" aria-current={rota.startsWith('/entidade') ? 'page' : undefined}>
             Entidades
           </a>
-          <a href="/criterios" aria-current={rota.startsWith('/criterios') ? 'page' : undefined}>
-            Critérios
+          <a href="/estatisticas" aria-current={rota === '/estatisticas' ? 'page' : undefined}>
+            Estatísticas
+          </a>
+          <a href="/guias" aria-current={rota.startsWith('/guias') ? 'page' : undefined}>
+            Guias
           </a>
         </nav>
+        <details class="mais">
+          <summary>
+            <Icon name="menu" size={18} />
+            <span>Menu</span>
+          </summary>
+          <div class="atalhos">
+            {menu.map(([href, t]) => (
+              <a href={href}>{t}</a>
+            ))}
+          </div>
+        </details>
+        {publico && (
+          <button class="tema" aria-label="Ativar tema escuro" title="Alternar tema" hidden>
+            <Icon name="tema" size={18} />
+          </button>
+        )}
         {sessao ? (
           <form method="post" action="/admin/sair" class="userbar">
             <input type="hidden" name="csrf" value={sessao.csrf} />
@@ -65,7 +124,28 @@ const demo = process.env.BRECHAS_DEMO === '1'
     <main class="wrap" id="conteudo">
       <slot />
     </main>
+    <script>
+      import '../portal'
+    </script>
     <footer>
+      <div class="wrap mapa-site">
+        {menu.map(([href, t]) => (
+          <a href={href}>{t}</a>
+        ))}
+      </div>
+      {publico && (
+        <div class="wrap idiomas" aria-label="Idiomas do registo">
+          <a href="/" lang="pt-PT">
+            Português
+          </a>
+          <a href="/es" lang="es">
+            Español
+          </a>
+          <a href="/ca" lang="ca">
+            Català
+          </a>
+        </div>
+      )}
       {(sessao ||
         Astro.locals.publicacoes?.some((f) =>
           f.fontes.some((url) => url.startsWith('https://haveibeenpwned.com/')),
@@ -86,7 +166,7 @@ const demo = process.env.BRECHAS_DEMO === '1'
           <b>brechas.pt</b> <span class="sep">/</span>{' '}
           {demo ? 'Demonstração local · Dados temporários' : 'Projeto independente'}
         </span>
-        <a href="/criterios">Método e privacidade</a>
+        <a href="/avisar">Comunicar uma brecha</a>
         <a href="/verificar">Onde pedir ajuda</a>
         <a href="/admin">
           <Icon name="candado" size={15} /> Área editorial

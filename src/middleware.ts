@@ -24,7 +24,13 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   const cloud = import.meta.env.BRECHAS_VERCEL ? configuracao(process.env) : null
   locals.demonstracao = !!cloud && !cloud.persistente
   locals.semEdicao = !!cloud && !cloud.editar
-  if (!['GET', 'HEAD'].includes(request.method) && !(admin && post)) return negar(405, 'Método inválido.')
+  if (caminho === '/mcp' && request.method === 'OPTIONS')
+    return new Response(null, { status: 204, headers: { Allow: 'POST, OPTIONS' } })
+  if (
+    !['GET', 'HEAD'].includes(request.method) &&
+    !(post && (admin || caminho === '/mcp' || caminho === '/api/aviso'))
+  )
+    return negar(405, 'Método inválido.')
 
   let edicao: Awaited<ReturnType<typeof abrirEdicao>> | undefined
   try {
@@ -67,7 +73,12 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
         if (post && !login && (!s || locals.form?.get('csrf') !== s.csrf))
           return negar(403, 'Pedido inválido. Atualiza a página.')
       }
-    } else if (caminho === '' || caminho === '/entidades' || caminho.startsWith('/brecha/')) {
+    } else if (
+      /^\/(?:(?:brechas|empresas|instituicoes)(?:\/[^/]+){0,5}|es|ca|entidades|brecha\/[^/]+|entidade\/[^/]+|estatisticas|relatorio\/\d{4}|guias(?:\/[^/]+)?|minhas-empresas|prazos|fornecedores|certificacoes|rss\.xml|sitemap\.xml|dados\/[^/]+|mcp)$/.test(
+        caminho,
+      ) ||
+      caminho === ''
+    ) {
       if (!cloud) locals.publicacoes = publicadas(base())
       else if (!cloud.persistente) locals.publicacoes = exemplos
       else {
@@ -81,7 +92,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
     const resp = await next()
     if (post && edicao && resp.status < 500) await edicao.confirmar()
     resp.headers.set('X-Content-Type-Options', 'nosniff')
-    resp.headers.set('Referrer-Policy', admin ? 'same-origin' : 'no-referrer')
+    resp.headers.set('Referrer-Policy', admin || caminho === '/avisar' ? 'same-origin' : 'no-referrer')
     resp.headers.set('X-Frame-Options', 'DENY')
     resp.headers.set('Cache-Control', admin ? 'private, no-store' : 'no-store')
     resp.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')

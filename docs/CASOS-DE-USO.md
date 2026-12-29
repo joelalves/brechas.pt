@@ -34,6 +34,18 @@ As notícias criadas manualmente seguem este fluxo.
 
 Rascunho → Em revisão → Aprovada → Publicada. Uma rejeição devolve o trabalho ao editor. Guardar alterações invalida a aprovação. O estado editorial é independente da certeza sobre o impacto. Uma única pessoa pode gerir a primeira versão, com ações distintas para validar e publicar.
 
-## Fora da primeira versão
+## Exploração, acompanhamento e comunicação
 
-Notificações, receção de denúncias confidenciais, estatísticas da CNPD e API de pesquisa de emails. Qualquer integração futura precisa de uma análise específica de privacidade. Nunca importar dados pessoais provenientes de fugas.
+| ID | Objetivo | Critério de aceitação |
+| --- | --- | --- |
+| UC15 | Consultar o histórico de uma entidade | Os separadores distinguem empresas e instituições. É possível filtrar entidades com vários incidentes e consultar a versão pública de cada ficha. |
+| UC16 | Acompanhar entidades | A seleção e a referência da última visita ficam no dispositivo. As categorias comuns entre incidentes não identificam as vítimas. |
+| UC17 | Perceber a dimensão do problema | O relatório anual e o mapa usam o registo público. As séries nacionais identificam a autoridade, o indicador, o ano e a fonte, sem somar universos diferentes. |
+| UC18 | Interpretar um incidente | A ficha pode indicar deteção, resposta, fornecedor e certificação com fonte. Os intervalos até à divulgação distinguem uma notícia de uma notificação legal. |
+| UC19 | Pedir esclarecimentos | É possível copiar modelos de pedido de acesso e apagamento e consultar orientações por categoria de dados. |
+| UC20 | Reutilizar o registo | As pesquisas por MCP e os ficheiros públicos excluem notas internas e rascunhos. O RSS acompanha as notícias publicadas. |
+| UC21 | Comunicar um incidente em privado | Após a ativação do canal, o navegador cifra o texto. A chave privada fica com a redação. As mensagens não entram no fluxo de publicação automática. |
+| UC22 | Aceder em diferentes dispositivos | O catálogo adapta-se a ecrãs pequenos, disponibiliza tema escuro e permite instalação. A página de contingência não guarda cópias das notícias. |
+| UC23 | Usar outros idiomas | As vistas em castelhano e catalão permitem pesquisar os registos e abrem as fichas editoriais em português. |
+
+O Brechas.pt não mantém uma base de dados pessoais expostos. A consulta de um email decorre fora do site.

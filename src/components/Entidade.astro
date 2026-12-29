@@ -1,6 +1,6 @@
 ---
 import { identificador } from '../data/registro'
-const { nome } = Astro.props as { nome: string }
+const { nome, logo } = Astro.props as { nome: string; logo?: string }
 const id = identificador(nome)
 const mapa: Record<string, string> = {
   'irn-automovel-online': 'IRN',
@@ -13,8 +13,10 @@ const mapa: Record<string, string> = {
   ctt: 'ctt',
   'tap-air-portugal': 'TAP',
 }
+// O ficheiro da marca GoFit foi mantido no histórico do projeto original.
+const ficheiro = logo || (id === 'gofit' ? '/logos/gofit.png' : '')
 const letras =
-  mapa[id] ||
+  (Object.hasOwn(mapa, id) ? mapa[id] : '') ||
   nome
     .split(/\s+/)
     .slice(0, 2)
@@ -23,6 +25,10 @@ const letras =
     .toUpperCase()
 ---
 
-<span class={'ent-symbol e-' + id} aria-hidden="true">
-  {letras}
-</span>
+{ficheiro ? (
+  <img src={ficheiro} class="ent-symbol logo" width="36" height="36" alt="" />
+) : (
+  <span class={'ent-symbol e-' + id} aria-hidden="true">
+    {letras}
+  </span>
+)}

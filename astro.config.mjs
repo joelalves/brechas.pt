@@ -31,6 +31,7 @@ export default defineConfig({
   build: { inlineStylesheets: 'never' },
   security: { checkOrigin: true, ...(allowedDomains.length ? { allowedDomains } : {}) },
   vite: {
+    build: { assetsInlineLimit: 0 },
     define: { 'import.meta.env.BRECHAS_VERCEL': JSON.stringify(cloud) },
     server: { fs: { deny: ['**/.env*', '**/*.{pem,key}', '**/.git/**', '**/var/**', '**/*.sqlite*'] } },
   },

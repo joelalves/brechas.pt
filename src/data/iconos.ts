@@ -1,4 +1,8 @@
 export const icons = {
+  grafico: 'M4 20h17M6 16v-5M12 16V4M18 16V8',
+  tema: 'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z',
+  menu: 'M3 6h18M3 12h18M3 18h18',
+  filtros: 'M3 7h8m4 0h6M3 17h3m4 0h11M15 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0ZM10 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
   candado:
     'M6.5 11h11a2 2 0 0 1 2 2v5.5a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2V13a2 2 0 0 1 2-2ZM8 11V7.5a4 4 0 0 1 7.6-1.7',
   cerrar: 'M6 6l12 12M18 6 6 18',

@@ -1,10 +1,23 @@
 ---
-import { dominio, fecha, type Ficha } from '../data/registro'
+import { dominio, fecha, contexto, identificador, type Ficha } from '../data/registro'
+import Direitos from './Direitos.astro'
+import { guiaDe } from '../data/guias'
 import Verificar from './Verificar.astro'
 import Icon from './Icon.astro'
 import Riesgo from './Riesgo.astro'
 import Entidade from './Entidade.astro'
-const { f, previa = false } = Astro.props as { f: Ficha & { automatica?: boolean }; previa?: boolean }
+const { f, previa = false } = Astro.props as {
+  f: Ficha & { automatica?: boolean; revista?: string }
+  previa?: boolean
+}
+const info = contexto(f)
+const linha = [
+  ['Incidente', info.incidente],
+  ['Deteção', info.detecao],
+  ['Divulgação ou entrada no catálogo', f.data],
+]
+  .filter(([, data]) => data)
+  .sort((a, b) => a[1].localeCompare(b[1]))
 const passos = (texto: string) =>
   texto
     .split('\n')
@@ -15,8 +28,8 @@ const passos = (texto: string) =>
 <article class="story">
   <div class="story-title">
     <div class="meta">
-      <Entidade nome={f.entidade} />
-      <b>{f.entidade}</b>
+      <Entidade nome={f.entidade} logo={f.logotipo} />
+      <b>{previa ? f.entidade : <a href={'/entidade/' + identificador(f.entidade)}>{f.entidade}</a>}</b>
       <span>{f.setor}</span>
     </div>
     {previa ? <h2>{f.titulo}</h2> : <h1>{f.titulo}</h1>}
@@ -27,7 +40,9 @@ const passos = (texto: string) =>
       </p>
     )}
     {!previa && !f.automatica && !Astro.locals.demonstracao && process.env.BRECHAS_DEMO !== '1' && (
-      <p class="revista">Validada pela equipa editorial</p>
+      <p class="revista">
+        Validada pela equipa editorial{f.revista ? ' · Última revisão em ' + fecha(f.revista) : ''}
+      </p>
     )}
     <div class="meta">
       {f.data && <time datetime={f.data}>Divulgação · {fecha(f.data)}</time>}
@@ -47,7 +62,7 @@ const passos = (texto: string) =>
       <h2>Que dados estão em causa?</h2>
       <div class="tags">
         {f.dados.map((d) => (
-          <span>{d}</span>
+          <span>{guiaDe(d) ? <a href={'/guias/' + guiaDe(d)!.id}>{d} →</a> : d}</span>
         ))}
       </div>
       <p>{f.impacto || 'Por preencher'}</p>
@@ -80,6 +95,41 @@ const passos = (texto: string) =>
           <li>{s}</li>
         ))}
       </ul>
+      <h2>Cronologia</h2>
+      <ol class="cronologia">
+        {linha.map(([nome, d]) => (
+          <li>
+            <time datetime={d}>{fecha(d, true)}</time> · {nome}
+          </li>
+        ))}
+      </ol>
+      {linha.length < 2 && (
+        <p class="fine muted">As datas do incidente e da deteção ainda não estão documentadas nesta ficha.</p>
+      )}
+      {info.regiao && (
+        <p>
+          Região associada à entidade · <a href="/estatisticas#mapa">{info.regiao}</a>
+        </p>
+      )}
+      {info.fornecedor && (
+        <p>
+          Prestador envolvido · <a href="/fornecedores">{info.fornecedor}</a>
+        </p>
+      )}
+      {f.certificacao && f.fonteCertificado && (
+        <p>
+          Certificação documentada ·{' '}
+          <a href={f.fonteCertificado} rel="noreferrer">
+            {f.certificacao} ↗
+          </a>
+        </p>
+      )}
+      {f.resposta && (
+        <>
+          <h2>Resposta da entidade</h2>
+          <p>{f.resposta}</p>
+        </>
+      )}
       <h2 id="fontes">Fontes públicas</h2>
       <ol class="sources">
         {f.fontes.map((url) => (
@@ -91,12 +141,30 @@ const passos = (texto: string) =>
           </li>
         ))}
       </ol>
+      {!previa && <Direitos nome={f.entidade} canal={f.canal} />}
     </div>
     <aside>
       <Verificar canal={f.canal} entidade={f.entidade} />
       <a class="textlink" href="/verificar#apoio">
         Onde pedir ajuda <Icon name="direita" />
       </a>
+      {!previa && (
+        <div class="acoes-ficha">
+          <button class="btn small" type="button" data-guardar={identificador(f.entidade)} hidden>
+            Guardar entidade
+          </button>
+          <a href="/minhas-empresas">As minhas empresas</a>
+          <a href="/guias">Guias de proteção</a>
+          <a href="#direitos">Pedir acesso ou apagamento</a>
+          <a
+            href={'https://t.me/share/url?url=' + encodeURIComponent(Astro.url.origin + Astro.url.pathname)}
+            rel="noreferrer"
+            target="_blank"
+          >
+            Partilhar no Telegram ↗
+          </a>
+        </div>
+      )}
     </aside>
   </div>
 </article>

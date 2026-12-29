@@ -1,0 +1,136 @@
+---
+import Pagina from '../components/Pagina.astro'
+import Grafico from '../components/Grafico.astro'
+import Resumo from '../components/Resumo.astro'
+import mapa from '../data/mapa.json'
+import { cnpd, cert, anos, contar } from '../data/indicadores'
+import { contexto } from '../data/registro'
+const lista = Astro.locals.publicacoes ?? []
+const regioes = lista.map((f) => contexto(f).regiao).filter(Boolean)
+const m = contar(regioes)
+const porRegiao = (s: string) => m.find((x) => x.nome === s)?.n || 0
+const link = (s: string) => '/?regiao=' + encodeURIComponent(s) + '#registo'
+---
+
+<Pagina
+  titulo="Estatísticas"
+  intro="Explora as notícias do Brechas.pt e consulta, em separado, as séries nacionais da CNPD e do CERT.PT. Cada fonte mede um fenómeno diferente."
+>
+  <div class="botoes">
+    <a href="#registos">Registo público</a>
+    <a href="#mapa">Mapa</a>
+    <a href="#oficiais">Séries oficiais</a>
+    <a href="#descarregar">Exportar</a>
+  </div>
+  <section id="registos">
+    <h2>O registo em números</h2>
+    <Resumo lista={lista} />
+    <div class="botoes">
+      {anos(lista).map((a) => (
+        <a href={'/relatorio/' + a}>Relatório de {a} →</a>
+      ))}
+    </div>
+  </section>
+  <section id="mapa">
+    <h2>Onde estão as entidades?</h2>
+    <div class="quadros">
+      <div class="painel">
+        <svg
+          class="mapa"
+          viewBox="0 0 325 360"
+          role="group"
+          aria-label="Distritos e regiões autónomas de Portugal"
+        >
+          {mapa.map(({ nome, path }) =>
+            porRegiao(nome) ? (
+              <a href={link(nome)} class="com-casos" aria-label={nome + ' · ' + porRegiao(nome)}>
+                <path d={path}>
+                  <title>{nome} · {porRegiao(nome)}</title>
+                </path>
+              </a>
+            ) : (
+              <path d={path}>
+                <title>{nome} · sem casos localizados</title>
+              </path>
+            ),
+          )}
+          {['Açores', 'Madeira'].map((nome, i) =>
+            porRegiao(nome) ? (
+              <a href={link(nome)} class="mapa-label">
+                <text x="220" y={i ? 262 : 146}>
+                  {nome} · {porRegiao(nome)}
+                </text>
+              </a>
+            ) : (
+              <text x="220" y={i ? 262 : 146}>
+                {nome}
+              </text>
+            ),
+          )}
+        </svg>
+        <p class="fontes-mapa">
+          Limites simplificados da DGT, 2016, via{' '}
+          <a href="https://www.geoboundaries.org/api/current/gbOpen/PRT/ADM1/">geoBoundaries</a> ·{' '}
+          <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a> ·{' '}
+          <a href="https://github.com/joelalves/brechas.pt/blob/main/src/data/mapa.json">
+            Geometria adaptada
+          </a>
+          . Ilhas fora de escala.
+        </p>
+      </div>
+      <div class="painel">
+        <h2>
+          {regioes.length} de {lista.length} casos com região
+        </h2>
+        <p>
+          O mapa assinala a localização da entidade ou de uma unidade mencionada na fonte. Desconhecemos a
+          distribuição geográfica das pessoas afetadas.
+        </p>
+        {m.map(({ nome, n }) => (
+          <a class="entre" href={link(nome)}>
+            {nome}
+            <span>{n} →</span>
+          </a>
+        ))}
+        <p class="fonte-linha">
+          {lista.length - regioes.length} casos sem região específica. As zonas a cinzento não têm registos
+          localizados.
+        </p>
+      </div>
+    </div>
+  </section>
+  <section id="oficiais">
+    <h2>Séries oficiais de Portugal</h2>
+    <p class="intro">
+      Uma violação de dados pessoais pode também ser um incidente de cibersegurança. Somar as séries poderia
+      contar duas vezes o mesmo evento.
+    </p>
+    <div class="quadros">
+      <Grafico serie={cnpd} />
+      <Grafico serie={cert} />
+    </div>
+    <div class="quadros">
+      <p>
+        Em 2025, a CNPD abriu 472 processos de violação de dados pessoais, dos quais 357 relativos ao setor
+        privado e 115 ao setor público.
+      </p>
+      <p>
+        O CERT.PT registou 2 758 incidentes em 2024 sem as fontes automáticas. Ao incluí-las, o total foi de
+        11 163. A série apresentada mantém o mesmo critério ao longo dos anos.
+      </p>
+    </div>
+  </section>
+  <section id="descarregar">
+    <h2>Descarregar os dados</h2>
+    <div class="botoes">
+      {['registo', 'indicadores'].map((nome) =>
+        ['csv', 'json'].map((formato) => (
+          <a href={'/dados/' + nome + '.' + formato} download>
+            {nome === 'registo' ? 'Casos públicos' : 'Séries oficiais'} · {formato.toUpperCase()}
+          </a>
+        )),
+      )}
+    </div>
+    <a href="/conectar">Consultar o registo por RSS ou MCP →</a>
+  </section>
+</Pagina>

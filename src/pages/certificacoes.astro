@@ -1,0 +1,32 @@
+---
+import Pagina from '../components/Pagina.astro'
+import { identificador } from '../data/registro'
+const lista = (Astro.locals.publicacoes ?? []).filter((f) => f.certificacao && f.fonteCertificado)
+---
+
+<Pagina
+  titulo="Certificações"
+  intro="A certificação refere-se ao âmbito e período indicados no documento de suporte. A existência de um incidente não permite concluir se houve incumprimento da norma."
+>
+  {lista.map((f) => (
+    <section class="painel">
+      <h2>
+        <a href={'/entidade/' + identificador(f.entidade)}>{f.entidade}</a>
+      </h2>
+      <p>{f.certificacao}</p>
+      <a href={f.fonteCertificado} rel="noreferrer">
+        Consultar o certificado ↗
+      </a>
+    </section>
+  ))}
+  {!lista.length && (
+    <section class="painel leitura">
+      <h2>Sem certificados documentados</h2>
+      <p>
+        Ainda não foi associada uma fonte de certificação a uma ficha pública. A ausência de informação aqui
+        não indica que uma organização não tenha certificação.
+      </p>
+      <a href="/entidades">Consultar entidades →</a>
+    </section>
+  )}
+</Pagina>

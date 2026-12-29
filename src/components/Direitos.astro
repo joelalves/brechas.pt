@@ -1,0 +1,38 @@
+---
+import { direitos } from '../data/guias'
+const { nome = '[nome da entidade]', canal = '' } = Astro.props as { nome?: string; canal?: string }
+---
+
+<section class="direitos" id="direitos">
+  <h2>Exercer os teus direitos</h2>
+  <p class="fine">
+    Adapta o pedido e envia-o pelo{' '}
+    {canal ? (
+      <a href={canal} rel="noreferrer">
+        canal oficial da entidade
+      </a>
+    ) : (
+      'canal oficial da entidade'
+    )}
+    . O apagamento depende do fundamento e pode ter exceções. Não juntes documentos pessoais a um pedido
+    público.
+  </p>
+  {direitos.map((d) => (
+    <details class="detalhes">
+      <summary>{d.nome}</summary>
+      <p id={'modelo-' + d.id} class="modelo">
+        {'À atenção de ' +
+          nome +
+          ',\n\n' +
+          d.texto +
+          '\n\nPodem indicar-me um canal seguro para a verificação de identidade, caso seja necessária.\n\nCom os melhores cumprimentos,\n[Nome e referência de cliente]'}
+      </p>
+      <button type="button" class="btn small" data-copiar={'modelo-' + d.id} hidden>
+        Copiar modelo
+      </button>{' '}
+      <a class="fine" href={d.fonte} rel="noreferrer">
+        Consultar a CNPD ↗
+      </a>
+    </details>
+  ))}
+</section>

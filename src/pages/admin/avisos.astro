@@ -1,0 +1,163 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import { canal, caixa, gerir } from '../../server/avisos'
+import { instante } from '../../data/registro'
+const s = Astro.locals.sessao
+if (!s) return Astro.redirect('/admin/entrar')
+const db = Astro.locals.db!
+const form = Astro.locals.form
+if (form) {
+  if (gerir(db, form)) return Astro.redirect('/admin/avisos', 303)
+  Astro.response.status = 422
+}
+const chave = canal(db)
+const mensagens = caixa(db)
+---
+
+<Pagina
+  titulo="Comunicações confidenciais"
+  grupo="Backoffice"
+  intro="Só quem possui a chave privada pode ler as mensagens recebidas. A abertura de uma mensagem ocorre neste navegador e não cria uma notícia."
+>
+  <div class="botoes">
+    <a href="/admin">Voltar às notícias</a>
+    <a href="/avisar">Ver página pública</a>
+  </div>
+  {form && (
+    <p class="erro" role="alert">
+      Não foi possível aplicar a alteração. Revê os dados e atualiza a página.
+    </p>
+  )}
+  <section class="painel leitura">
+    {chave ? (
+      <>
+        <h2>Canal ativo</h2>
+        <p>Identificador da chave em uso</p>
+        <code>{chave.marca}</code>
+        <form method="post">
+          <input type="hidden" name="csrf" value={s.csrf} />
+          <input type="hidden" name="marca" value={chave.marca} />
+          <p>Ao suspender, as comunicações existentes continuam a precisar da chave anterior.</p>
+          <button class="btn" name="acao" value="desativar">
+            Suspender novas comunicações
+          </button>
+        </form>
+      </>
+    ) : (
+      <>
+        <h2>Ativar o canal</h2>
+        <p>
+          Gera um par de chaves neste dispositivo. Guarda o ficheiro privado num local protegido e faz uma
+          cópia de segurança. Sem ele, a redação perde o acesso às mensagens. Nunca o publiques nem o guardes
+          no repositório.
+        </p>
+        <button type="button" class="btn" id="gerar">
+          Gerar chaves e guardar ficheiro privado
+        </button>
+        <p id="resultado" role="status"></p>
+        <form method="post" class="stack" id="ativar" hidden>
+          <input type="hidden" name="csrf" value={s.csrf} />
+          <input type="hidden" name="publica" id="publica" />
+          <label class="check">
+            <input type="checkbox" name="confirmar" value="sim" required />
+            Guardei o ficheiro privado em segurança.
+          </label>
+          <button name="acao" class="btn ink" value="ativar">
+            Ativar com a chave pública
+          </button>
+        </form>
+      </>
+    )}
+  </section>
+  <section class="leitura">
+    <h2>Caixa de entrada · {mensagens.length}</h2>
+    {mensagens.length ? (
+      <>
+        <label>
+          Ficheiro privado para leitura local
+          <input type="file" id="privada" accept=".json,application/json" />
+        </label>
+        <p>
+          Respeita a privacidade do remetente. Não abras ligações desconhecidas e elimina as mensagens que
+          deixem de ser necessárias.
+        </p>
+      </>
+    ) : (
+      <p>Não há comunicações recebidas.</p>
+    )}
+    {mensagens.map((m) => (
+      <div class="painel mensagem">
+        <p>
+          {instante(m.instante)} · Chave {m.chave.slice(0, 12)}
+        </p>
+        <button type="button" class="btn small" data-pacote={m.pacote}>
+          Ler neste dispositivo
+        </button>
+        <p class="texto-aviso" role="status"></p>
+        <details>
+          <summary>Eliminar mensagem</summary>
+          <form method="post" class="stack">
+            <input type="hidden" name="csrf" value={s.csrf} />
+            <input type="hidden" name="id" value={m.id} />
+            <label class="check">
+              <input type="checkbox" name="confirmar" value="sim" required />
+              Eliminar esta mensagem definitivamente.
+            </label>
+            <button name="acao" value="apagar" class="btn danger">
+              Eliminar
+            </button>
+          </form>
+        </details>
+      </div>
+    ))}
+  </section>
+  <script>
+    import { gerar, ler } from '../../data/canal'
+    const btn = document.querySelector<HTMLButtonElement>('#gerar')
+    if (btn) {
+      btn.onclick = async () => {
+        btn.disabled = true
+        try {
+          const par = await gerar()
+          const href = URL.createObjectURL(
+            new Blob([JSON.stringify({ privada: par.privada })], { type: 'application/json' }),
+          )
+          const a = document.createElement('a')
+          a.href = href
+          a.download = 'brechas-pt-chave-privada-' + Date.now() + '.json'
+          a.click()
+          setTimeout(() => URL.revokeObjectURL(href), 30000)
+          document.querySelector<HTMLInputElement>('#publica')!.value = par.publica
+          document.getElementById('ativar')!.hidden = false
+          document.getElementById('resultado')!.textContent =
+            'Confirma que consegues abrir o ficheiro guardado antes de ativar o canal.'
+        } catch {
+          btn.disabled = false
+          document.getElementById('resultado')!.textContent =
+            'Não foi possível gerar as chaves neste navegador.'
+        }
+      }
+    }
+    for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-pacote]')) {
+      btn.onclick = async () => {
+        const p = btn.parentElement!.querySelector<HTMLElement>('.texto-aviso')!
+        if (btn.getAttribute('aria-expanded') === 'true') {
+          p.textContent = ''
+          btn.textContent = 'Ler neste dispositivo'
+          btn.setAttribute('aria-expanded', 'false')
+          return
+        }
+        try {
+          const file = document.querySelector<HTMLInputElement>('#privada')!.files?.[0]
+          if (!file || file.size > 8192) throw Error()
+          const { privada } = JSON.parse(await file.text())
+          p.textContent = await ler(privada, JSON.parse(btn.dataset.pacote!))
+          btn.textContent = 'Ocultar mensagem'
+          btn.setAttribute('aria-expanded', 'true')
+        } catch {
+          p.textContent = 'Não foi possível ler. Verifica se selecionaste a chave privada correspondente.'
+        }
+      }
+    }
+  </script>
+</Pagina>

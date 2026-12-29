@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { gerar, cifrar, ler } from '../src/data/canal.ts'
 import { randomUUID } from 'node:crypto'
 import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
@@ -191,6 +192,73 @@ test('função Astro da Vercel', async (t) => {
       }
     },
   )
+  await t.test(
+    'as estatísticas, os filtros e os canais de consulta leem a mesma versão publicada',
+    async () => {
+      for (const url of [
+        '/es',
+        '/ca',
+        '/brechas',
+        '/empresas',
+        '/instituicoes',
+        '/estatisticas',
+        '/relatorio/2026',
+        '/dados/registo.csv',
+        '/dados/registo.json',
+        '/sitemap.xml',
+        '/rss.xml',
+        '/minhas-empresas',
+        '/entidade/credibom',
+      ]) {
+        const r = await pedido(url)
+        assert.equal(r.status, 200, url)
+        assert.doesNotMatch(r.html, /Worten|Histórico editorial|Rascunho/)
+      }
+      const porAno = await pedido('/brechas/2026/setor-tecnologia')
+      assert.match(porAno.html, /Dominios.pt/)
+      assert.equal((await pedido('/brechas/ano-inexistente')).status, 404)
+      const lista = JSON.parse((await pedido('/dados/registo.json')).html)
+      assert.equal(lista.length, 6)
+      assert.equal(lista.find((f) => f.entidade === 'Credibom').estado, 'Validada')
+      assert.ok(lista.find((f) => f.entidade === 'Credibom').revista)
+      assert.equal(lista.filter((f) => f.estado === 'Por validar').length, 5)
+    },
+  )
+  await t.test('a caixa usa armazenamento privado e não publica o aviso do leitor', async () => {
+    const privado = '/admin/avisos'
+    const publico = '/avisar'
+    const par = await gerar()
+    const msg = 'Comunicação fictícia para testar a persistência privada.'
+    assert.equal(
+      (await pedido(privado, { acao: 'ativar', publica: par.publica, confirmar: 'sim' })).status,
+      303,
+    )
+    const html = (await pedido(publico)).html
+    const marca = html.match(/data-marca="([a-f0-9]{64})"/)?.[1]
+    assert.ok(marca)
+    assert.ok(!html.includes(par.privada))
+    const pacote = await cifrar(par.publica, msg)
+    const enviar = (origin) =>
+      app.fetch(
+        new Request(origem + '/api/aviso', {
+          method: 'POST',
+          headers: { host, origin, 'x-forwarded-proto': 'https', 'content-type': 'application/json' },
+          body: JSON.stringify({ marca, ...pacote }),
+        }),
+      )
+    assert.equal((await enviar('https://example.org')).status, 403)
+    assert.equal((await enviar(origem)).status, 201)
+    const caixa = (await pedido(privado)).html
+    assert.ok(caixa.includes(pacote.texto) && !caixa.includes(msg))
+    assert.equal(await ler(par.privada, pacote), msg)
+    for (const url of ['/', publico, '/dados/registo.json', '/rss.xml']) {
+      const html = (await pedido(url)).html
+      assert.ok(!html.includes(pacote.texto) && !html.includes(msg))
+    }
+    assert.equal((await pedido(privado, { acao: 'desativar', marca })).status, 303)
+    assert.equal((await enviar(origem)).status, 409)
+    assert.equal(JSON.parse((await pedido('/dados/registo.json')).html).length, 6)
+  })
   await t.test(
     'a substituição da palavra-passe revoga sessões e a falta de configuração bloqueia a edição',
     async () => {

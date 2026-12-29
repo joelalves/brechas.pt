@@ -1,0 +1,50 @@
+---
+import Pagina from '../components/Pagina.astro'
+import { contexto, fecha } from '../data/registro'
+const lista = Astro.locals.publicacoes ?? []
+const conhecidos = lista.map((f) => ({ f, ...contexto(f) })).filter((x) => x.incidente || x.detecao)
+function intervalo(origem: string, fim: string) {
+  const dias = (Date.parse(fim) - Date.parse(origem)) / 86400000
+  return dias < 0
+    ? 'posterior à divulgação'
+    : dias === 0
+      ? 'no mesmo dia'
+      : dias === 1
+        ? '1 dia'
+        : dias + ' dias'
+}
+---
+
+<Pagina
+  titulo="Tempo até à divulgação"
+  intro="Comparamos as datas documentadas com a data da notícia ou entrada no catálogo. Este intervalo não mede o tempo até à notificação dos titulares ou da CNPD, nem permite avaliar o cumprimento de prazos legais."
+>
+  <section>
+    <h2>
+      {conhecidos.length} de {lista.length} casos com datas comparáveis
+    </h2>
+    {conhecidos.map(({ f, incidente, detecao }) => (
+      <a href={'/brecha/' + f.id} class="case-link">
+        <div>
+          <b>{f.entidade}</b> {f.automatica && <small class="auto">Por validar</small>}
+          <small>Referência · {fecha(f.data, true)}</small>
+          {incidente && (
+            <p>
+              Desde o incidente de {fecha(incidente, true)} · <b>{intervalo(incidente, f.data)}</b>
+            </p>
+          )}
+          {detecao && (
+            <p>
+              Desde a deteção de {fecha(detecao, true)} · <b>{intervalo(detecao, f.data)}</b>
+            </p>
+          )}
+        </div>
+        <span>→</span>
+      </a>
+    ))}
+  </section>
+  <div class="botoes">
+    <a href="/criterios">Critérios de leitura</a>
+    <a href="/estatisticas">Estatísticas</a>
+  </div>
+</Pagina>

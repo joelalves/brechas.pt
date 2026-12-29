@@ -1,0 +1,8 @@
+---
+import Registo from '../../components/Registo.astro'
+import { lerCaminho } from '../../data/rotas'
+const filtros = lerCaminho(Astro.url, Astro.locals.publicacoes ?? [])
+if (!filtros) return Astro.rewrite('/404')
+---
+
+<Registo {filtros} />

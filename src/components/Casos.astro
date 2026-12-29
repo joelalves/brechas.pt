@@ -1,0 +1,21 @@
+---
+import { fecha, type Publicacao } from '../data/registro'
+import Entidade from './Entidade.astro'
+import Riesgo from './Riesgo.astro'
+const { lista } = Astro.props as { lista: Publicacao[] }
+---
+
+<div class="casos">
+  {lista.map((f) => (
+    <a href={'/brecha/' + f.id} class="case-link">
+      <Entidade nome={f.entidade} logo={f.logotipo} />
+      <span>
+        <small>
+          {f.entidade} · {fecha(f.data, true)} {f.automatica && <b class="auto">Por validar</b>}
+        </small>
+        {f.titulo}
+      </span>
+      <Riesgo nivel={f.risco} />
+    </a>
+  ))}
+</div>

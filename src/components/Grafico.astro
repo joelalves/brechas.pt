@@ -1,0 +1,58 @@
+---
+import { cnpd, numero } from '../data/indicadores'
+const { serie = cnpd, pequeno = false } = Astro.props as { serie?: typeof cnpd; pequeno?: boolean }
+const { titulo, unidade, inicio, valores, fontes } = serie
+const n = valores.length
+const largura = 320 / n
+const max = Math.max(...valores)
+const passo = 10 ** Math.max(0, Math.floor(Math.log10(max)) - 1)
+const teto = Math.ceil(max / (passo * 4)) * passo * 4
+const altura = (i: number) => (i * 146) / teto
+---
+
+<section class="painel grafico">
+  <h2>{titulo}</h2>
+  <p>{unidade}</p>
+  <svg
+    viewBox="0 0 360 204"
+    role="img"
+    aria-label={valores.map((v, i) => String(inicio + i) + ' — ' + numero(v)).join(', ')}
+  >
+    {[0, 1, 2, 3, 4].map((t) => (
+      <g>
+        <line x1="36" x2="358" y1={170 - t * 36.5} y2={170 - t * 36.5} stroke="var(--line)" />
+        <text x="30" text-anchor="end" y={174 - t * 36.5}>
+          {numero((t * teto) / 4)}
+        </text>
+      </g>
+    ))}
+    {valores.map((v, i) => (
+      <g
+        class:list={['coluna', { ultima: i === n - 1 }]}
+        transform={'translate(' + (37 + (i + 0.5) * largura) + ' 0)'}
+      >
+        <title>{inicio+i} · {numero(v)}</title>
+        <rect x={-largura * 0.28} y={170 - altura(v)} width={largura * 0.56} height={altura(v)} rx="2" />
+        <text text-anchor="middle" y={162 - altura(v)}>
+          {numero(v)}
+        </text>
+        <text text-anchor="middle" y="188">
+          {inicio + i}
+        </text>
+      </g>
+    ))}
+  </svg>
+  {pequeno ? (
+    <a href="/estatisticas#oficiais" class="entre">
+      Fontes e séries oficiais <span>→</span>
+    </a>
+  ) : (
+    <div class="fontes-serie">
+      {fontes.map(([nome, url]) => (
+        <a href={url} rel="noreferrer">
+          {nome} ↗
+        </a>
+      ))}
+    </div>
+  )}
+</section>

@@ -1,0 +1,60 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import Casos from '../../components/Casos.astro'
+import Direitos from '../../components/Direitos.astro'
+import { identificador, contexto, unica } from '../../data/registro'
+const lista = (Astro.locals.publicacoes ?? []).filter((f) => identificador(f.entidade) === Astro.params.id)
+if (!lista.length) return Astro.rewrite('/404')
+const f = lista[0]
+const info = contexto(f)
+const dados = unica(lista.flatMap((x) => x.dados))
+const certificados = lista.filter((x) => x.certificacao && x.fonteCertificado)
+---
+
+<Pagina
+  titulo={f.entidade}
+  grupo={[info.tipo, f.setor, info.regiao].filter(Boolean).join(' · ')}
+  intro={
+    lista.length === 1
+      ? 'Um incidente publicado no registo.'
+      : lista.length + ' incidentes publicados no registo.'
+  }
+>
+  <div class="botoes">
+    <button type="button" data-guardar={Astro.params.id} hidden>
+      Guardar entidade
+    </button>
+    <a href="/minhas-empresas">As minhas empresas</a>
+    {f.canal && (
+      <a href={f.canal} rel="noreferrer">
+        Canal oficial ↗
+      </a>
+    )}
+    <a href="/entidades">Diretório</a>
+  </div>
+  <section>
+    <h2>Histórico de incidentes</h2>
+    <Casos {lista} />
+  </section>
+  <section>
+    <h2>Dados referidos nas notícias</h2>
+    <div class="botoes">
+      {dados.map((d) => (
+        <a href={'/?dados=' + encodeURIComponent(d) + '#registo'}>{d}</a>
+      ))}
+    </div>
+  </section>
+  {certificados.length > 0 && (
+    <section>
+      <h2>Certificações documentadas</h2>
+      {certificados.map((c) => (
+        <a class="entre" href={c.fonteCertificado}>
+          {c.certificacao} ↗
+        </a>
+      ))}
+    </section>
+  )}
+  <section class="leitura">
+    <Direitos nome={f.entidade} canal={f.canal} />
+  </section>
+</Pagina>

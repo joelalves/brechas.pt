@@ -360,6 +360,7 @@ function doCatalogo(v: Record<string, unknown>, agora: number): Ficha | undefine
     entidade: v.Title,
     titulo: 'Exposição de dados associada a ' + v.Domain,
     data: new Date(ms).toISOString().slice(0, 10),
+    incidente: v.BreachDate,
     setor: 'Outros',
     factos:
       'O Have I Been Pwned registou uma fuga de dados associada a ' +

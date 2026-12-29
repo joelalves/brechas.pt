@@ -1,0 +1,74 @@
+---
+import { contar, meses } from '../data/indicadores'
+import { contexto, type Publicacao } from '../data/registro'
+const { lista, ano = '' } = Astro.props as { lista: Publicacao[]; ano?: string }
+const organizacoes = contar(lista.map((f) => f.entidade))
+const metricas = [
+  [lista.length, 'Casos publicados'],
+  [organizacoes.length, 'Entidades'],
+  [lista.filter((f) => f.automatica).length, 'Por validar'],
+  [organizacoes.filter((x) => x.n > 1).length, 'Entidades com vários casos'],
+]
+const grupos = [
+  ['Setores', 'setor', lista.map((f) => f.setor)],
+  ['Tipos de dados', 'dados', lista.flatMap((f) => f.dados)],
+  ['Risco estimado', 'risco', lista.map((f) => f.risco)],
+  ano
+    ? ['Regiões identificadas', 'regiao', lista.map((f) => contexto(f).regiao).filter(Boolean)]
+    : ['Ano de divulgação', 'ano', lista.map((f) => f.data.slice(0, 4))],
+] as [string, string, string[]][]
+const mensal = meses.map((nome, i) => ({
+  nome,
+  mes: String(i + 1).padStart(2, '0'),
+  n: lista.filter((f) => +f.data.slice(5, 7) === i + 1).length,
+}))
+const maior = Math.max(1, ...mensal.map((x) => x.n))
+const link = (k: string, v: string) =>
+  '/?' + (ano ? 'ano=' + ano + '&' : '') + k + '=' + encodeURIComponent(v) + '#registo'
+---
+
+<div class="explorar metricas">
+  {metricas.map(([n, t]) => (
+    <div class="painel metrica">
+      <b>{n}</b>
+      {t}
+    </div>
+  ))}
+</div>
+{ano && (
+  <div class="painel mensal">
+    <h2>Casos por mês de divulgação</h2>
+    <div class="serie-mes">
+      {mensal.map(({ nome, mes, n }) => (
+        <a href={link('mes', mes)}>
+          <b>{n}</b>
+          <svg viewBox="0 0 30 110" preserveAspectRatio="none" aria-hidden="true">
+            <rect x="0" y={110 - (110 * n) / maior} width="30" height={(110 * n) / maior} rx="2" />
+          </svg>
+          {nome}
+        </a>
+      ))}
+    </div>
+  </div>
+)}
+<div class="quadros">
+  {grupos.map(([titulo, k, vs]) => (
+    <section class="painel">
+      <h2>{titulo}</h2>
+      {contar(vs).map(({ nome, n }) => (
+        <a class="barra" href={link(k, nome)}>
+          <span>{nome}</span>
+          <svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true">
+            <rect width={(100 * n) / lista.length} height="8" rx="2" />
+          </svg>
+          <b>{n}</b>
+        </a>
+      ))}
+      {!vs.length && <p>Não há registos com esta informação.</p>}
+    </section>
+  ))}
+</div>
+<p class="fonte-linha">
+  As barras representam a proporção de casos publicados. Um mesmo caso pode envolver vários tipos de dados.
+  Incluem-se fichas por validar, que podem ser corrigidas ou retiradas.
+</p>

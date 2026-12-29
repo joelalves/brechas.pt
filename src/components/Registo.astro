@@ -1,0 +1,341 @@
+---
+import Layout from './Layout.astro'
+import Icon from './Icon.astro'
+import Grafico from './Grafico.astro'
+import Entidade from './Entidade.astro'
+import Riesgo from './Riesgo.astro'
+import { fecha, filtrar, unica, riesgos, identificador, contexto, hoje } from '../data/registro'
+import { parecidos } from '../data/parecidos'
+import { contar, meses } from '../data/indicadores'
+import { caminho } from '../data/rotas'
+const todas = Astro.locals.publicacoes ?? []
+const params = Astro.props.filtros as URLSearchParams
+const q = (params.get('q') || '').slice(0, 100)
+const grupos = Map.groupBy(todas, (f) => f.entidade)
+const entidades = [...grupos.keys()]
+const opcoes = [
+  { nome: 'ano', label: 'Ano', itens: unica(todas.map((f) => f.data.slice(0, 4))).reverse() },
+  { nome: 'setor', label: 'Setor', itens: unica(todas.map((f) => f.setor)) },
+  { nome: 'risco', label: 'Risco', itens: riesgos },
+  { nome: 'dados', label: 'Dados', itens: unica(todas.flatMap((f) => f.dados)) },
+  { nome: 'regiao', label: 'Região', itens: unica(todas.map((f) => contexto(f).regiao).filter(Boolean)) },
+  { nome: 'mes', label: 'Mês', itens: meses.map((_, i) => String(i + 1).padStart(2, '0')) },
+  { nome: 'estado', label: 'Revisão', itens: ['pendente', 'revista'] },
+  { nome: 'ordem', label: 'Mais recentes', itens: ['antigas', 'risco', 'nome'] },
+]
+const labels: Record<string, string> = {
+  pendente: 'Por validar',
+  revista: 'Validadas',
+  antigas: 'Mais antigas',
+  risco: 'Maior risco',
+  nome: 'A a Z',
+}
+const vista = ['empresas', 'instituicoes'].includes(params.get('vista') || '')
+  ? params.get('vista')!
+  : 'brechas'
+const brechas = filtrar(todas, params)
+const agrupar = (tipo: string) =>
+  [
+    ...Map.groupBy(
+      brechas.filter((f) => contexto(grupos.get(f.entidade)![0]).tipo === tipo),
+      (f) => f.entidade,
+    ).values(),
+  ].map((g) => g[0])
+const modos = [
+  { id: 'brechas', label: 'Brechas', lista: brechas },
+  { id: 'empresas', label: 'Empresas', lista: agrupar('Empresa') },
+  { id: 'instituicoes', label: 'Instituições', lista: agrupar('Instituição') },
+]
+const resultado = modos.find((m) => m.id === vista)!.lista
+const sugestoes =
+  resultado.length || !q
+    ? []
+    : parecidos(
+        q,
+        entidades.map((nombre) => ({ nombre, id: identificador(nombre) })),
+      )
+const query = (chave: string, valor: string) => {
+  const p = new URLSearchParams(params)
+  p.delete('pagina')
+  p.set(chave, valor)
+  return caminho(p) + '#registo'
+}
+const paginas = Math.max(1, Math.ceil(resultado.length / 15))
+const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1') || 1))
+const ativas = opcoes.some((op) => params.get(op.nome)) || params.get('repetidas') === '1'
+const agora = Date.parse(hoje())
+const recentes = todas
+  .filter((f) => ['Muito alto', 'Alto'].includes(f.risco) && agora - Date.parse(f.data) < 30 * 86400000)
+  .slice(0, 4)
+const explorar = [
+  ['Setor', 'setor', todas.map((f) => f.setor)],
+  ['Dados em causa', 'dados', todas.flatMap((f) => f.dados)],
+  ['Ano', 'ano', todas.map((f) => f.data.slice(0, 4))],
+  ['Risco', 'risco', todas.map((f) => f.risco)],
+] as const
+---
+
+<Layout
+  title={
+    Astro.url.pathname === '/'
+      ? 'Registo de fugas de dados em Portugal'
+      : [
+          modos.find((m) => m.id === vista)!.label,
+          params.get('ano'),
+          params.get('setor'),
+          params.get('dados'),
+          params.get('risco'),
+          params.has('repetidas') ? 'Vários incidentes' : '',
+          'Portugal',
+        ]
+          .filter(Boolean)
+          .join(' · ')
+  }
+>
+  <div class="capa">
+    <section class="apresentacao">
+      <div class="marca">
+        <img src="/huella.svg" alt="" width="58" height="62" />
+        <h1>
+          <a href="/">brechas.pt</a>
+        </h1>
+      </div>
+      <p>Registo público de incidentes de segurança e exposição de dados pessoais em Portugal.</p>
+      <div class="lateral">
+        <Grafico pequeno />
+        <div class="atalhos-capa">
+          <a href={'/relatorio/' + hoje().slice(0, 4)}>
+            <Icon name="grafico" />
+            Relatório de {hoje().slice(0, 4)} <span>→</span>
+          </a>
+          <a href="/minhas-empresas">
+            <Icon name="edificio" />
+            As minhas empresas <span>→</span>
+          </a>
+          <a href="/avisar">
+            <Icon name="candado" />
+            Comunicar uma brecha <span>→</span>
+          </a>
+          <a href="/conectar">
+            <Icon name="mais" />
+            Acompanhar o registo <span>→</span>
+          </a>
+        </div>
+      </div>
+    </section>
+    <section class="painel registo" id="registo" aria-label="Registo de incidentes">
+      {todas.length > 0 ? (
+        <>
+          <div class="comandos">
+            <div class="tabs" id="vistas">
+              {modos.map((m) => (
+                <a href={query('vista', m.id)} aria-current={m.id === vista ? 'page' : undefined}>
+                  {m.label} <span>{m.lista.length}</span>
+                </a>
+              ))}
+            </div>
+            <form method="get" action="/#registo" id="pesquisa" role="search">
+              <input type="hidden" name="vista" value={vista} />
+              <label class="lupa">
+                <Icon name="pesquisar" size={20} />
+                <input
+                  aria-label="Pesquisar por entidade ou notícia"
+                  name="q"
+                  type="search"
+                  value={q}
+                  placeholder="Entidade ou dado…"
+                  maxlength="100"
+                />
+                <kbd>/</kbd>
+              </label>
+              <details class="mais-filtros" open={!!ativas}>
+                <summary>
+                  <Icon name="filtros" />
+                  Filtros
+                </summary>
+                <div class="opcoes">
+                  {opcoes.map((op) => (
+                    <select name={op.nome} aria-label={op.label}>
+                      <option value="">{op.label}</option>
+                      {op.itens.map((item) => (
+                        <option value={item} selected={params.get(op.nome) === item}>
+                          {op.nome === 'mes' ? meses[Number(item) - 1] : labels[item] || item}
+                        </option>
+                      ))}
+                    </select>
+                  ))}
+                  <label class="check">
+                    <input
+                      type="checkbox"
+                      name="repetidas"
+                      value="1"
+                      checked={params.get('repetidas') === '1'}
+                    />{' '}
+                    Só entidades com vários casos
+                  </label>
+                  <button class="btn small ink" type="submit">
+                    Aplicar filtros
+                  </button>
+                </div>
+              </details>
+              <noscript>
+                <button class="btn small" type="submit">
+                  Pesquisar
+                </button>
+              </noscript>
+            </form>
+          </div>
+          <div id="resultados" aria-live="polite">
+            {(ativas || q) && (
+              <div class="between active">
+                <span>
+                  {resultado.length} {resultado.length === 1 ? 'resultado' : 'resultados'}
+                </span>
+                <a href={'/?vista=' + vista + '#registo'}>Limpar pesquisa e filtros</a>
+              </div>
+            )}
+            {resultado.length > 0 ? (
+              <>
+                <div class="linha cabeca">
+                  <a href={query('ordem', params.get('ordem') === 'antigas' ? 'recentes' : 'antigas')}>
+                    Data <Icon name="ordem" size={13} />
+                  </a>
+                  <a href={query('ordem', 'nome')}>
+                    Entidade <Icon name="ordem" size={13} />
+                  </a>
+                  <span>{vista === 'brechas' ? 'Dados em causa' : 'Setor'}</span>
+                  {vista === 'brechas' ? (
+                    <a href={query('ordem', 'risco')}>
+                      Risco <Icon name="ordem" size={13} />
+                    </a>
+                  ) : (
+                    <span>Casos</span>
+                  )}
+                </div>
+                {resultado.slice((atual - 1) * 15, atual * 15).map((f) => (
+                  <a
+                    class="linha entry"
+                    href={vista === 'brechas' ? '/brecha/' + f.id : '/entidade/' + identificador(f.entidade)}
+                    data-publicada={f.publicada}
+                    title={vista === 'brechas' ? f.titulo : 'Ver histórico de ' + f.entidade}
+                  >
+                    <time datetime={f.data}>{fecha(f.data, true)}</time>
+                    <div class="entity">
+                      <Entidade nome={f.entidade} logo={f.logotipo} />
+                      <div>
+                        <strong>
+                          {f.entidade}{' '}
+                          <b class="novo" hidden>
+                            Novo
+                          </b>
+                        </strong>
+                        {f.automatica && vista === 'brechas' && <small class="auto">Por validar</small>}
+                        {vista === 'brechas' && <span class="so-leitura">{f.titulo}</span>}
+                      </div>
+                    </div>
+                    <div class="resumo">
+                      {vista === 'brechas' ? (
+                        <>
+                          {f.dados.slice(0, 2).join(', ')}{' '}
+                          {f.dados.length > 2 && (
+                            <small title={f.dados.slice(2).join(', ')}>+{f.dados.length - 2}</small>
+                          )}
+                        </>
+                      ) : (
+                        f.setor
+                      )}
+                    </div>
+                    {vista === 'brechas' ? (
+                      <Riesgo nivel={f.risco} />
+                    ) : (
+                      <b class="n-casos">{grupos.get(f.entidade)!.length}</b>
+                    )}
+                    <Icon name="direita" size={17} />
+                  </a>
+                ))}
+                {paginas > 1 && (
+                  <div class="between pages">
+                    {atual > 1 ? <a href={query('pagina', String(atual - 1))}>Anterior</a> : <span />}
+                    <span>
+                      {atual} / {paginas}
+                    </span>
+                    {atual < paginas ? <a href={query('pagina', String(atual + 1))}>Seguinte</a> : <span />}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div class="empty">
+                <h3>Não encontrámos resultados para esta pesquisa.</h3>
+                {sugestoes.map((e) => (
+                  <a href={'/?q=' + encodeURIComponent(e.nombre) + '#registo'}>Procuravas {e.nombre}?</a>
+                ))}
+                <a href="/#registo">Mostrar todos os incidentes</a>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <div class="stack">
+          <h2>Registo de incidentes</h2>
+          <p>Ainda não há notícias publicadas. As próximas recolhas vão aparecer aqui.</p>
+          <a href="/verificar">Verificar o meu email</a>
+          <a href="/verificar#apoio">Pedir ajuda em Portugal</a>
+        </div>
+      )}
+      <p class="rodape-lista">
+        A ausência de registos não garante que não tenha ocorrido um incidente.{' '}
+        <a href="/criterios">Critérios</a>
+      </p>
+    </section>
+  </div>
+  <div class="extra-capa">
+    <div class="botoes acesso-rapido">
+      <a href="/brechas/repetidas#registo">Entidades com vários casos</a>
+      <a href="/prazos">Tempo até à divulgação</a>
+      <a href="/fornecedores">Fornecedores</a>
+      <a href={'/relatorio/' + hoje().slice(0, 4)}>Relatório de {hoje().slice(0, 4)}</a>
+      <a href="/minhas-empresas">As minhas empresas</a>
+    </div>
+    {recentes.length > 0 && (
+      <section>
+        <div class="overline">Últimos 30 dias</div>
+        <h2>Incidentes de risco elevado</h2>
+        <div class="destaques">
+          {recentes.map((f) => (
+            <a class="painel" href={'/brecha/' + f.id}>
+              <Entidade nome={f.entidade} logo={f.logotipo} />
+              <span>
+                <b>{f.entidade}</b>
+                <small>
+                  {fecha(f.data, true)}
+                  {f.automatica ? ' · Por validar' : ''}
+                </small>
+              </span>
+              <Riesgo nivel={f.risco} />
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+    {todas.length > 0 && (
+      <section>
+        <h2>Explorar o registo</h2>
+        <div class="explorar">
+          {explorar.map(([titulo, k, vs]) => (
+            <div>
+              <h3>{titulo}</h3>
+              {contar(vs)
+                .slice(0, 6)
+                .map(({ nome, n }) => (
+                  <a class="entre" href={caminho(new URLSearchParams({ [k]: nome })) + '#registo'}>
+                    {nome}
+                    <span>{n}</span>
+                  </a>
+                ))}
+            </div>
+          ))}
+        </div>
+      </section>
+    )}
+  </div>
+</Layout>

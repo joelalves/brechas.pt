@@ -8,11 +8,14 @@ import { fecha } from '../../data/registro'
 const lista = Astro.locals.publicacoes ?? []
 const ficha = lista.find((f) => f.id === Astro.params.id)
 if (!ficha) return Astro.rewrite('/404')
-const outras = cercanas(
+const proximas = cercanas(
   lista.map((f) => ({ ...f, empresa: f.entidade, fechaMs: Date.parse(f.data) })),
   { empresa: ficha.entidade, fechaMs: Date.parse(ficha.data) },
-  3,
+  lista.length,
 )
+const outras = proximas
+  .sort((a, b) => Number(b.setor === ficha.setor) - Number(a.setor === ficha.setor))
+  .slice(0, 3)
 ---
 
 <Layout title={ficha.entidade + ' — ' + ficha.titulo} descricao={ficha.factos.slice(0, 170)}>
@@ -22,7 +25,8 @@ const outras = cercanas(
   <Noticia f={ficha} />
   {outras.length > 0 && (
     <div class="related">
-      <h2>Outros incidentes</h2>
+      <h2>Incidentes relacionados</h2>
+      <p class="fine">Por setor e proximidade da data de divulgação.</p>
       {outras.map((o) => (
         <a class="case-link" href={'/brecha/' + o.id}>
           <span>

@@ -1,11 +1,12 @@
 ---
-import { riesgos, certezas, hoje, type Ficha } from '../data/registro'
+import { regioes, contexto, riesgos, certezas, hoje, type Ficha } from '../data/registro'
 const { f, versao, csrf, publica } = Astro.props as {
   f: Ficha
   versao: number
   csrf: string
   publica?: boolean
 }
+const info = contexto(f)
 const campos = [
   ['factos', 'O que aconteceu', 'Descreve o incidente e a resposta da entidade.'],
   ['impacto', 'Impacto e incerteza', 'Distingue o que foi confirmado do que continua em análise.'],
@@ -16,6 +17,7 @@ const campos = [
 ---
 
 <form method="post" class="editor stack">
+  <input type="hidden" name="contextoEditado" value="sim" />
   <input type="hidden" name="versao" value={versao} />
   <input type="hidden" name="csrf" value={csrf} />
   <div class="box stack">
@@ -88,6 +90,72 @@ const campos = [
       />
     </label>
   </div>
+  <details class="box detalhes">
+    <summary>Entidade, cronologia e resposta</summary>
+    <div class="stack">
+      <p class="fine muted">
+        Usa apenas informação documentada nas fontes. Deixa em branco os dados desconhecidos.
+      </p>
+      <div class="pair">
+        <label>
+          Natureza
+          <select name="tipo">
+            <option value="">Automática ({info.tipo})</option>
+            {['Empresa', 'Instituição'].map((t) => (
+              <option selected={t === f.tipo}>{t}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Distrito ou região da entidade
+          <select name="regiao">
+            <option value="">Sem localização específica</option>
+            {regioes.map((t) => (
+              <option selected={t === info.regiao}>{t}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div class="pair">
+        <label>
+          Data do incidente
+          <input type="date" name="incidente" value={info.incidente} max={hoje()} />
+        </label>
+        <label>
+          Data da deteção
+          <input type="date" name="detecao" value={info.detecao} max={hoje()} />
+        </label>
+      </div>
+      <label>
+        Fornecedor envolvido
+        <input name="fornecedor" value={info.fornecedor} maxlength="100" />
+      </label>
+      <label>
+        Resposta pública da entidade
+        <textarea name="resposta" rows="3" maxlength="1800">{f.resposta}</textarea>
+      </label>
+      <div class="pair">
+        <label>
+          Certificação e âmbito
+          <input name="certificacao" value={f.certificacao} maxlength="120" />
+        </label>
+        <label>
+          Fonte do certificado
+          <input
+            type="url"
+            name="fonteCertificado"
+            value={f.fonteCertificado}
+            maxlength="1500"
+            placeholder="https://…"
+          />
+        </label>
+      </div>
+      <label>
+        Logótipo no repositório
+        <input name="logotipo" value={f.logotipo} maxlength="86" placeholder="/logos/entidade.png" />
+      </label>
+    </div>
+  </details>
   <div class="box stack">
     <h2>Notícia e recomendações</h2>
     <p class="fine muted">

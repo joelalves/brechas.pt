@@ -2,7 +2,7 @@
 import Layout from '../components/Layout.astro'
 import Entidade from '../components/Entidade.astro'
 import Icon from '../components/Icon.astro'
-import { fecha, unica } from '../data/registro'
+import { fecha, unica, identificador, contexto } from '../data/registro'
 const lista = Astro.locals.publicacoes ?? []
 const nomes = unica(lista.map((f) => f.entidade))
 const grupos = Map.groupBy(lista, (f) => f.entidade)
@@ -13,13 +13,20 @@ const grupos = Map.groupBy(lista, (f) => f.entidade)
     <div class="overline">Diretório</div>
     <h1>Entidades</h1>
     <p class="intro">Histórico por organização, com a divulgação mais recente em primeiro lugar.</p>
+    <div class="botoes">
+      <a href="/?vista=empresas#registo">Empresas</a>
+      <a href="/?vista=instituicoes#registo">Instituições</a>
+      <a href="/?repetidas=1#registo">Com vários casos</a>
+      <a href="/minhas-empresas">As minhas empresas</a>
+    </div>
     {nomes.length === 0 && <div class="empty">Ainda não há entidades publicadas.</div>}
     <div class="directory">
       {nomes.map((nome) => (
         <section class="box">
           <h3>
-            <Entidade nome={nome} />
-            {nome}
+            <Entidade nome={nome} logo={grupos.get(nome)![0].logotipo} />
+            <a href={'/entidade/' + identificador(nome)}>{nome}</a>{' '}
+            <small class="muted">{contexto(grupos.get(nome)![0]).tipo}</small>
           </h3>
           {grupos.get(nome)!.map((f) => (
             <a class="case-link" href={'/brecha/' + f.id}>
