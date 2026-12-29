@@ -8,7 +8,6 @@ A branch `dev` integra as alterações do projeto original até [9068234](https:
 | --- | --- |
 | Registo | Os seis tipos de dados encontram-se em **Filtros → Dados**. A lista destaca o dado selecionado em cada resultado. |
 | Notícias | Ligações aos novos guias para nome de utilizador, mensagens privadas, dados económicos, denúncias ou sanções, IP ou localização e assinatura. Os termos originais das fontes mantêm-se nas exportações. |
-| Rodapé | Ligações à Guatemala, ao Panamá e ao projeto de origem em Espanha. |
 | Identidade visual | Sete logótipos adicionais, sem importar incidentes espanhóis. |
 | Recolha | Verifica frases de exposição e exclusão em `e2e/desenvolvimento.test.ts`. O adaptador para Portugal mantém o armazenamento em SQLite e Blob. A alteração do índice de Cloudflare do projeto espanhol aplica-se apenas à arquitetura original. |
 
