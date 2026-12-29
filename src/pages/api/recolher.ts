@@ -20,7 +20,11 @@ export const GET: APIRoute = async ({ request, locals: { log } }) => {
     })
   if (request.method !== 'GET' || !autorizado(request.headers.get('authorization')))
     return responder(401, { erro: 'Sem acesso.' })
-  if (!import.meta.env.BRECHAS_VERCEL || !configuracao(process.env).editar)
+  if (
+    !import.meta.env.BRECHAS_VERCEL ||
+    process.env.VERCEL_ENV !== 'production' ||
+    !configuracao(process.env).editar
+  )
     return responder(503, { erro: 'Recolha inativa.' })
   log?.iniciarRecolha('diaria')
   const resultados = await recolher()

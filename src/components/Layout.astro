@@ -1,4 +1,6 @@
 ---
+import { origem } from '../data/publico'
+import OutrosRegistos from './OutrosRegistos.astro'
 import Metricas from './Metricas.astro'
 import Icon from './Icon.astro'
 import '../styles/global.css'
@@ -16,13 +18,7 @@ const sessao = Astro.locals.sessao
 const rota = Astro.url.pathname
 const publico = !rota.startsWith('/admin')
 const principal = rota === '/' || /^\/(brechas|empresas|instituicoes)(\/|$)/.test(rota)
-const canonica = new URL(
-  rota,
-  process.env.BRECHAS_ORIGIN ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL
-      : Astro.url.origin),
-)
+const canonica = new URL(rota, origem(Astro.url))
 const dadosSEO = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': rota.startsWith('/brecha/') ? 'Article' : principal ? 'CollectionPage' : 'WebPage',
@@ -115,6 +111,16 @@ const demo = process.env.BRECHAS_DEMO === '1'
         )}
       </div>
     </header>
+    {Astro.locals.dev && (
+      <aside class="faixa-dev">
+        <div class="wrap">
+          <strong>DEV</strong> <span>Cópia de {process.env.BRECHAS_DEV_EDICAO} · Alterações isoladas</span>
+          <a href="https://brechas-pt.vercel.app/" target="_blank" rel="noreferrer">
+            Ver produção ↗
+          </a>
+        </div>
+      </aside>
+    )}
     {Astro.locals.demonstracao && (
       <div class="demo-info">Demonstração de leitura · Seis fichas de exemplo com fontes públicas.</div>
     )}
@@ -145,6 +151,7 @@ const demo = process.env.BRECHAS_DEMO === '1'
           </a>
         </p>
       )}
+      <OutrosRegistos />
       <div class="wrap foot">
         <span>
           <b>brechas.pt</b> <span class="sep">/</span>{' '}
@@ -160,3 +167,38 @@ const demo = process.env.BRECHAS_DEMO === '1'
     <Metricas />
   </body>
 </html>
+<style>
+  .faixa-dev {
+    background: #173f39;
+    color: #fff;
+    font-size: 13px;
+  }
+  .faixa-dev .wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px 14px;
+    padding-block: 9px;
+  }
+  .faixa-dev strong {
+    letter-spacing: 0.1em;
+    background: #d3f8e9;
+    color: #134739;
+    border-radius: 4px;
+    padding: 1px 7px;
+    font-size: 12px;
+  }
+  .faixa-dev a {
+    color: inherit;
+    white-space: nowrap;
+    margin-left: auto;
+  }
+  @media (max-width: 500px) {
+    .faixa-dev .wrap {
+      font-size: 12px;
+      gap: 8px;
+    }
+    .faixa-dev span {
+      max-width: 145px;
+    }
+  }
+</style>

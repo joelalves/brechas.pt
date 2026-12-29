@@ -1,9 +1,46 @@
+import { categorias } from './categorias.ts'
 import { normalizar } from './busqueda.ts'
 const phishing = 'https://www.cncs.gov.pt/pt/boas-praticas-contra-o-phishing-o-smishing-e-o-vishing/'
 const banco =
   'https://clientebancario.bportugal.pt/pt-pt/noticias/esteja-atento-fraude-online-e-aja-rapidamente'
 const acesso = 'https://www.cnpd.pt/cidadaos/direitos/direito-de-acesso-aos-dados/'
+const conselhos: Record<(typeof categorias)[number]['id'], [string, string, string]> = {
+  utilizador: [
+    'Um nome de utilizador pode ligar perfis teus em serviços diferentes.',
+    'Revê em que serviços usas o mesmo identificador e que informação está visível.',
+    'Ativa a autenticação de dois fatores e revê os acessos recentes à conta.',
+  ],
+  mensagens: [
+    'Uma conversa privada pode revelar informação sobre ti e sobre os teus contactos.',
+    'Confirma com a entidade quais as conversas e anexos abrangidos.',
+    'Se uma conversa continha códigos ou palavras-passe ainda válidos, substitui-os.',
+  ],
+  economicos: [
+    'Quem conhece detalhes sobre os teus rendimentos pode usá-los num pedido de pagamento falso.',
+    'Consulta movimentos e avisos na aplicação oficial do banco.',
+    'Confirma qualquer alteração de IBAN com a entidade através de um contacto já conhecido.',
+  ],
+  denuncias: [
+    'Um processo pode identificar quem apresentou uma denúncia e outras pessoas envolvidas.',
+    'Pede à entidade que identifique os dados partilhados e os destinatários.',
+    'Conserva as respostas e evita reenviar documentos do processo por canais informais.',
+  ],
+  localizacao: [
+    'Um histórico de localizações pode revelar rotinas. Um endereço IP isolado não identifica uma morada exata.',
+    'Confirma se estão em causa endereços de rede, coordenadas ou trajetos guardados.',
+    'Revê as aplicações que têm acesso contínuo à tua localização.',
+  ],
+  assinatura: [
+    'A imagem de uma assinatura pode ser reutilizada num documento sem autorização.',
+    'Confirma com a entidade quais os documentos abrangidos.',
+    'Se desconheces um contrato, pede uma cópia e guarda prova da tua comunicação.',
+  ],
+}
 export const guias = [
+  ...categorias.map(({ id, nome, padrao }) => {
+    const [risco, ...passos] = conselhos[id]
+    return { id, nome, padrao, risco, passos, fonte: acesso, origem: 'CNPD · Pedir acesso aos dados' }
+  }),
   {
     id: 'contactos',
     nome: 'Email, telefone e morada',

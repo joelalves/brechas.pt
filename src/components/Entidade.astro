@@ -13,8 +13,18 @@ const mapa: Record<string, string> = {
   ctt: 'ctt',
   'tap-air-portugal': 'TAP',
 }
-// O ficheiro da marca GoFit foi mantido no histórico do projeto original.
-const ficheiro = logo || (id === 'gofit' ? '/logos/gofit.png' : '')
+// Um logótipo escolhido pela redação tem prioridade sobre a correspondência exata.
+const marcas: Record<string, string> = {
+  gofit: 'gofit',
+  'energia-viva': 'energiaviva',
+  'rua-abogados': 'ruaabogados',
+  intelier: 'intelier',
+  sercotel: 'sercotel',
+  wonderbox: 'wonderbox',
+  'ilustre-colegio-de-la-abogacia-de-madrid': 'icam',
+  'ilustre-colegio-de-abogados-de-valencia': 'icav',
+}
+const ficheiro = logo || (Object.hasOwn(marcas, id) ? '/logos/' + marcas[id] + '.png' : '')
 const letras =
   (Object.hasOwn(mapa, id) ? mapa[id] : '') ||
   nome

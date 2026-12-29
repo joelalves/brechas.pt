@@ -6,11 +6,13 @@ import { gerar, cifrar, ler } from '../src/data/canal.ts'
 import { randomUUID } from 'node:crypto'
 import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
-import { revisao, tamanho, simular } from './blob-simulado.mjs'
+import { abrir } from '../src/server/db.ts'
+import { publicarAutomaticamente } from '../src/server/editorial.ts'
+import { prepararDev, revisao, tamanho, simular } from './blob-simulado.mjs'
 
 const noRegisto = arquivo.filter((f) => !f.emInvestigacao).length
-const host = 'brechas-test.example.org'
-const origem = 'https://' + host
+let host = 'brechas-test.example.org'
+let origem = 'https://' + host
 const segredo = randomUUID()
 const pasta = new URL('../.vercel/output/functions/_render.func/', import.meta.url)
 const config = JSON.parse(readFileSync(new URL('.vc-config.json', pasta), 'utf8'))
@@ -600,6 +602,62 @@ test('função Astro da Vercel', async (t) => {
       delete process.env.BRECHAS_ADMIN_PASSWORD
       assert.equal((await entrar()).status, 503)
       assert.doesNotMatch((await pedido('/')).html, /Worten|Demonstração de leitura/)
+    },
+  )
+  await t.test(
+    'DEV abre uma base separada, mantém a edição e impede recolha, submissão privada, indexação e métricas',
+    async () => {
+      const db = abrir(':memory:')
+      const id = publicarAutomaticamente(db, arquivo[0], undefined, '2026-12-29T00:00:00.000Z')
+      prepararDev(Buffer.from(db.serialize()))
+      db.close()
+      const senha = randomUUID()
+      host = 'brechas-pt-git-dev-teste.vercel.app'
+      origem = 'https://' + host
+      Object.assign(process.env, {
+        VERCEL_ENV: 'preview',
+        VERCEL_GIT_COMMIT_REF: 'dev',
+        VERCEL_BRANCH_URL: host,
+        BRECHAS_DEV_EDICAO: 'teste',
+        BRECHAS_DEV_BLOB_STORE_ID: 'store_copia',
+        BRECHAS_DEV_ADMIN_PASSWORD: senha,
+      })
+      process.env.BLOB_STORE_ID = 'store_prod'
+      assert.equal((await pedido('/')).status, 503)
+      delete process.env.BLOB_STORE_ID
+      delete process.env.BLOB_READ_WRITE_TOKEN
+      delete process.env.CRON_SECRET
+      const home = await pedido('/')
+      assert.equal(home.status, 200)
+      assert.match(home.html, /Alterações isoladas/)
+      assert.match(home.html, /brechasgt.com/)
+      assert.match(home.html, /esclusas.org/)
+      assert.match(home.html, /IP ou localização/)
+      assert.doesNotMatch(home.html, /vercel-analytics|Demonstração de leitura/)
+      assert.match(home.headers.get('x-robots-tag'), /noindex/)
+      assert.match((await pedido('/robots.txt')).html, /Disallow: \/\n/)
+      assert.equal((await pedido('/api/aviso', { teste: 'x' })).status, 503)
+      assert.equal((await pedido('/api/recolher')).status, 401)
+      assert.equal((await pedido('/admin')).status, 302)
+      assert.equal((await entrar()).status, 401)
+      const acesso = await pedido(login, { nome: 'editor', segredo: senha })
+      assert.equal(acesso.status, 303)
+      cookie = acesso.headers.get('set-cookie').split(';')[0]
+      const painel = await pedido('/admin')
+      assert.equal(painel.status, 200)
+      csrf = painel.html.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
+      assert.ok(csrf)
+      const resp = await pedido('/admin/' + id, { acao: 'validar', versao: '1', conferido: 'sim' })
+      assert.equal(resp.status, 303)
+      const [f] = JSON.parse((await pedido('/dados/registo.json')).html)
+      assert.equal(f.estado, 'Validada')
+      assert.equal(f.url, origem + '/brecha/' + id)
+      assert.equal(
+        (await pedido('/admin/' + id, { acao: 'retirar', versao: '2', motivo: 'Teste local' })).status,
+        303,
+      )
+      assert.equal((await pedido('/dados/registo.json')).html, '[]')
+      verificarAusencia(senha)
     },
   )
 })

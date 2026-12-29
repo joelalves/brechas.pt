@@ -1,6 +1,17 @@
 import assert from 'node:assert/strict'
 
 // Armazenamento isolado em memória. Os testes nunca fazem pedidos à Vercel.
+let dev = false
+export function prepararDev(base) {
+  dev = true
+  dados = base
+  versao = 1
+  falha = ''
+}
+function verificarDestino(caminho, opcoes) {
+  assert.equal(caminho, dev ? 'brechas-pt-dev/teste.sqlite' : 'brechas-pt/registo-v1.sqlite')
+  assert.equal(opcoes.storeId, dev ? 'store_copia' : undefined)
+}
 let dados
 let versao = 0
 let falha = ''
@@ -12,7 +23,7 @@ export const tamanho = () => dados?.length ?? 0
 export class BlobPreconditionFailedError extends Error {}
 
 export async function get(caminho, opcoes) {
-  assert.equal(caminho, 'brechas-pt/registo-v1.sqlite')
+  verificarDestino(caminho, opcoes)
   assert.equal(opcoes.access, 'private')
   assert.equal(opcoes.useCache, false)
   if (falha === 'leitura') throw Error('Indisponível')
@@ -25,14 +36,14 @@ export async function get(caminho, opcoes) {
   return { statusCode: 200, stream: new Response(dados).body, blob: { etag, size: dados.length } }
 }
 
-export async function head(caminho) {
-  assert.equal(caminho, 'brechas-pt/registo-v1.sqlite')
+export async function head(caminho, opcoes) {
+  verificarDestino(caminho, opcoes)
   assert.ok(dados)
   return { etag: String(versao) }
 }
 
 export async function put(caminho, buffer, opcoes) {
-  assert.equal(caminho, 'brechas-pt/registo-v1.sqlite')
+  verificarDestino(caminho, opcoes)
   assert.equal(opcoes.access, 'private')
   assert.equal(opcoes.addRandomSuffix, false)
   assert.equal(opcoes.allowOverwrite, !!dados)

@@ -1,5 +1,6 @@
 ---
 import { dominio, fecha, contexto, identificador, type Ficha } from '../data/registro'
+import { categoriaDe } from '../data/categorias'
 import Direitos from './Direitos.astro'
 import Decisao from './Decisao.astro'
 import ViasLegais from './ViasLegais.astro'
@@ -89,7 +90,10 @@ const passos = (texto: string) =>
       <h2>Que dados estão em causa?</h2>
       <div class="tags">
         {f.dados.map((d) => (
-          <span>{guiaDe(d) ? <a href={'/guias/' + guiaDe(d)!.id}>{d} →</a> : d}</span>
+          <span>
+            {categoriaDe(d) && <Icon name={categoriaDe(d)!.id} size={15} />}{' '}
+            {guiaDe(d) ? <a href={'/guias/' + guiaDe(d)!.id}>{d} →</a> : d}
+          </span>
         ))}
       </div>
       <p>{f.impacto || 'Por preencher'}</p>
@@ -228,6 +232,11 @@ const passos = (texto: string) =>
   </div>
 </article>
 <style>
+  .tags span :global(svg) {
+    vertical-align: -2px;
+    margin-right: 2px;
+  }
+
   .atalhos-noticia {
     display: flex;
     flex-wrap: wrap;

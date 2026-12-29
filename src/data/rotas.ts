@@ -1,3 +1,4 @@
+import { categorias, dadosParaFiltro } from './categorias.ts'
 import { identificador, riesgos, unica, type Publicacao } from './registro.ts'
 export const vistas = ['brechas', 'empresas', 'instituicoes']
 const temas = ['ano', 'risco', 'setor', 'dados', 'repetidas']
@@ -5,7 +6,7 @@ export const catalogo = (lista: Publicacao[]) => ({
   ano: unica(lista.map((f) => f.data.slice(0, 4))),
   risco: riesgos,
   setor: unica(lista.map((f) => f.setor)),
-  dados: unica(lista.flatMap((f) => f.dados)),
+  dados: unica(lista.flatMap((f) => dadosParaFiltro(f.dados))),
   repetidas: ['1'],
 })
 const segmento = (k: string, v: string) =>
@@ -30,6 +31,7 @@ export function lerCaminho(url: URL, lista: Publicacao[]) {
   if (!vistas.includes(modo) || filtros.length > temas.length) return
   params.set('vista', modo)
   const opcoes = catalogo(lista)
+  opcoes.dados = unica([...opcoes.dados, ...categorias.map((c) => c.nome)])
   const pares = Object.entries(opcoes).flatMap(([k, valores]) => valores.map((v) => [segmento(k, v), k, v]))
   const vistos = new Set<string>()
   for (const s of filtros) {

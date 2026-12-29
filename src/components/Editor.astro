@@ -1,4 +1,5 @@
 ---
+import { categorias } from '../data/categorias'
 import { ambitos, situacoes, situacao } from '../data/sancoes'
 import { regioes, contexto, riesgos, certezas, hoje, type Ficha } from '../data/registro'
 const { f, versao, csrf, publica } = Astro.props as {
@@ -95,6 +96,9 @@ const campos = [
         maxlength="1500"
         placeholder="Email, Telefone, NIF ou Dados por especificar"
       />
+      <small class="muted fine">
+        Outras categorias disponíveis · {categorias.map((c) => c.nome).join(' · ')}
+      </small>
     </label>
   </div>
   <details class="box detalhes">

@@ -1,4 +1,6 @@
 ---
+import { categoriaDe } from '../../data/categorias'
+import Icon from '../../components/Icon.astro'
 import Pagina from '../../components/Pagina.astro'
 import Direitos from '../../components/Direitos.astro'
 import { guias, guiaDe } from '../../data/guias'
@@ -13,7 +15,9 @@ const lista = Astro.locals.publicacoes ?? []
   <div class="quadros">
     {guias.map((g) => (
       <a href={'/guias/' + g.id} class="painel guia">
-        <h2>{g.nome}</h2>
+        <h2>
+          {categoriaDe(g.nome) && <Icon name={categoriaDe(g.nome)!.id} size={22} />} {g.nome}
+        </h2>
         <p>{g.risco}</p>
         <span class="entre">
           {lista.filter((f) => f.dados.some((d) => guiaDe(d) === g)).length} casos no registo{' '}

@@ -4,7 +4,7 @@ import { canal } from '../server/avisos'
 import { base } from '../server/db'
 import { abrirRecolha } from '../server/vercel'
 let ativa: ReturnType<typeof canal>
-if (!Astro.locals.semEdicao) {
+if (!Astro.locals.semEdicao && !Astro.locals.dev) {
   if (import.meta.env.BRECHAS_VERCEL) {
     try {
       const leitura = await abrirRecolha()

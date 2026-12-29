@@ -8,5 +8,6 @@ declare namespace App {
     publicacoes?: import('./data/registro.ts').Publicacao[]
     demonstracao?: boolean
     semEdicao?: boolean
+    dev?: boolean
   }
 }

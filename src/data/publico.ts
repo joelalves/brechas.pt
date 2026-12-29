@@ -1,3 +1,4 @@
+import { dominioDev, emDev } from '../server/ambiente.ts'
 import { camposCoima } from './sancoes.ts'
 import { cnpd, cert } from './indicadores.ts'
 import { contexto, type Publicacao } from './registro.ts'
@@ -10,10 +11,12 @@ export const xml = (s: string) =>
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;')
 export const origem = (url: URL) =>
-  process.env.BRECHAS_ORIGIN ||
-  (process.env.VERCEL_PROJECT_PRODUCTION_URL
-    ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL
-    : url.origin)
+  emDev(process.env)
+    ? dominioDev(process.env) || url.origin
+    : process.env.BRECHAS_ORIGIN ||
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? 'https://' + process.env.VERCEL_PROJECT_PRODUCTION_URL
+        : url.origin)
 export function indicadores() {
   return [cnpd, cert].flatMap((s, i) =>
     s.valores.map((valor, k) => ({

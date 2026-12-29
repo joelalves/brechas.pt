@@ -56,9 +56,11 @@ const lista = todas.filter(
         <div>
           <h2>Recolha automática</h2>
           <p class="fine muted">
-            {import.meta.env.BRECHAS_VERCEL && process.env.CRON_SECRET
-              ? 'Todos os dias entre as 07h00 e as 08h00 UTC.'
-              : 'Execução manual disponível.'}{' '}
+            {Astro.locals.dev
+              ? 'DEV · A recolha automática está desligada. As ações manuais afetam apenas esta cópia.'
+              : import.meta.env.BRECHAS_VERCEL && process.env.CRON_SECRET
+                ? 'Todos os dias entre as 07h00 e as 08h00 UTC.'
+                : 'Execução manual disponível.'}{' '}
             As notícias ficam públicas com a indicação «Por validar». As pistas do RansomFeed e do Hacker News
             ficam privadas.
           </p>

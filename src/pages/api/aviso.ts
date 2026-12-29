@@ -6,7 +6,7 @@ import { leerCuerpo } from '../../data/cuerpo.ts'
 export const POST: APIRoute = async ({ request, locals, url }) => {
   const resp = (status: number) => Response.json({ recebido: status === 201 }, { status })
   const cloud = import.meta.env.BRECHAS_VERCEL ? configuracao(process.env) : null
-  if (locals.semEdicao) return resp(503)
+  if (locals.semEdicao || locals.dev) return resp(503)
   const site = cloud?.origem || process.env.BRECHAS_ORIGIN || url.origin
   if (
     request.headers.get('origin') !== site ||

@@ -25,6 +25,8 @@
     "@vercel/analytics": "2.0.1",
     "@vercel/blob": "3.0.1",
     "astro": "7.5.4",
+    "entities": "9.0.0",
+    "ultrahtml": "1.7.0",
     "sax": "1.6.1"
   },
   "devDependencies": {

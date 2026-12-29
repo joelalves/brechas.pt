@@ -8,3 +8,11 @@ const build = spawnSync(process.execPath, [astro, 'build'], {
 })
 if (build.error) throw build.error
 process.exitCode = build.status ?? 1
+if (
+  build.status === 0 &&
+  process.env.VERCEL_ENV === 'preview' &&
+  process.env.VERCEL_GIT_COMMIT_REF === 'dev'
+) {
+  const { iniciarDev } = await import('./replica-dev.ts')
+  await iniciarDev()
+}

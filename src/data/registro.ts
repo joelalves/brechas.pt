@@ -7,6 +7,7 @@ import {
   valorAtual,
   type Sancao,
 } from './sancoes.ts'
+import { dadosParaFiltro } from './categorias.ts'
 import { enlaceWeb } from './enlace-web.ts'
 import { normalizar, palabras, contiene } from './busqueda.ts'
 
@@ -299,8 +300,12 @@ export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
       (!obter('ano') || f.data.slice(0, 4) === obter('ano')) &&
       (!obter('risco') || f.risco === obter('risco')) &&
       (!obter('setor') || f.setor === obter('setor')) &&
-      (!obter('dados') || f.dados.includes(obter('dados'))) &&
-      coincide(normalizar([f.entidade, f.titulo, f.setor, contexto(f).fornecedor, ...f.dados].join(' '))),
+      (!obter('dados') || dadosParaFiltro(f.dados).includes(obter('dados'))) &&
+      coincide(
+        normalizar(
+          [f.entidade, f.titulo, f.setor, contexto(f).fornecedor, ...dadosParaFiltro(f.dados)].join(' '),
+        ),
+      ),
   )
   if (obter('ordem') === 'coima')
     return lista.sort((a, b) => (valorAtual(b.sancao) ?? -1) - (valorAtual(a.sancao) ?? -1))

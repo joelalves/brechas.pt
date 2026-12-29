@@ -1,4 +1,5 @@
 import { get, head, put, BlobPreconditionFailedError } from '@vercel/blob'
+import { armazenamentoDev, emDev, dominioDev } from './ambiente.ts'
 import { atualizarArquivo } from './recolha.ts'
 import { abrir, type Base } from './db.ts'
 import { criar, publicadas } from './editorial.ts'
@@ -6,18 +7,32 @@ import { sincronizarEditor } from './auth.ts'
 import { identificador, type Publicacao } from '../data/registro.ts'
 import { amostra } from '../../scripts/amostra.ts'
 
-const ficheiro = 'brechas-pt/registo-v1.sqlite'
+function destino() {
+  const dev = armazenamentoDev(process.env)
+  if (dev) return { ficheiro: dev.ficheiro, opcoes: { storeId: dev.storeId } }
+  if (process.env.VERCEL_ENV !== 'production') throw new Indisponivel()
+  return { ficheiro: 'brechas-pt/registo-v1.sqlite', opcoes: {} }
+}
 const maximo = 8 * 1024 * 1024
 export class Conflito extends Error {}
 export class Indisponivel extends Error {}
 
-// Usa um armazenamento exclusivo de produção. Nenhuma pré-visualização abre esta base.
+export function segredoEditorial(env: NodeJS.ProcessEnv) {
+  return (
+    (emDev(env)
+      ? env.BRECHAS_DEV_ADMIN_PASSWORD
+      : env.VERCEL_ENV === 'production'
+        ? env.BRECHAS_ADMIN_PASSWORD
+        : '') ?? ''
+  )
+}
 export function configuracao(env: NodeJS.ProcessEnv) {
   const producao = env.VERCEL_ENV === 'production'
   const dominio = env.VERCEL_PROJECT_PRODUCTION_URL
-  const origem = env.BRECHAS_ORIGIN || (dominio ? 'https://' + dominio : '')
-  const persistente = producao && !!(env.BLOB_STORE_ID || env.BLOB_READ_WRITE_TOKEN)
-  const segredo = env.BRECHAS_ADMIN_PASSWORD ?? ''
+  const origem = emDev(env) ? dominioDev(env) : env.BRECHAS_ORIGIN || (dominio ? 'https://' + dominio : '')
+  const persistente =
+    !!armazenamentoDev(env) || (producao && !!(env.BLOB_STORE_ID || env.BLOB_READ_WRITE_TOKEN))
+  const segredo = segredoEditorial(env)
   const editar =
     persistente && origem.startsWith('https://') && segredo.trim().length >= 15 && segredo.length <= 256
   return { origem, persistente, editar }
@@ -30,9 +45,11 @@ export const exemplos: Publicacao[] = amostra.map((f) => ({
 }))
 
 // A cache contém apenas o que já é público. Valida sempre a revisão no armazenamento.
-let cache: { etag: string; fichas: Publicacao[] } | undefined
+let cache: { ficheiro: string; etag: string; fichas: Publicacao[] } | undefined
 async function obter(etag?: string) {
-  const item = await get(ficheiro, { access: 'private', useCache: false, ifNoneMatch: etag })
+  const { ficheiro, opcoes } = destino()
+  const item = await get(ficheiro, { ...opcoes, access: 'private', useCache: false, ifNoneMatch: etag })
+  if (!item && emDev(process.env)) throw new Indisponivel()
   if (!item || item.statusCode === 304) return item
   if (!item.blob.etag || (item.blob.size ?? 0) > maximo) throw new Indisponivel()
   const dados = new Uint8Array(await new Response(item.stream).arrayBuffer())
@@ -41,7 +58,8 @@ async function obter(etag?: string) {
 }
 
 export async function consultar(): Promise<Publicacao[]> {
-  const anterior = cache
+  const { ficheiro } = destino()
+  const anterior = cache?.ficheiro === ficheiro ? cache : undefined
   const atual = await obter(anterior?.etag)
   if (!atual) return []
   if (atual.statusCode === 304) {
@@ -51,10 +69,10 @@ export async function consultar(): Promise<Publicacao[]> {
   const db = abrir(':memory:')
   try {
     db.deserialize(atual.dados)
-    atualizarArquivo(db)
+    if (!emDev(process.env)) atualizarArquivo(db)
     db.exec('PRAGMA query_only=ON')
     const fichas = publicadas(db)
-    cache = { etag: atual.etag, fichas }
+    cache = { ficheiro, etag: atual.etag, fichas }
     return fichas
   } finally {
     db.close()
@@ -66,7 +84,8 @@ type Leitura = { etag: string; dados: Uint8Array }
 // O ETag HTTP da descarga pode ter uma representação diferente da usada pela
 // API de escrita. Confirma a mesma versão antes de usar a condição de head().
 async function versaoDeEscrita(anterior: Leitura) {
-  const { etag } = await head(ficheiro)
+  const { ficheiro, opcoes } = destino()
+  const { etag } = await head(ficheiro, opcoes)
   if (!etag) throw new Indisponivel()
   if (etag !== anterior.etag) {
     const atual = await obter(anterior.etag)
@@ -81,7 +100,9 @@ async function guardar(db: Base, anterior?: Leitura) {
   if (dados.byteLength > maximo) throw new Indisponivel()
   try {
     const etag = anterior && (await versaoDeEscrita(anterior))
+    const { ficheiro, opcoes } = destino()
     await put(ficheiro, dados, {
+      ...opcoes,
       access: 'private',
       contentType: 'application/octet-stream',
       addRandomSuffix: false,
@@ -118,7 +139,7 @@ async function abrirEscrita(segredo?: string) {
     const alteracoes = () => Number(db.prepare('SELECT total_changes() AS n').get()!.n)
     const inicio = alteracoes()
     // A próxima gravação editorial ou recolha persiste a edição com o mesmo ETag.
-    if (atual && segredo !== undefined) atualizarArquivo(db)
+    if (atual && segredo !== undefined && !emDev(process.env)) atualizarArquivo(db)
     return {
       db,
       async confirmar() {

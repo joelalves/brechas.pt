@@ -1,3 +1,4 @@
+import { detetarCategorias } from '../data/categorias.ts'
 import sax from 'sax'
 import { canaisPistas, analisarPistas, type GrupoPistas, type Pista } from './pistas.ts'
 import { normalizar } from '../data/busqueda.ts'
@@ -236,7 +237,7 @@ const tipos: [RegExp, string][] = [
   [/\b(?:moradas?|enderecos postais)\b/, 'Morada'],
   [/\b(?:nif|numeros? de contribuinte)\b/, 'NIF'],
   [/\b(?:cartao|cartoes) (?:de |do )cidadao\b/, 'Cartão de Cidadão'],
-  [/\bnomes?\b/, 'Nome'],
+  [/\bnomes?\b(?! de utilizador)/, 'Nome'],
   [/\b(?:iban|ibans)\b/, 'IBAN'],
   [/\b(?:palavras?[ -]passe|passwords?)\b/, 'Palavra-passe'],
   [/\b(?:dados clinicos|dados de saude)\b/, 'Dados de saúde'],
@@ -302,6 +303,7 @@ function daNoticia(item: Item, canal: Canal, agora: number): Ficha | undefined {
     .filter((s) => !/(\bnao\b|\bsem\b|exclui|inviolad|intact|alerta para|recomenda)/.test(s))
     .join(' ')
   const dados = tipos.filter(([re]) => re.test(positivos)).map(([, d]) => d)
+  dados.push(...detetarCategorias(texto))
   if (/certidoes do registo automovel/.test(texto)) dados.push('Certidões do registo automóvel')
   if (!dados.length) dados.push('Dados por especificar')
   const alvo = /\bclientes\b/.test(texto) ? 'dados de clientes' : 'dados pessoais'
@@ -356,6 +358,12 @@ const classes = new Map(
     'Bank account numbers': 'Conta bancária',
     'Health records': 'Dados de saúde',
     Usernames: 'Nome de utilizador',
+    'Private messages': 'Mensagens privadas',
+    'IP addresses': 'Endereço IP',
+    'Geographic locations': 'Localização',
+    'Income levels': 'Rendimentos',
+    'Financial transactions': 'Movimentos bancários',
+    Signatures: 'Assinatura',
   }),
 )
 function doCatalogo(v: Record<string, unknown>, agora: number): Ficha | undefined {

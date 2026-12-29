@@ -4,7 +4,16 @@ import { leerCuerpo } from './data/cuerpo.ts'
 import { base } from './server/db.ts'
 import { publicadas } from './server/editorial.ts'
 import { sessao } from './server/auth.ts'
-import { abrirEdicao, configuracao, consultar, exemplos, Conflito, Indisponivel } from './server/vercel.ts'
+import { emDev } from './server/ambiente.ts'
+import {
+  abrirEdicao,
+  segredoEditorial,
+  configuracao,
+  consultar,
+  exemplos,
+  Conflito,
+  Indisponivel,
+} from './server/vercel.ts'
 
 const negar = (status: number, msg: string) =>
   new Response(msg, {
@@ -49,6 +58,8 @@ const processar = defineMiddleware(async (ctx, next) => {
   const login = caminho === '/admin/entrar'
   const post = request.method === 'POST'
   const cloud = import.meta.env.BRECHAS_VERCEL ? configuracao(process.env) : null
+  locals.dev = !!cloud && emDev(process.env)
+  if (locals.dev && !cloud?.persistente) return negar(503, 'A réplica de desenvolvimento está indisponível.')
   locals.demonstracao = !!cloud && !cloud.persistente
   locals.semEdicao = !!cloud && !cloud.editar
   if (caminho === '/mcp' && request.method === 'OPTIONS')
@@ -76,7 +87,12 @@ const processar = defineMiddleware(async (ctx, next) => {
         if (local && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
           return negar(403, 'O operador tem de configurar a origem HTTPS do backoffice.')
         if (!local && (!origem.startsWith('https://') || url.origin !== origem))
-          return negar(403, 'Abre o backoffice através do endereço principal de produção.')
+          return negar(
+            403,
+            locals.dev
+              ? 'Abre o backoffice pelo endereço da branch dev.'
+              : 'Abre o backoffice através do endereço principal de produção.',
+          )
         const token = cookies.get('bpt_sessao')?.value
         if (post) {
           if (request.headers.get('origin') !== origem) return negar(403, 'Origem inválida.')
@@ -90,7 +106,7 @@ const processar = defineMiddleware(async (ctx, next) => {
           if ((post && login) || (token && /^[a-f0-9]{64}$/.test(token))) {
             try {
               locals.log?.fase('leitura')
-              edicao = await abrirEdicao(process.env.BRECHAS_ADMIN_PASSWORD!)
+              edicao = await abrirEdicao(segredoEditorial(process.env))
             } catch {
               throw new Indisponivel()
             }
@@ -138,7 +154,7 @@ const processar = defineMiddleware(async (ctx, next) => {
     resp.headers.set('X-Frame-Options', 'DENY')
     resp.headers.set('Cache-Control', admin ? 'private, no-store' : 'no-store')
     resp.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-    if (admin || locals.demonstracao) resp.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    if (admin || locals.demonstracao || locals.dev) resp.headers.set('X-Robots-Tag', 'noindex, nofollow')
     if (import.meta.env.PROD)
       resp.headers.set(
         'Content-Security-Policy',
