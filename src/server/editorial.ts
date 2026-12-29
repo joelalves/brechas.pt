@@ -1,3 +1,5 @@
+import { comDecisao } from './decisoes.ts'
+import { chaveProcesso } from '../data/sancoes.ts'
 import { randomUUID } from 'node:crypto'
 import { transacao, type Base } from './db.ts'
 import {
@@ -24,7 +26,7 @@ type Evento = { autor: string; instante: string; acao: string; motivo: string; v
 const campos = 'id,versao,estado,trabalho,publicada,atualizada'
 const ler = (linha: unknown): Registo => {
   const r = linha as Linha
-  return { ...r, trabalho: JSON.parse(r.trabalho) }
+  return { ...r, trabalho: comDecisao(r.id, JSON.parse(r.trabalho)) }
 }
 export function obter(db: Base, id: string) {
   const r = db.prepare(`SELECT ${campos} FROM fichas WHERE id = ?`).get(id)
@@ -49,10 +51,10 @@ export function publicadas(db: Base): Publicacao[] {
     )
     .all()
     .map((r) => ({
-      ...JSON.parse(String(r.visivel)),
-      id: r.id,
-      publicada: r.publicada,
-      ...(r.revista ? { revista: r.revista } : {}),
+      ...comDecisao(String(r.id), JSON.parse(String(r.visivel))),
+      id: String(r.id),
+      publicada: String(r.publicada),
+      ...(r.revista ? { revista: String(r.revista) } : {}),
     }))
 }
 function anotar(db: Base, id: string, v: number, autor: string, data: string, acao: string, motivo = '') {
@@ -149,6 +151,14 @@ export function alterar(db: Base, id: string, versao: number, autor: string, d: 
     const ficha = ['guardar', 'corrigir'].includes(d.acao) ? d.ficha : r.trabalho
     if (!ficha) throw new ErroEditorial('Não foi possível ler a notícia.')
     validar(ficha, ['rever', 'aprovar', 'publicar', 'validar', 'corrigir'].includes(d.acao))
+    if (ficha.sancao && ['publicar', 'validar', 'corrigir'].includes(d.acao)) {
+      const chave = chaveProcesso(ficha.sancao)
+      const outra = publicadas(db).find((f) => f.id !== id && f.sancao && chaveProcesso(f.sancao) === chave)
+      if (outra)
+        throw new ErroEditorial(
+          'O processo já consta da ficha de ' + outra.entidade + '. Atualiza a decisão na ficha de origem.',
+        )
+    }
     const data = new Date().toISOString()
     const json = JSON.stringify(ficha)
     db.prepare(

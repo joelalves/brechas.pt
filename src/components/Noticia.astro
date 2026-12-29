@@ -1,6 +1,10 @@
 ---
 import { dominio, fecha, contexto, identificador, type Ficha } from '../data/registro'
 import Direitos from './Direitos.astro'
+import Decisao from './Decisao.astro'
+import ViasLegais from './ViasLegais.astro'
+import { multaPenal } from '../server/decisoes'
+import { textoCoima, valorAtual } from '../data/sancoes'
 import { guiaDe } from '../data/guias'
 import Verificar from './Verificar.astro'
 import Icon from './Icon.astro'
@@ -11,6 +15,7 @@ const { f, previa = false } = Astro.props as {
   previa?: boolean
 }
 const info = contexto(f)
+const penal = multaPenal(f)
 const linha = [
   ['Incidente', info.incidente],
   ['Deteção', info.detecao],
@@ -50,6 +55,10 @@ const passos = (texto: string) =>
       <a href="/criterios#risco" class="rating">
         Risco estimado <Riesgo nivel={f.risco} />
       </a>
+    </div>
+    <div class="atalhos-noticia">
+      <a href="#coima">{f.sancao ? textoCoima(f.sancao) : 'Houve coima?'}</a>
+      <a href="#acoes-legais">Que ações legais posso tomar?</a>
     </div>
     <a class="skip-verify" href="#verificar">
       <Icon name="escudo" /> Verificar se os meus dados foram expostos
@@ -130,6 +139,32 @@ const passos = (texto: string) =>
           <p>{f.resposta}</p>
         </>
       )}
+      <section id="coima" class="coima-caso">
+        <h2>Houve coima neste caso?</h2>
+        {f.sancao ? (
+          <Decisao s={f.sancao} />
+        ) : (
+          <p>
+            <b>Sem informação no registo.</b> As fontes associadas a esta notícia não indicam se a entidade
+            recebeu uma coima por este incidente.
+          </p>
+        )}
+        {penal && (
+          <p>
+            <b>Multa penal.</b> {penal.nota}{' '}
+            <a rel="noreferrer" href={penal.fonte}>
+              Ler o comunicado
+            </a>
+            .
+          </p>
+        )}
+        <p class="fine muted contexto-coima">
+          {valorAtual(f.sancao) !== null && 'O valor publicado não comprova o pagamento da coima. '}
+          <a href="/sancoes">Consultar coimas e decisões</a> ·{' '}
+          <a href="/estatisticas#coimas">Ver estatísticas</a>
+        </p>
+      </section>
+      <ViasLegais {f} />
       <h2 id="fontes">Fontes públicas</h2>
       <ol class="sources">
         {f.fontes.map((url) => (
@@ -141,7 +176,11 @@ const passos = (texto: string) =>
           </li>
         ))}
       </ol>
-      {!previa && <Direitos nome={f.entidade} canal={f.canal} />}
+      <Direitos
+        nome={f.entidade}
+        canal={f.canal}
+        incidente={f.titulo + (f.data ? ' · referência de ' + fecha(f.data) : '')}
+      />
     </div>
     <aside>
       <Verificar canal={f.canal} entidade={f.entidade} />
@@ -155,6 +194,8 @@ const passos = (texto: string) =>
           </button>
           <a href="/minhas-empresas">As minhas empresas</a>
           <a href="/guias">Guias de proteção</a>
+          <a href="#coima">Coima e decisão</a>
+          <a href="#acoes-legais">Reclamação e indemnização</a>
           <a href="#direitos">Pedir acesso ou apagamento</a>
           <a
             href={'https://t.me/share/url?url=' + encodeURIComponent(Astro.url.origin + Astro.url.pathname)}
@@ -168,3 +209,26 @@ const passos = (texto: string) =>
     </aside>
   </div>
 </article>
+<style>
+  .atalhos-noticia {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-top: 18px;
+    font-size: 15px;
+    font-weight: 550;
+    color: var(--green);
+  }
+  .coima-caso {
+    margin-top: 32px;
+    padding: clamp(16px, 3vw, 26px);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .coima-caso .contexto-coima {
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+</style>

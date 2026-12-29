@@ -1,6 +1,11 @@
 ---
+import Icon from './Icon.astro'
 import { direitos } from '../data/guias'
-const { nome = '[nome da entidade]', canal = '' } = Astro.props as { nome?: string; canal?: string }
+const {
+  nome = '[nome da entidade]',
+  canal = '',
+  incidente = '',
+} = Astro.props as { nome?: string; canal?: string; incidente?: string }
 ---
 
 <section class="direitos" id="direitos">
@@ -24,14 +29,19 @@ const { nome = '[nome da entidade]', canal = '' } = Astro.props as { nome?: stri
         {'À atenção de ' +
           nome +
           ',\n\n' +
+          (incidente && d.id === 'acesso'
+            ? 'Escrevo a propósito de «' +
+              incidente +
+              '». Ao abrigo do artigo 15.º do RGPD, exerço o meu direito de acesso.\n\n'
+            : '') +
           d.texto +
-          '\n\nPodem indicar-me um canal seguro para a verificação de identidade, caso seja necessária.\n\nCom os melhores cumprimentos,\n[Nome e referência de cliente]'}
+          '\n\nPodem indicar-me um canal seguro para a verificação de identidade, caso seja necessária.\n\nCom os melhores cumprimentos,\n[Nome e referência do serviço, se aplicável]'}
       </p>
       <button type="button" class="btn small" data-copiar={'modelo-' + d.id} hidden>
         Copiar modelo
       </button>{' '}
       <a class="fine" href={d.fonte} rel="noreferrer">
-        Consultar a CNPD ↗
+        Consultar a CNPD <Icon name="fora" size={14} />
       </a>
     </details>
   ))}

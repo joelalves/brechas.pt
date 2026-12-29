@@ -1,0 +1,152 @@
+---
+import Icon from './Icon.astro'
+import { fecha, type Ficha } from '../data/registro'
+const { f } = Astro.props as { f: Ficha }
+const queixa = 'https://www.cnpd.pt/cidadaos/participacoes/geral/'
+const modelo = [
+  'Assunto — Tratamento dos meus dados pessoais por ' + f.entidade,
+  'Peço à Comissão Nacional de Proteção de Dados que aprecie o tratamento dos meus dados relacionado com o incidente «' +
+    f.titulo +
+    '»' +
+    (f.data ? ' (referência de ' + fecha(f.data) + ')' : '') +
+    '.',
+  'Tomei conhecimento em [data] através de [como soube]. A minha relação com a entidade é [explicar]. Os elementos que indicam que este caso me diz respeito são [identificar o aviso ou a resposta recebida].',
+  'Os factos que considero irregulares são [descrever]. As consequências para mim foram [descrever, se aplicável].',
+  'Contactos anteriores com a entidade e respostas [datas e resumo, se existirem]. Junto [indicar apenas documentos necessários, ocultando dados de terceiros].',
+  'Solicito a análise dos factos e informação sobre o seguimento da minha participação.',
+].join('\n\n')
+---
+
+<section id="acoes-legais" class="vias">
+  <h2>Que ações legais posso tomar?</h2>
+  <p>
+    {f.certeza === 'Exposição confirmada'
+      ? 'A exposição está documentada, mas esta notícia não identifica as pessoas afetadas.'
+      : 'Ainda há dúvidas sobre a exposição de dados neste caso.'}{' '}
+    Se já recebeste um aviso a confirmar que os teus dados foram expostos, guarda-o com a data e a referência
+    do incidente.
+  </p>
+  <ol>
+    <li>
+      <b>Confirma o que aconteceu aos teus dados.</b> Escreve ao responsável pelo tratamento ou ao seu
+      encarregado de proteção de dados. Pede acesso aos teus dados e pergunta quais foram afetados, a quem
+      foram comunicados e que medidas foram tomadas. <a href="#modelo-acesso">Usar o modelo de pedido</a>.
+    </li>
+    <li>
+      <b>Guarda provas.</b> Reúne as mensagens originais, respostas, recibos e uma cronologia dos prejuízos.
+      Regista o que liga cada consequência a este incidente. Evita publicar documentos ou dados pessoais.
+    </li>
+    <li>
+      <b>Apresenta uma reclamação à CNPD.</b> Se consideras que houve tratamento ilícito, descreve os factos e
+      junta só os comprovativos necessários. Podes{' '}
+      <a href={queixa} rel="noreferrer">
+        usar o formulário geral da CNPD
+      </a>
+      .
+    </li>
+    <li>
+      <b>Avalia uma ação judicial.</b> Podes pedir a proteção dos teus direitos contra o responsável pelo
+      tratamento ou, quando aplicável, o subcontratante. Esta via é independente da reclamação à CNPD.
+    </li>
+  </ol>
+  <div class="reparacao">
+    <h3>Posso pedir uma indemnização?</h3>
+    <p>
+      Sim, se uma violação do RGPD te causou danos. É preciso demonstrar a infração, o dano material ou
+      imaterial e a ligação entre ambos. Uma fuga de dados ou uma coima, por si só, não garante uma
+      indemnização.
+    </p>
+    <p>
+      Consulta um advogado quanto à entidade responsável, aos prazos e ao tribunal competente.
+      {f.setor === 'Administração pública' &&
+        ' A responsabilidade do Estado e das pessoas coletivas públicas tem regras próprias.'}{' '}
+      Se não tens meios para suportar os custos, podes{' '}
+      <a href="https://justica.gov.pt/Servicos/Pedir-apoio-judiciario" rel="noreferrer">
+        pedir apoio judiciário
+      </a>
+      .
+    </p>
+  </div>
+  <details class="detalhes">
+    <summary>Modelo de reclamação à CNPD</summary>
+    <p class="fine muted">
+      Adapta o texto aos factos que consegues comprovar. Preenche os dados pessoais apenas no canal oficial da
+      CNPD.
+    </p>
+    <p class="modelo" id="modelo-cnpd">
+      {modelo}
+    </p>
+    <button class="btn small" type="button" data-copiar="modelo-cnpd" hidden>
+      Copiar modelo
+    </button>{' '}
+    <a class="fine" href={queixa} rel="noreferrer">
+      Abrir formulário da CNPD <Icon name="fora" size={14} />
+    </a>
+  </details>
+  <details class="detalhes">
+    <summary>Prazos de resposta e fundamentos legais</summary>
+    <p>
+      Para{' '}
+      <a href="https://www.cnpd.pt/cidadaos/direitos/" rel="noreferrer">
+        responder ao pedido de acesso
+      </a>
+      , a entidade dispõe, em regra, de um mês a contar da receção. Pode prolongar esse prazo por mais dois
+      meses se a complexidade ou o número de pedidos o justificar. Tem de te avisar e explicar a demora no
+      primeiro mês.
+    </p>
+    <ul class="fine">
+      <li>
+        <a href="https://eur-lex.europa.eu/eli/reg/2016/679/oj?locale=pt" rel="noreferrer">
+          RGPD
+        </a>{' '}
+        · artigos 12.º, 15.º, 77.º, 79.º e 82.º
+      </li>
+      <li>
+        <a href="https://diariodarepublica.pt/dr/detalhe/lei/58-2019-123815982" rel="noreferrer">
+          Lei n.º 58/2019
+        </a>{' '}
+        · artigos 32.º a 35.º
+      </li>
+      <li>
+        Tribunal de Justiça da União Europeia ·{' '}
+        <a
+          href="https://eur-lex.europa.eu/legal-content/PT/TXT/PDF/?uri=celex%3A62021CJ0300#page=8"
+          rel="noreferrer"
+        >
+          condições para indemnização (C-300/21)
+        </a>{' '}
+        e{' '}
+        <a
+          href="https://eur-lex.europa.eu/legal-content/PT/TXT/PDF/?uri=celex%3A62021CJ0132#page=9"
+          rel="noreferrer"
+        >
+          vias de recurso (C-132/21)
+        </a>
+      </li>
+    </ul>
+  </details>
+  <p class="fine muted nota">
+    Informação geral para Portugal. A avaliação do teu caso exige aconselhamento jurídico individual.
+  </p>
+</section>
+<style>
+  .vias {
+    margin-top: 36px;
+    overflow-wrap: anywhere;
+  }
+  .vias ol li {
+    margin-block: 14px;
+  }
+  .reparacao {
+    border-left: 3px solid var(--green);
+    padding: 18px 22px;
+    background: var(--tonal);
+    margin: 22px 0;
+  }
+  .vias .reparacao h3 {
+    margin: 0 0 10px;
+  }
+  .nota {
+    margin-top: 20px;
+  }
+</style>

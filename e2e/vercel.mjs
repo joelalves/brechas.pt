@@ -230,6 +230,36 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(lista.filter((f) => f.estado === 'Por validar').length, 5 + arquivo.length)
     },
   )
+  await t.test('coimas, ligações legais e modelos em produção só usam a versão pública', async () => {
+    const antes = revisao()
+    const sancoes = await pedido('/sancoes')
+    assert.equal(sancoes.status, 200)
+    assert.match(sancoes.html, /CNPD 2021\/1569/)
+    assert.match(sancoes.html, /DPC IN-21-4-2/)
+    assert.match(sancoes.html, /100 dias de multa/)
+    assert.match((await pedido('/estatisticas')).html, /id="coimas"/)
+    const docs = JSON.parse((await pedido('/dados/coimas.json')).html)
+    assert.equal(docs.length, 3)
+    assert.equal(
+      docs.filter((f) => f.coima_ambito === 'PT').reduce((n, f) => n + f.coima_eur, 0),
+      633700,
+    )
+    assert.match((await pedido('/dados/coimas.csv')).html, /coima_processo/)
+    assert.equal(JSON.parse((await pedido('/dados/registo.json?coima=impugnada')).html).length, 2)
+    assert.match((await pedido('/dados/registo.csv?coima=sem-coima')).html, /coima_estado/)
+    const desconhecida = JSON.parse((await pedido('/dados/registo.json?coima=desconhecida')).html)[0]
+    assert.equal(desconhecida.coima_eur, null)
+    for (const f of [...docs, desconhecida]) {
+      const res = await pedido('/brecha/' + f.id)
+      assert.equal(res.status, 200)
+      for (const id of ['coima', 'acoes-legais', 'modelo-cnpd', 'modelo-acesso'])
+        assert.ok(res.html.includes('id="' + id + '"'))
+      assert.match(res.html, /www.cnpd.pt\/cidadaos\/participacoes\/geral/)
+      if (f.coima_processo) assert.ok(res.html.includes(f.coima_processo))
+      else assert.match(res.html, /Sem informação no registo/)
+    }
+    assert.equal(revisao(), antes)
+  })
   await t.test('estatísticas anuais e métricas restritas à navegação pública em produção', async () => {
     const antes = revisao()
     const anual = JSON.parse((await pedido('/dados/anual.json')).html)

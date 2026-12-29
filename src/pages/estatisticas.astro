@@ -1,5 +1,7 @@
 ---
 import Pagina from '../components/Pagina.astro'
+import ResumoCoimas from '../components/ResumoCoimas.astro'
+import { resumoCoimas } from '../data/sancoes'
 import SerieAnual from '../components/SerieAnual.astro'
 import Grafico from '../components/Grafico.astro'
 import Resumo from '../components/Resumo.astro'
@@ -20,6 +22,7 @@ const link = (s: string) => '/?regiao=' + encodeURIComponent(s) + '#registo'
   <div class="botoes">
     <a href="#historico">Desde 2020</a>
     <a href="#registos">Registo público</a>
+    <a href="#coimas">Coimas</a>
     <a href="#mapa">Mapa</a>
     <a href="#oficiais">Séries oficiais</a>
     <a href="#descarregar">Exportar</a>
@@ -28,6 +31,14 @@ const link = (s: string) => '/?regiao=' + encodeURIComponent(s) + '#registo'
   <section id="registos">
     <h2>O registo em números</h2>
     <Resumo lista={lista} />
+  </section>
+  <section id="coimas">
+    <h2>Coimas por incidente</h2>
+    <p class="intro">
+      Vê quantos casos do registo têm uma coima documentada e os montantes por origem da decisão. As
+      indemnizações às pessoas afetadas ficam fora destes totais.
+    </p>
+    <ResumoCoimas resumo={resumoCoimas(lista)} />
   </section>
   <section id="mapa">
     <h2>Onde estão as entidades?</h2>
@@ -121,14 +132,16 @@ const link = (s: string) => '/?regiao=' + encodeURIComponent(s) + '#registo'
   <section id="descarregar">
     <h2>Descarregar os dados</h2>
     <div class="botoes">
-      {['registo', 'anual', 'indicadores'].map((nome) =>
+      {['registo', 'anual', 'coimas', 'indicadores'].map((nome) =>
         ['csv', 'json'].map((formato) => (
           <a href={'/dados/' + nome + '.' + formato} download>
             {nome === 'registo'
               ? 'Casos públicos'
               : nome === 'anual'
                 ? 'Por ano desde 2020'
-                : 'Séries oficiais'}{' '}
+                : nome === 'coimas'
+                  ? 'Coimas e decisões'
+                  : 'Séries oficiais'}{' '}
             · {formato.toUpperCase()}
           </a>
         )),

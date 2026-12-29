@@ -1,0 +1,88 @@
+---
+import Icon from './Icon.astro'
+import { fecha, dominio } from '../data/registro'
+import { situacao, euros, temCoima, valorAtual, type Sancao } from '../data/sancoes'
+import { antecedentes } from '../server/decisoes'
+const { s } = Astro.props as { s: Sancao }
+const valor = valorAtual(s)
+const anteriores = antecedentes(s)
+---
+
+<div class="decisao">
+  <div class="linha-valor">
+    <b>{situacao(s)}</b>
+    {temCoima(s) && <strong>{valor === null ? 'Valor não divulgado' : euros(valor)}</strong>}
+  </div>
+  <p class="ident">
+    {s.autoridade} · {s.processo} · {s.ambito === 'PT' ? 'Portugal' : 'Decisão estrangeira'}
+  </p>
+  <p>{s.nota}</p>
+  <div class="refs">
+    <a href={s.fonte} rel="noreferrer">
+      {dominio(s.fonte)} · <time datetime={s.data}>{fecha(s.data, true)}</time> <Icon name="fora" size={14} />
+    </a>
+    {s.acompanhamento && (
+      <a href={s.acompanhamento} rel="noreferrer">
+        Acompanhamento · {dominio(s.acompanhamento)} <Icon name="fora" size={14} />
+      </a>
+    )}
+  </div>
+  {anteriores.length > 0 && (
+    <details class="detalhes">
+      <summary>Histórico do processo</summary>
+      <ol>
+        {anteriores.map(([data, descricao, url]) => (
+          <li>
+            <a href={url} rel="noreferrer">
+              {fecha(data, true)}
+            </a>{' '}
+            · {descricao}
+          </li>
+        ))}
+      </ol>
+      <p class="fine muted">Só o último valor publicado entra nas estatísticas.</p>
+    </details>
+  )}
+</div>
+<style>
+  .decisao {
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  .linha-valor,
+  .refs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px 20px;
+  }
+  .linha-valor {
+    color: var(--green);
+  }
+  .linha-valor strong {
+    font: 550 clamp(24px, 2.5vw, 33px)/1.22 var(--serif);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+  }
+  .decisao .ident {
+    color: var(--sub);
+    font-size: 15px;
+    margin-top: 8px;
+  }
+  .decisao p + p {
+    margin-top: 14px;
+  }
+  .refs {
+    font-size: 14px;
+    justify-content: flex-start;
+    margin-top: 17px;
+  }
+  ol {
+    padding-left: 22px;
+    margin-top: 12px;
+  }
+  li {
+    margin: 8px 0;
+  }
+</style>

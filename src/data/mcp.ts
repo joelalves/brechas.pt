@@ -1,3 +1,4 @@
+import { filtrosCoima } from './sancoes.ts'
 import { filtrar, type Publicacao } from './registro.ts'
 import { linhaPublica } from './publico.ts'
 export interface Catalogo {
@@ -8,7 +9,7 @@ export class ArgumentoInvalido extends Error {}
 export const herramienta = {
   name: 'pesquisar_brechas',
   description:
-    'Pesquisa notícias públicas sobre incidentes em Portugal por entidade, setor, ano, risco ou categoria de dados. Cita a ficha e distingue as notícias por validar. Não consultes dados pessoais.',
+    'Pesquisa notícias públicas sobre incidentes em Portugal por entidade, setor, ano, risco, categoria de dados ou situação da coima. Cita a ficha e distingue as notícias por validar. Não consultes dados pessoais.',
   inputSchema: {
     type: 'object',
     additionalProperties: false,
@@ -18,6 +19,7 @@ export const herramienta = {
       risco: { type: 'string' },
       setor: { type: 'string' },
       dados: { type: 'string' },
+      coima: { type: 'string', enum: Object.keys(filtrosCoima) },
       limite: { type: 'integer', minimum: 1, maximum: 30 },
     },
   },
@@ -34,6 +36,7 @@ export function buscar(args: Record<string, unknown>, site: Catalogo) {
       !Object.hasOwn(herramienta.inputSchema.properties, k) ||
       typeof v !== 'string' ||
       v.length > 100 ||
+      (k === 'coima' && !Object.hasOwn(filtrosCoima, v)) ||
       (k === 'ano' && !/^[0-9]{4}$/.test(v))
     )
       throw new ArgumentoInvalido('Filtro inválido.')

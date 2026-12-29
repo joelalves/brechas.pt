@@ -1,0 +1,185 @@
+---
+import { euros, type resumoCoimas } from '../data/sancoes'
+const { resumo: r, detalhes = false } = Astro.props as {
+  resumo: ReturnType<typeof resumoCoimas>
+  detalhes?: boolean
+}
+const percentagem = r.casos
+  ? (r.comCoima / r.casos).toLocaleString('pt-PT', { style: 'percent', maximumFractionDigits: 1 })
+  : ''
+const rotulos: [string, number, string][] = [
+  ['Com coima', r.comCoima, 'com'],
+  ['Sem informação', r.semDados, 'desconhecida'],
+  ['Decisão sem coima', r.semCoima, 'sem-coima'],
+  ['Coima anulada', r.anuladas, 'anulada'],
+  ['Em investigação', r.emAnalise, 'investigacao'],
+]
+---
+
+<div class="resumo-coimas">
+  <div class="painel montantes">
+    <div class="casos-coima">
+      <h3>Casos com coima</h3>
+      <strong>
+        {r.comCoima} <small>de {r.casos}</small>
+      </strong>
+      {r.casos > 0 && (
+        <div class="percentagem">
+          <svg aria-hidden="true" viewBox={'0 0 ' + r.casos + ' 1'} preserveAspectRatio="none">
+            <rect width={r.comCoima} height="1" />
+          </svg>
+          <span>{percentagem}</span>
+        </div>
+      )}
+    </div>
+    {r.territorios.map((t) => (
+      <div>
+        <h3>{t.nome}</h3>
+        <strong>{t.total === null ? '—' : euros(t.total)}</strong>
+        <p>
+          {t.numero} {t.numero === 1 ? 'coima' : 'coimas'} · {t.impugnadas}{' '}
+          {t.impugnadas === 1 ? 'impugnada' : 'impugnadas'}
+        </p>
+        {t.numero > t.comValor && <p>{t.numero - t.comValor} sem valor publicado</p>}
+      </div>
+    ))}
+  </div>
+  <div class="distribuicao">
+    {rotulos.map(([nome, n, filtro]) =>
+      n ? (
+        <a href={'/?coima=' + filtro + '#registo'}>
+          {nome} <b>{n}</b>
+        </a>
+      ) : (
+        <span>
+          {nome} <b>{n}</b>
+        </span>
+      ),
+    )}
+  </div>
+  <p class="nota-coimas">
+    Contamos uma vez o último valor conhecido de cada processo, incluindo as coimas impugnadas. Os montantes
+    estrangeiros abrangem o processo completo. A falta de informação não permite concluir que não houve coima.
+  </p>
+  <div class="botoes">
+    {!detalhes && (
+      <a class="destaque" href="/sancoes">
+        Ver decisões e fontes →
+      </a>
+    )}
+    <a href="/?coima=impugnada#registo">Coimas impugnadas</a>
+    <a href="/dados/coimas.csv" download>
+      Processos · CSV
+    </a>
+    <a href="/dados/coimas.json" download>
+      JSON
+    </a>
+    <a href="/criterios#coimas">Critérios</a>
+  </div>
+</div>
+<style>
+  .resumo-coimas {
+    margin-top: 22px;
+    font-variant-numeric: tabular-nums;
+  }
+  .montantes {
+    display: grid;
+    grid-template-columns: 0.9fr 1fr 1.1fr;
+    gap: clamp(14px, 2.4vw, 36px);
+    padding: clamp(18px, 3vw, 34px);
+  }
+  .montantes > div {
+    min-width: 0;
+  }
+  .montantes > div + div {
+    border-left: 1px solid var(--line);
+    padding-left: clamp(14px, 2.4vw, 36px);
+  }
+  .montantes h3 {
+    font: 550 16px/1.35 var(--sans);
+    color: var(--sub);
+    margin: 0;
+  }
+  .montantes strong {
+    display: block;
+    font: 530 clamp(26px, 3.2vw, 41px)/1.2 var(--serif);
+    letter-spacing: -0.035em;
+    margin: 10px 0;
+    overflow-wrap: anywhere;
+  }
+  .montantes small {
+    font-size: 65%;
+    color: var(--muted);
+  }
+  .montantes p,
+  .percentagem {
+    font-size: 15px;
+    color: var(--muted);
+  }
+  .percentagem {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--green);
+    font-weight: 550;
+  }
+  .percentagem svg {
+    display: block;
+    width: min(150px, 62%);
+    height: 8px;
+    fill: var(--green);
+    background: var(--tonal);
+    border-radius: 4px;
+  }
+  .distribuicao {
+    display: flex;
+    align-items: baseline;
+    gap: 6px 26px;
+    flex-wrap: wrap;
+    margin: 20px 0 12px;
+    font-size: 15px;
+  }
+  .distribuicao b {
+    margin-left: 5px;
+  }
+  .distribuicao span {
+    color: var(--muted);
+  }
+  .distribuicao a {
+    color: var(--green);
+    text-underline-offset: 4px;
+  }
+  .nota-coimas {
+    max-width: 890px;
+    line-height: 1.55;
+    color: var(--sub);
+    font-size: 15px;
+  }
+  .botoes .destaque {
+    background: var(--ink);
+    color: var(--papel);
+  }
+  @media (max-width: 770px) {
+    .montantes {
+      grid-template-columns: 1fr;
+    }
+    .montantes > div + div {
+      border-top: 1px solid var(--line);
+      border-left: none;
+      padding: 14px 0 0;
+    }
+    .montantes strong {
+      font-size: 29px;
+      margin: 6px 0;
+    }
+    .distribuicao {
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+    .distribuicao a,
+    .distribuicao span {
+      display: flex;
+      justify-content: space-between;
+    }
+  }
+</style>

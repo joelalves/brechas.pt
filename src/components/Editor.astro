@@ -1,4 +1,5 @@
 ---
+import { ambitos, situacoes, situacao } from '../data/sancoes'
 import { regioes, contexto, riesgos, certezas, hoje, type Ficha } from '../data/registro'
 const { f, versao, csrf, publica } = Astro.props as {
   f: Ficha
@@ -7,6 +8,7 @@ const { f, versao, csrf, publica } = Astro.props as {
   publica?: boolean
 }
 const info = contexto(f)
+const s = f.sancao
 const campos = [
   ['factos', 'O que aconteceu', 'Descreve o incidente e a resposta da entidade.'],
   ['impacto', 'Impacto e incerteza', 'Distingue o que foi confirmado do que continua em análise.'],
@@ -168,6 +170,93 @@ const campos = [
       </label>
     ))}
   </div>
+  <details class="box detalhes" open={!!s}>
+    <summary>Coima e decisão · {situacao(s)}</summary>
+    <div class="stack">
+      <p class="fine muted">
+        Associa apenas decisões relativas a este incidente. Usa uma ficha por processo e mantém a mesma
+        referência em recurso. Se não houver informação, deixa a secção vazia. Para remover uma associação,
+        limpa todos os campos desta secção.
+      </p>
+      <div class="pair">
+        <label>
+          Situação
+          <select name="coimaEstado">
+            <option value="">Sem informação no registo</option>
+            {Object.entries(situacoes).map(([id, nome]) => (
+              <option value={id} selected={id === s?.estado}>
+                {nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Local da decisão
+          <select name="coimaAmbito">
+            <option value="">Selecionar</option>
+            {Object.entries(ambitos).map(([id, nome]) => (
+              <option value={id} selected={id === s?.ambito}>
+                {nome}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div class="pair">
+        <label>
+          Autoridade ou tribunal
+          <input name="coimaAutoridade" maxlength="140" value={s?.autoridade} />
+        </label>
+        <label>
+          Referência do processo
+          <input
+            name="coimaProcesso"
+            maxlength="120"
+            value={s?.processo}
+            placeholder="Sigla da autoridade e número"
+          />
+        </label>
+      </div>
+      <div class="pair">
+        <label>
+          Valor em euros
+          <input
+            name="coimaValor"
+            inputmode="decimal"
+            maxlength="14"
+            value={s?.valor}
+            placeholder="Ex. 15000,50"
+          />
+        </label>
+        <label>
+          Publicação da fonte principal
+          <input name="coimaData" type="date" value={s?.data} max={hoje()} />
+        </label>
+      </div>
+      <p class="fine muted">
+        Indica só o último montante aplicado ou impugnado. Se o valor não foi divulgado, não houve coima ou
+        houve anulação, deixa o montante em branco.
+      </p>
+      <label>
+        Fonte principal da decisão ou do valor
+        <input name="coimaFonte" type="url" maxlength="1500" value={s?.fonte} placeholder="https://…" />
+      </label>
+      <label>
+        Fonte adicional ou acompanhamento do recurso (opcional)
+        <input
+          name="coimaAcompanhamento"
+          type="url"
+          maxlength="1500"
+          value={s?.acompanhamento}
+          placeholder="https://…"
+        />
+      </label>
+      <label>
+        Âmbito e relação com o incidente
+        <textarea name="coimaNota" rows="3" maxlength="950">{s?.nota}</textarea>
+      </label>
+    </div>
+  </details>
   <div class="box stack">
     <h2>Verificação de fontes</h2>
     <label>

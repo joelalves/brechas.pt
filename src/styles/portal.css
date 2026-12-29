@@ -326,7 +326,7 @@ summary::-webkit-details-marker {
   padding: 7px;
 }
 .opcoes label {
-  grid-column: span 3;
+  grid-column: span 2;
   font-weight: 450;
 }
 .registo .active {
@@ -376,6 +376,15 @@ summary::-webkit-details-marker {
 .linha .e-epal,
 .linha .e-universidade-da-madeira {
   font-size: 11px;
+}
+.linha .coima-linha {
+  display: block;
+  color: var(--green);
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 550;
+  margin-top: 5px;
+  overflow-wrap: anywhere;
 }
 .linha .auto {
   margin: 4px 0 0;
@@ -766,6 +775,7 @@ summary::-webkit-details-marker {
   .opcoes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .opcoes select[name='ordem'],
   .opcoes label {
     grid-column: span 2;
   }
@@ -773,7 +783,7 @@ summary::-webkit-details-marker {
     grid-column: span 2;
   }
   .comandos:has(.mais-filtros[open]) {
-    margin-bottom: 295px;
+    margin-bottom: 345px;
   }
   .tabs {
     gap: 18px;
@@ -872,7 +882,7 @@ summary::-webkit-details-marker {
     font-size: 14px;
   }
   .comandos:has(.mais-filtros[open]) {
-    margin-bottom: 315px;
+    margin-bottom: 365px;
   }
 }
 html[data-tema='escuro'] {

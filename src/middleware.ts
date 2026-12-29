@@ -74,7 +74,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
           return negar(403, 'Pedido inválido. Atualiza a página.')
       }
     } else if (
-      /^\/(?:(?:brechas|empresas|instituicoes)(?:\/[^/]+){0,5}|es|ca|entidades|brecha\/[^/]+|entidade\/[^/]+|estatisticas|relatorio\/\d{4}|guias(?:\/[^/]+)?|minhas-empresas|prazos|fornecedores|certificacoes|rss\.xml|sitemap\.xml|dados\/[^/]+|mcp)$/.test(
+      /^\/(?:(?:brechas|empresas|instituicoes)(?:\/[^/]+){0,5}|es|ca|entidades|brecha\/[^/]+|entidade\/[^/]+|estatisticas|sancoes|relatorio\/\d{4}|guias(?:\/[^/]+)?|minhas-empresas|prazos|fornecedores|certificacoes|rss\.xml|sitemap\.xml|dados\/[^/]+|mcp)$/.test(
         caminho,
       ) ||
       caminho === ''

@@ -1,3 +1,4 @@
+import { camposCoima } from './sancoes.ts'
 import { cnpd, cert } from './indicadores.ts'
 import { contexto, type Publicacao } from './registro.ts'
 export const xml = (s: string) =>
@@ -42,6 +43,7 @@ export function linhaPublica(f: Publicacao, base: string) {
     atribuicao: f.fontes.some((s) => s.startsWith('https://haveibeenpwned.com/'))
       ? 'Adaptado de Have I Been Pwned · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/'
       : '',
+    ...camposCoima(f.sancao),
   }
 }
 function celula(v: unknown) {

@@ -41,6 +41,16 @@ A [comparação anual](https://brechas-pt.vercel.app/estatisticas#historico) con
 
 O [arquivo inicial](src/server/arquivo.ts) inclui 32 casos com 63 referências públicas. A recolha incorpora as fichas uma vez e preserva as decisões tomadas no painel. Os números visíveis no site acompanham as publicações, correções e retiradas.
 
+## Coimas e vias legais
+
+Cada notícia tem atalhos para a situação da coima, os passos legais e os modelos de pedido de acesso e reclamação à CNPD. Os modelos são copiados no dispositivo. O envio é feito pelo próprio titular no canal oficial.
+
+No backoffice, abre «Editar notícia» e preenche «Coima e decisão» com a referência do processo, autoridade, âmbito, data de publicação da fonte, montante em euros, explicação e ligação pública. Mantém a referência inicial em caso de recurso e atualiza o valor em vigor segundo as fontes. Seleciona «Coima impugnada» se houver recurso documentado. Deixa em branco um montante desconhecido. Uma decisão sem coima ou uma anulação exige fonte e montante em branco. Para remover uma associação incorreta, limpa a secção, guarda e publica a correção.
+
+As associações iniciais em `src/server/decisoes.ts` usam o identificador do incidente. O backoffice prevalece, incluindo remoções explícitas. A recolha de notícias não infere sanções pelo nome da entidade. O registo aceita o filtro `?coima=com` e a lista de processos está em `/sancoes`. O resumo de `/estatisticas#coimas` separa Portugal das autoridades estrangeiras e conta uma vez cada processo publicado. As coimas impugnadas entram no total anunciado. As anuladas ficam de fora. Os totais não representam cobranças nem indemnizações.
+
+Os ficheiros `/dados/coimas.csv` e `/dados/coimas.json` incluem uma linha por processo. Em `/dados/registo.json`, `coima_estado` distingue as situações e `coima_eur` é nulo se não houver valor contabilizável. A data da notícia e a data da fonte sobre a coima têm campos distintos.
+
 ## Recolha automática
 
 Um processo diário na Vercel consulta a RTP, o ECO, o Pplware, o SAPO TEK, a iniciativa Cidadãos pela Cibersegurança, o Cibersegurança.pt, o TugaTech e os metadados públicos do Have I Been Pwned. A [configuração da recolha](docs/VERCEL.md#recolha-diária) explica a seleção, a deduplicação e os limites.

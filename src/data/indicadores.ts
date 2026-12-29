@@ -84,7 +84,7 @@ export const menu = [
   ['/prazos', 'Tempo até à divulgação'],
   ['/fornecedores', 'Fornecedores'],
   ['/certificacoes', 'Certificações'],
-  ['/sancoes', 'Sanções e decisões'],
+  ['/sancoes', 'Coimas e decisões'],
   ['/cve', 'Vulnerabilidades'],
   ['/guias', 'Guias de proteção'],
   ['/verificar', 'Verificar exposição'],

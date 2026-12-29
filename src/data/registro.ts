@@ -1,3 +1,4 @@
+import { ambitos, centimos, correspondeCoima, situacoes, temCoima, type Sancao } from './sancoes.ts'
 import { enlaceWeb } from './enlace-web.ts'
 import { normalizar, palabras, contiene } from './busqueda.ts'
 
@@ -48,6 +49,7 @@ const extras = [
   'logotipo',
 ] as const
 export interface Ficha extends Partial<Record<(typeof extras)[number], string>> {
+  sancao?: Sancao | null
   contextoEditado?: 'sim'
   titulo: string
   entidade: string
@@ -105,7 +107,19 @@ export function lerFicha(form: URLSearchParams): Ficha {
         .filter(Boolean),
     ),
   ]
+  const sancao = {
+    estado: campo('coimaEstado') as Sancao['estado'],
+    ambito: campo('coimaAmbito') as Sancao['ambito'],
+    autoridade: campo('coimaAutoridade'),
+    processo: campo('coimaProcesso'),
+    data: campo('coimaData'),
+    valor: campo('coimaValor'),
+    fonte: campo('coimaFonte'),
+    acompanhamento: campo('coimaAcompanhamento'),
+    nota: campo('coimaNota'),
+  }
   return {
+    ...(Object.values(sancao).some(Boolean) ? { sancao } : form.has('coimaEstado') ? { sancao: null } : {}),
     titulo: campo('titulo'),
     entidade: campo('entidade'),
     setor: campo('setor'),
@@ -194,6 +208,36 @@ export function validar(f: Ficha, completa = true) {
   if (f.fonteCertificado) ligacao(f.fonteCertificado)
   if (f.logotipo && !/^\/logos\/[a-z0-9-]{1,70}\.(png|webp|svg)$/.test(f.logotipo))
     erro('Usa um logótipo local da pasta /logos/.')
+  const s = f.sancao
+  if (s) {
+    if (!Object.hasOwn(situacoes, s.estado) || !Object.hasOwn(ambitos, s.ambito))
+      erro(
+        'Indica a situação e o território da decisão. Para retirar a referência à coima, limpa todos os respetivos campos.',
+      )
+    if (
+      !s.autoridade ||
+      s.autoridade.length > 140 ||
+      !s.processo ||
+      s.processo.length > 120 ||
+      !s.nota ||
+      s.nota.length > 950
+    )
+      erro('Indica a autoridade, a referência do processo e a sua relação com o incidente.')
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(s.data) ||
+      !Number.isFinite(Date.parse(s.data)) ||
+      new Date(s.data).toISOString().slice(0, 10) !== s.data ||
+      s.data > hoje()
+    )
+      erro('Indica uma data válida para a fonte da decisão, até hoje.')
+    if (s.valor && (!temCoima(s) || centimos(s.valor) === null))
+      erro(
+        'Indica um montante positivo em euros, sem separadores de milhares, apenas para coimas aplicadas ou impugnadas.',
+      )
+    if (!s.fonte) erro('Indica a fonte pública que associa a decisão a este incidente.')
+    ligacao(s.fonte)
+    if (s.acompanhamento) ligacao(s.acompanhamento)
+  }
   if (!completa) return
   if (!!f.certificacao !== !!f.fonteCertificado) erro('Indica a certificação e a respetiva fonte oficial.')
   if (!f.data || !f.setor || !f.risco || !f.certeza || !f.dados.length)
@@ -235,6 +279,7 @@ export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
   const lista = fichas.filter(
     (f) =>
       (obter('repetidas') !== '1' || grupos.get(f.entidade)!.length > 1) &&
+      correspondeCoima(f.sancao, obter('coima')) &&
       (!obter('regiao') || contexto(f).regiao === obter('regiao')) &&
       (!obter('tipo') || contexto(f).tipo === obter('tipo')) &&
       (!obter('mes') || f.data.slice(5, 7) === obter('mes')) &&
