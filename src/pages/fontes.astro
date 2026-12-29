@@ -2,8 +2,10 @@
 import Pagina from '../components/Pagina.astro'
 import Icon from '../components/Icon.astro'
 import { canais } from '../server/fontes'
+import { fonteHoraria } from '../data/pesquisa'
 import catalogo from '../../docs/brechas-pt-fontes.json'
-const restantes = catalogo.fontes.filter((f) => !f.configurada)
+const diarios = new Set<string>(canais.map((c) => c.url))
+const restantes = catalogo.fontes.filter((f) => !diarios.has(f.url))
 const categorias = [...Map.groupBy(restantes, (f) => f.grupo)]
 const grupos = [
   {
@@ -30,7 +32,7 @@ const grupos = [
 <Pagina
   titulo="Fontes"
   grupo="Recolha de notícias"
-  intro={`Dos ${catalogo.fontes.length} canais e referências do catálogo, consultamos ${canais.length} diariamente. As pistas do RansomFeed e do Hacker News passam pela redação antes de qualquer publicação.`}
+  intro={`O catálogo inclui ${catalogo.fontes.length} referências. A recolha diária do site consulta ${canais.length} canais. As pistas do RansomFeed e do Hacker News passam pela redação antes de qualquer publicação.`}
 >
   <div class="botoes">
     <a href="#catalogo">Fontes para consulta manual</a>
@@ -82,8 +84,10 @@ const grupos = [
   <section id="catalogo" class="painel catalogo">
     <h2>Fontes para consulta manual</h2>
     <p>
-      Estas {restantes.length} referências complementam os canais diários. A disponibilidade pode variar. As
-      indicações junto de cada fonte explicam como a usamos.
+      Estas {restantes.length} referências complementam os canais diários. A equipa pode consultar qualquer
+      fonte manualmente. A indicação «Pesquisa horária» identifica fontes selecionadas para a pesquisa
+      editorial em simulação. A disponibilidade pode variar. As indicações junto de cada fonte explicam como a
+      usamos.
     </p>
     {categorias.map(([nome, lista]) => (
       <details>
@@ -98,6 +102,7 @@ const grupos = [
               </a>
               <span class="fine muted">
                 {f.id} · {f.tipo} · {f.formato}
+                {catalogo.execucao_automatica && fonteHoraria(f) && ' · Pesquisa horária'}
               </span>
               <p class="fine">{f.uso}</p>
             </li>

@@ -267,8 +267,7 @@ test('função Astro da Vercel', async (t) => {
     assert.equal(fontes.status, 200)
     assert.match(fontes.html, /Hacker News/)
     assert.match(fontes.html, /RansomFeedNews/)
-    assert.match(fontes.html, /Daily Dark Web/)
-    assert.match(fontes.html, /CNPD · Notícias/)
+    assert.match(fontes.html, /Fontes para consulta manual/)
   })
   await t.test('consulta de pistas é privada, seletiva e não publica notícias', async () => {
     const rota = '/admin/pistas'
@@ -296,8 +295,18 @@ test('função Astro da Vercel', async (t) => {
       assert.match(prompt.html, /RansomFeedNews/)
       assert.match(prompt.html, /SIMULAÇÃO/)
       const catalogo = JSON.parse((await pedido('/admin/agente?ficheiro=fontes')).html)
-      assert.equal(catalogo.execucao_automatica, false)
-      assert.equal(catalogo.fontes.filter((f) => f.configurada).length, canais.length)
+      assert.equal(catalogo.publicacao_automatica, false)
+      assert.equal(catalogo.periodicidade_horas, 1)
+      assert.deepEqual(
+        catalogo,
+        JSON.parse(readFileSync(new URL('../docs/brechas-pt-fontes.json', import.meta.url), 'utf8')),
+      )
+      const html = await pedido('/admin/agente?ficheiro=pesquisa')
+      assert.equal(html.status, 200)
+      assert.match(html.headers.get('content-disposition'), /attachment; filename="brechas-pt-pesquisa.html"/)
+      const pacote = JSON.parse(html.html.match(/id="pacote">([\s\S]*?)<\/script>/)[1])
+      assert.equal(pacote.prompt, prompt.html)
+      assert.deepEqual(pacote.data, catalogo)
       assert.equal((await pedido(rota, { acao: 'hn', csrf: 'invalido' })).status, 403)
       assert.equal(vistas.length, 0)
       const consulta = await pedido(rota, { acao: 'hn' })

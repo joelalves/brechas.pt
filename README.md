@@ -57,7 +57,18 @@ Os ficheiros `/dados/coimas.csv` e `/dados/coimas.json` incluem uma linha por pr
 
 Em [Fontes](https://brechas-pt.vercel.app/fontes) estão os canais configurados. Os quatro canais do RansomFeed e Hacker News produzem apenas pistas privadas. A consulta diária e a consulta de todas as fontes incluem estes canais. No [backoffice](https://brechas-pt.vercel.app/admin/pistas) podes consultar cada grupo em separado, arquivar uma pista ou usá-la para preparar um rascunho. Só são armazenados o identificador, o título, a data e uma ligação canónica ao agregador. Uma publicação pode remeter para uma ocorrência já documentada.
 
-O [prompt](docs/brechas-pt-prompt.md) e o [catálogo](docs/brechas-pt-fontes.json) preparam uma futura verificação de duas em duas horas em modo de simulação. Estes ficheiros não agendam tarefas nem autorizam publicações.
+### Pesquisa editorial horária
+
+A tarefa do ChatGPT lê o [prompt](docs/brechas-pt-prompt.md) e o [catálogo](docs/brechas-pt-fontes.json) no mesmo commit de `main` a cada hora, a partir de 30 de dezembro de 2026 às 07h00 de Lisboa. Funciona em simulação, com alertas de novidades ou bloqueios novos. A recolha diária da Vercel continua independente.
+
+Para alterar as fontes, [edita o JSON](https://github.com/joelalves/brechas.pt/edit/main/docs/brechas-pt-fontes.json) e guarda em `main`. Não precisas de editar o prompt, o HTML ou o número de versão.
+
+- Duplica uma entrada, atribui um ID livre como `F66`, usa um URL HTTPS público e atualiza o nome, o tipo, o grupo, o formato e as notas. Para novas fontes usa `"configurada": false`.
+- Usa `"ativa": true` para incluir uma fonte RSS, API ou Web. Para a pausar, usa `"ativa": false`. O formato `Manual` fica reservado à equipa.
+- Para suspender a pesquisa no catálogo usa `"execucao_automatica": false`. Para parar os próprios disparos ou mudar de horário, edita a tarefa no ChatGPT. O JSON documenta a cadência. A lista de rede da recolha diária é definida à parte em [fontes.ts](src/server/fontes.ts).
+- Para uma ronda manual, descarrega o HTML em [Pistas](https://brechas-pt.vercel.app/admin/pistas) ou abre [brechas-pt-pesquisa.html](docs/brechas-pt-pesquisa.html) localmente. Escolhe **Ler do GitHub** ou seleciona os ficheiros MD e JSON em conjunto. O HTML só prepara o prompt da seleção.
+
+Valida o catálogo com `node --test e2e/pistas.test.ts`. Se uma edição falhar, corrige a entrada ou restaura a versão anterior do ficheiro em `main`.
 
 Um processo diário na Vercel consulta a RTP, o ECO, o Pplware, o SAPO TEK, a iniciativa Cidadãos pela Cibersegurança, o Cibersegurança.pt, o TugaTech e os metadados públicos do Have I Been Pwned. A [configuração da recolha](docs/VERCEL.md#recolha-diária) explica a seleção, a deduplicação e os limites.
 

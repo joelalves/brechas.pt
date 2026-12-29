@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { abrir } from '../src/server/db.ts'
-import { analisar, canais } from '../src/server/fontes.ts'
+import { fonteHoraria, prepararPesquisa } from '../src/data/pesquisa.ts'
+import { analisar } from '../src/server/fontes.ts'
 import { canaisPistas, referencia, pistasPendentes, arquivarPista } from '../src/server/pistas.ts'
 import { integrar } from '../src/server/recolha.ts'
 import { criar, publicadas } from '../src/server/editorial.ts'
@@ -30,17 +31,42 @@ const hn = (id: number, title: string, url = 'https://example.net/', host = 'new
   '/item?id=' +
   id +
   '</comments></item>'
-test('catálogo do agente corresponde às origens consultadas e fica em simulação', () => {
+test('catálogo do agente em simulação, com IDs únicos e endereços públicos', () => {
   const data = JSON.parse(readFileSync(new URL('../docs/brechas-pt-fontes.json', import.meta.url), 'utf8'))
-  assert.equal(data.execucao_automatica, false)
+  assert.equal(typeof data.execucao_automatica, 'boolean')
+  assert.equal(data.publicacao_automatica, false)
+  assert.equal(data.periodicidade_horas, 1)
   assert.equal(data.modo, 'SIMULACAO')
-  assert.deepEqual(
-    data.fontes
-      .filter((f: { configurada: boolean }) => f.configurada)
-      .map((f: { url: string }) => f.url)
-      .sort(),
-    canais.map((c) => c.url).sort(),
-  )
+  const ids = new Set(),
+    urls = new Set()
+  for (const f of data.fontes) {
+    assert.match(f.id, /^F\d{2,}$/)
+    assert.ok(!ids.has(f.id))
+    ids.add(f.id)
+    const u = new URL(f.url)
+    assert.equal(u.protocol, 'https:')
+    assert.ok(!u.username && !u.password && !u.port)
+    assert.ok(!urls.has(u.href))
+    urls.add(u.href)
+    assert.ok(['Web', 'RSS', 'API', 'Manual'].includes(f.formato))
+    assert.ok(f.ativa === undefined || typeof f.ativa === 'boolean')
+  }
+})
+test('uma fonte nova entra sem alterar o prompt nem os canais da recolha diária', () => {
+  assert.ok(fonteHoraria({ formato: 'Web' }))
+  assert.ok(fonteHoraria({ formato: 'RSS', ativa: true }))
+  assert.ok(!fonteHoraria({ formato: 'Manual', ativa: true }))
+  assert.ok(!fonteHoraria({ formato: 'API', ativa: false }))
+  const html = readFileSync(new URL('../docs/brechas-pt-pesquisa.html', import.meta.url), 'utf8')
+  const prompt = readFileSync(new URL('../docs/brechas-pt-prompt.md', import.meta.url), 'utf8')
+  assert.doesNotMatch(prompt, /^- F\d+ · /m)
+  const data = { fontes: [{ nome: '</script><script>1</script>$&', id: 'F99' }] }
+  const nova = prepararPesquisa(html, prompt, data)
+  const pacote = nova.match(/id="pacote">([\s\S]*?)<\/script>/)?.[1]
+  assert.ok(pacote)
+  assert.deepEqual(JSON.parse(pacote), { prompt, data })
+  assert.equal(nova.split('<script').length, html.split('<script').length)
+  assert.throws(() => prepararPesquisa('', prompt, data))
 })
 test('RansomFeed distingue países, tolera CET e verifica além das primeiras 250 entradas', () => {
   const r = analisar(
