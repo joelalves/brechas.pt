@@ -81,10 +81,10 @@ export function criar(db: Base, f: Ficha, autor: string) {
 }
 // Só o importador pode usar esta via. Não é uma ação aceite no formulário editorial.
 // A transação da recolha inclui ainda a deduplicação e o registo da execução.
-export function publicarAutomaticamente(db: Base, f: Ficha, original?: Registo) {
+export function publicarAutomaticamente(db: Base, f: Ficha, original?: Registo, edicao?: string) {
   validar(f)
-  const data = new Date().toISOString()
-  const id = original?.id ?? identificador(f.entidade) + '-' + randomUUID().slice(0, 8)
+  const data = edicao ?? new Date().toISOString()
+  const id = original?.id ?? identificador(f.entidade) + '-' + (edicao ? f.data : randomUUID().slice(0, 8))
   const json = JSON.stringify(f)
   const visivel = JSON.stringify({ ...f, automatica: true })
   if (original) {
@@ -102,7 +102,14 @@ export function publicarAutomaticamente(db: Base, f: Ficha, original?: Registo) 
       VALUES (?,'Por validar',1,?,?,?,?)`,
     ).run(id, json, data, visivel, data)
   }
-  anotar(db, id, original ? 2 : 1, 'recolha automática', data, 'Publicação automática')
+  anotar(
+    db,
+    id,
+    original ? 2 : 1,
+    edicao ? 'arquivo histórico' : 'recolha automática',
+    data,
+    'Publicação automática',
+  )
   return id
 }
 

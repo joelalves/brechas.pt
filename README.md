@@ -35,9 +35,15 @@ Abre o [registo local](http://127.0.0.1:4321/) e o [backoffice](http://127.0.0.1
 
 A demonstração inclui seis fichas com fontes públicas sobre Dominios.pt, Universidade da Madeira, EPAL, Worten, CTT e TAP Air Portugal. Os níveis de risco são avaliações editoriais. As medidas propostas visam reduzir o risco e não atribuem causas sem confirmação.
 
+## Série histórica desde 2020
+
+A [comparação anual](https://brechas-pt.vercel.app/estatisticas#historico) contabiliza fichas pela divulgação de referência. Os [casos e fontes](https://brechas-pt.vercel.app/dados/registo.csv) e a [série anual](https://brechas-pt.vercel.app/dados/anual.csv) podem ser descarregados em CSV ou JSON. A série distingue o grau de confirmação da exposição do estado de revisão editorial. A última coluna conta apenas os incidentes com data de ocorrência conhecida, agrupados por esse ano. A cobertura depende das fontes disponíveis e não representa o total nacional.
+
+O [arquivo inicial](src/server/arquivo.ts) inclui 32 casos com 63 referências públicas. A recolha incorpora as fichas uma vez e preserva as decisões tomadas no painel. Os números visíveis no site acompanham as publicações, correções e retiradas.
+
 ## Recolha automática
 
-Um processo diário na Vercel consulta a RTP, o ECO, o Pplware, o SAPO TEK e os metadados públicos do Have I Been Pwned. A [configuração da recolha](docs/VERCEL.md#recolha-diária) explica a seleção, a deduplicação e os limites.
+Um processo diário na Vercel consulta a RTP, o ECO, o Pplware, o SAPO TEK, a iniciativa Cidadãos pela Cibersegurança, o Cibersegurança.pt, o TugaTech e os metadados públicos do Have I Been Pwned. A [configuração da recolha](docs/VERCEL.md#recolha-diária) explica a seleção, a deduplicação e os limites.
 
 No [painel editorial](https://brechas-pt.vercel.app/admin), abre **Por validar**. Podes validar a ficha visível, corrigi-la com **Validar e publicar alterações**, guardar uma revisão privada ou retirar a notícia. **Recolher agora** permite antecipar a execução. O painel indica a última execução e eventuais falhas por fonte.
 

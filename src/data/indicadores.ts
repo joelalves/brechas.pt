@@ -1,4 +1,4 @@
-import { hoje, unica, type Publicacao } from './registro.ts'
+import { certezas, contexto, dominio, hoje, unica, type Publicacao } from './registro.ts'
 export const cnpd = {
   titulo: 'Violações de dados pessoais',
   unidade: 'Processos instaurados pela CNPD',
@@ -42,6 +42,33 @@ export const cve = {
 export const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez']
 export const anos = (lista: Publicacao[]) =>
   unica([hoje().slice(0, 4), ...lista.map((f) => f.data.slice(0, 4))]).reverse()
+// O estado editorial é independente da confirmação do incidente pelas fontes.
+// A distribuição de ocorrências usa apenas datas exatas, sem imputar a divulgação.
+export function serieAnual(lista: Publicacao[], fim = Number(hoje().slice(0, 4))) {
+  const porAno = Map.groupBy(lista, (f) => Number(f.data.slice(0, 4)))
+  const ocorrencias = Map.groupBy(lista, (f) => contexto(f).incidente.slice(0, 4))
+  return Array.from({ length: fim - 2019 }, (_, i) => {
+    const ano = i + 2020
+    const casos = porAno.get(ano) ?? []
+    const [confirmadas, em_analise, por_confirmar] = certezas.map(
+      (c) => casos.filter((f) => f.certeza === c).length,
+    )
+    const fontes = casos.flatMap((f) => f.fontes)
+    return {
+      ano,
+      divulgacoes: casos.length,
+      confirmadas,
+      em_analise,
+      por_confirmar,
+      fichas_por_validar: casos.filter((f) => f.automatica).length,
+      entidades: new Set(casos.map((f) => f.entidade)).size,
+      referencias: new Set(fontes.map((f) => f.split('#')[0])).size,
+      dominios: new Set(fontes.map(dominio)).size,
+      divulgacoes_sem_data_de_incidente: casos.filter((f) => !contexto(f).incidente).length,
+      incidentes_por_ano_de_ocorrencia: ocorrencias.get(String(ano))?.length ?? 0,
+    }
+  })
+}
 export const contar = (vs: string[]) =>
   [...Map.groupBy(vs, (x) => x)]
     .map(([nome, arr]) => ({ nome, n: arr.length }))

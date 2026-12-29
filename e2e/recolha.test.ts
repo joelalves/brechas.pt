@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { arquivo } from '../src/server/arquivo.ts'
 import { amostra } from '../scripts/amostra.ts'
 import { abrir } from '../src/server/db.ts'
 import { alterar, criar, historico, obter, painel, publicadas } from '../src/server/editorial.ts'
@@ -110,16 +111,18 @@ test('duas fontes publicam uma ficha que o editor pode validar, corrigir e retir
   try {
     assert.equal(relatorios(db).length, 0)
     const r = integrar(db, [rtp(), eco()], 'diária')
-    assert.equal(r.publicadas, 1)
+    assert.equal(r.historicas, arquivo.length)
+    assert.equal(r.publicadas, arquivo.length + 1)
     assert.equal(r.repetidas, 1)
-    const [f] = publicadas(db)
+    const caso = () => publicadas(db).find((v) => v.fontes.includes(link) || v.entidade === 'Nome revisto')!
+    const f = caso()
     assert.equal(f.automatica, true)
     assert.equal(f.fontes.length, 2)
     assert.equal(obter(db, f.id)?.estado, 'Por validar')
     assert.throws(() => alterar(db, f.id, 1, 'editor', { acao: 'validar' }))
     alterar(db, f.id, 1, 'editor', { acao: 'validar', conferido: true })
-    assert.equal(publicadas(db)[0].automatica, undefined)
-    assert.equal(publicadas(db)[0].publicada, f.publicada)
+    assert.equal(caso().automatica, undefined)
+    assert.equal(caso().publicada, f.publicada)
     const editada = {
       ...obter(db, f.id)!.trabalho,
       entidade: 'Nome revisto',
@@ -127,15 +130,16 @@ test('duas fontes publicam uma ficha que o editor pode validar, corrigir e retir
       fontes: ['https://example.org/correcao'],
     }
     alterar(db, f.id, 2, 'editor', { acao: 'guardar', ficha: editada })
-    assert.notEqual(publicadas(db)[0].titulo, editada.titulo)
+    assert.notEqual(caso().titulo, editada.titulo)
     assert.throws(() => alterar(db, f.id, 3, 'editor', { acao: 'corrigir', ficha: editada }))
     alterar(db, f.id, 3, 'editor', { acao: 'corrigir', ficha: editada, conferido: true })
     assert.equal(integrar(db, [rtp(), eco()], 'manual').publicadas, 0)
-    assert.equal(publicadas(db)[0].titulo, editada.titulo)
+    assert.equal(caso().titulo, editada.titulo)
     alterar(db, f.id, 4, 'editor', { acao: 'retirar', motivo: 'Correção necessária' })
     assert.equal(integrar(db, [rtp(), eco()], 'diária').publicadas, 0)
-    assert.equal(publicadas(db).length, 0)
-    assert.equal(painel(db).length, 1)
+    assert.equal(caso(), undefined)
+    assert.equal(publicadas(db).length, arquivo.length)
+    assert.equal(painel(db).length, arquivo.length + 1)
     assert.equal(historico(db, f.id).length, 5)
     assert.equal(relatorios(db).length, 3)
   } finally {
@@ -154,11 +158,11 @@ test('as fichas de arranque intactas são públicas, os rascunhos humanos e as a
     })
     const r = integrar(db, [rtp()], 'diária')
     assert.equal(r.iniciais, 5)
-    assert.equal(r.publicadas, 5)
+    assert.equal(r.publicadas, 5 + arquivo.length)
     assert.equal(obter(db, rascunho)?.estado, 'Rascunho')
     assert.equal(obter(db, ids[0])?.estado, 'Rascunho')
     assert.equal(integrar(db, [rtp()], 'manual').publicadas, 0)
-    assert.equal(publicadas(db).length, 5)
+    assert.equal(publicadas(db).length, 5 + arquivo.length)
   } finally {
     db.close()
   }

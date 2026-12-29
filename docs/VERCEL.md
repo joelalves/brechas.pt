@@ -36,11 +36,21 @@ A ligação ao Blob disponibiliza `BLOB_STORE_ID` com autenticação OIDC ou, em
 
 A [configuração do projeto](../vercel.json) agenda `GET /api/recolher` às 07h UTC. No plano Hobby a execução pode ocorrer em qualquer minuto dessa hora. Depois da publicação confirma o agendamento em **Settings → Cron Jobs**. A Vercel envia a credencial no cabeçalho Authorization. A rota recusa chamadas sem a credencial, fora de produção ou sem armazenamento e edição configurados. Nunca incluas o segredo num URL. A execução manual usa a sessão editorial e a proteção CSRF.
 
-O processo consulta seis feeds RSS e um catálogo público. Os endereços fixos e regras estão em [fontes.ts](../src/server/fontes.ts). O leitor só consulta esses endereços. Aceita artigos recentes, até 30 dias, com entidade identificável, ligação a Portugal e sinais de exposição de dados. Exclui indícios de desmentido, perguntas e suspeitas sem suporte. Os domínios .pt do [Have I Been Pwned](https://haveibeenpwned.com/) podem incluir incidentes históricos. Os metadados são adaptados ao abrigo da [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). O processo não procura emails, não copia artigos e não descarrega dados divulgados.
+O processo consulta dez feeds RSS e um catálogo público. Os endereços fixos e regras estão em [fontes.ts](../src/server/fontes.ts). O leitor só consulta esses endereços. Aceita artigos recentes, até 30 dias, com entidade identificável, ligação a Portugal e sinais de exposição de dados. Exclui indícios de desmentido, perguntas e suspeitas sem suporte. Os domínios .pt do [Have I Been Pwned](https://haveibeenpwned.com/) podem incluir incidentes históricos. Os metadados são adaptados ao abrigo da [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). O processo não procura emails, não copia artigos e não descarrega dados divulgados.
 
 A primeira execução publica também as seis fichas iniciais que ainda conservem o conteúdo, a versão e a autoria da importação. Os restantes rascunhos ficam privados. A [integração](../src/server/recolha.ts) guarda as origens e agrupa referências à mesma entidade num intervalo de 30 dias. A regra pode juntar episódios diferentes ou perder notícias quando uma fonte deixa de as listar. Nesses casos, cria a ficha em falta manualmente. Os resumos seguem modelos e podem precisar de correção.
 
 O painel mostra os dez últimos resultados e a base conserva trinta. Se uma fonte falhar, as restantes continuam. Quando todas falham, a rota guarda o relatório e devolve 503. Usa **Recolher agora** para repetir depois de resolver a falha. Uma retirada conserva o histórico e impede a reimportação da mesma origem.
+
+### Arquivo e estatísticas
+
+A primeira recolha inclui também o [arquivo histórico](../src/server/arquivo.ts). Se a base já tiver uma recolha, o servidor aplica a edição à cópia em memória para apresentar as mesmas fichas no portal e na área editorial. A leitura pública não grava no Blob. A próxima gravação editorial ou recolha confirma a edição com a verificação de versão habitual. A origem, a entidade e a data ajudam a identificar duplicados. Os identificadores das fichas históricas são estáveis e as retiradas e correções mantêm-se nas execuções seguintes.
+
+O ficheiro [anual.csv](https://brechas-pt.vercel.app/dados/anual.csv) também está disponível em JSON. As referências contam endereços distintos sem o fragmento. As colunas de confirmação repartem as divulgações do ano em três grupos. As fichas por validar podem pertencer a qualquer desses grupos. A coluna `incidentes_por_ano_de_ocorrencia` usa o ano do incidente exclusivamente quando existe uma data exata.
+
+### Visitas ao portal
+
+O componente [Metricas.astro](../src/components/Metricas.astro) usa o Web Analytics da Vercel em produção. O painel **Analytics** do projeto mostra as visitas. O site não mede páginas com parâmetros, erros, a área editorial, os avisos confidenciais, a verificação de exposição nem as empresas guardadas. Não são enviados eventos personalizados. A função [metricas.js](../public/metricas.js) elimina os fragmentos antes da medição. O script e a recolha utilizam a própria origem, sem alargar a política de segurança do portal.
 
 ## 3. Domínio e resolução de problemas
 

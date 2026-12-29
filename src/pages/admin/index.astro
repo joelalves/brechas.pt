@@ -65,6 +65,7 @@ const lista = todas.filter(
           <p class="fine">
             Última recolha {ultima.iniciativa} · {instante(ultima.quando)} · {ultima.publicadas} publicadas ·{' '}
             {ultima.repetidas} referências repetidas
+            {ultima.historicas ? ' · ' + ultima.historicas + ' do arquivo' : ''}
           </p>
           {ultima.fontes.some((f) => f.falhou) && (
             <p role="status" class="erro">

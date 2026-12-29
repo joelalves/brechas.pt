@@ -1,4 +1,5 @@
 import { get, head, put, BlobPreconditionFailedError } from '@vercel/blob'
+import { atualizarArquivo } from './recolha.ts'
 import { abrir, type Base } from './db.ts'
 import { criar, publicadas } from './editorial.ts'
 import { sincronizarEditor } from './auth.ts'
@@ -50,6 +51,7 @@ export async function consultar(): Promise<Publicacao[]> {
   const db = abrir(':memory:')
   try {
     db.deserialize(atual.dados)
+    atualizarArquivo(db)
     db.exec('PRAGMA query_only=ON')
     const fichas = publicadas(db)
     cache = { etag: atual.etag, fichas }
@@ -115,6 +117,8 @@ async function abrirEscrita(segredo?: string) {
     if (segredo !== undefined) await sincronizarEditor(db, segredo)
     const alteracoes = () => Number(db.prepare('SELECT total_changes() AS n').get()!.n)
     const inicio = alteracoes()
+    // A próxima gravação editorial ou recolha persiste a edição com o mesmo ETag.
+    if (atual && segredo !== undefined) atualizarArquivo(db)
     return {
       db,
       async confirmar() {

@@ -1,0 +1,277 @@
+---
+import { serieAnual, anos } from '../data/indicadores'
+import type { Publicacao } from '../data/registro'
+const { lista } = Astro.props as { lista: Publicacao[] }
+const serie = serieAnual(lista)
+const maximo = Math.max(1, ...serie.map((x) => x.divulgacoes))
+const anteriores = anos(lista).filter((ano) => Number(ano) < 2020)
+const total = serie.reduce((n, r) => n + r.divulgacoes, 0)
+const confirmadas = serie.reduce((n, r) => n + r.confirmadas, 0)
+const semData = serie.reduce((n, r) => n + r.divulgacoes_sem_data_de_incidente, 0)
+---
+
+<section id="historico">
+  <h2>Casos por ano de divulgação</h2>
+  <p class="intro">
+    Desde 2020, o registo reúne <strong>{total} casos</strong>. As fontes documentam a exposição de dados
+    pessoais em <strong>{confirmadas}</strong> desses casos. O estado «Por validar» indica que a ficha ainda
+    aguarda revisão editorial.
+  </p>
+  <div class="painel quadro-anual">
+    <table aria-label="Casos por ano de divulgação e grau de confirmação">
+      <thead>
+        <tr>
+          <th scope="col">Ano</th>
+          <th scope="col">Casos</th>
+          <th scope="col">
+            <i class="confirmado"></i>
+            <span>Exposição confirmada</span>
+            <em>Confirmada</em>
+          </th>
+          <th scope="col">
+            <i class="analise"></i>
+            <span>Alcance em análise</span>
+            <em>Em análise</em>
+          </th>
+          <th scope="col">
+            <i class="incerto"></i>
+            <span>Exposição por confirmar</span>
+            <em>Por confirmar</em>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {serie.map(({ ano, divulgacoes, confirmadas, em_analise, por_confirmar }) => (
+          <tr>
+            <th scope="row">
+              {divulgacoes ? (
+                <a href={'/relatorio/' + ano} aria-label={'Relatório de ' + ano}>
+                  {ano}
+                </a>
+              ) : (
+                ano
+              )}
+            </th>
+            <td>
+              <div class="volume">
+                <b>{divulgacoes}</b>
+                <svg aria-hidden="true" viewBox={'0 0 ' + maximo + ' 1'} preserveAspectRatio="none">
+                  <rect width={confirmadas} height="1" class="confirmado" />
+                  <rect x={confirmadas} width={em_analise} height="1" class="analise" />
+                  <rect x={confirmadas + em_analise} width={por_confirmar} height="1" class="incerto" />
+                </svg>
+              </div>
+            </td>
+            <td>{confirmadas}</td>
+            <td>{em_analise}</td>
+            <td>{por_confirmar}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+    <p class="fonte-linha">
+      Seleciona o ano para explorar as fichas. Contamos cada caso uma vez, pela data da notícia de referência
+      ou da entrada no catálogo. A cobertura varia entre anos. Um ano com poucos registos pode ter outros
+      incidentes por identificar.
+    </p>
+    <details class="datas-serie">
+      <summary>Quando ocorreram os incidentes?</summary>
+      <p>
+        Em {semData} dos {total} casos divulgados desde 2020 falta uma data exata do incidente. A série abaixo
+        agrupa as fichas pela data de ocorrência conhecida, mesmo que a divulgação tenha sido posterior.
+      </p>
+      <div class="anos-conhecidos">
+        {serie.map((r) => (
+          <span>
+            {r.ano} <b>{r.incidentes_por_ano_de_ocorrencia}</b>
+          </span>
+        ))}
+      </div>
+    </details>
+  </div>
+  <div class="botoes">
+    <a href="/dados/anual.csv" download>
+      Descarregar série anual · CSV
+    </a>
+    <a href="/dados/registo.csv" download>
+      Casos e fontes · CSV
+    </a>
+    {anteriores.map((ano) => (
+      <a href={'/relatorio/' + ano}>Relatório de {ano}</a>
+    ))}
+  </div>
+</section>
+<style>
+  .quadro-anual {
+    margin-top: 20px;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-variant-numeric: tabular-nums;
+  }
+  td,
+  th {
+    padding: 11px 9px;
+    text-align: right;
+  }
+  tr {
+    border-bottom: 1px solid var(--line);
+  }
+  tbody tr:hover {
+    background: var(--tonal);
+  }
+  thead th {
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--sub);
+  }
+  th:first-child,
+  th:nth-child(2) {
+    text-align: left;
+  }
+  tbody th {
+    width: 9%;
+  }
+  th:nth-child(2) {
+    width: 32%;
+  }
+  th a {
+    text-underline-offset: 4px;
+  }
+  th a:hover {
+    color: var(--green);
+  }
+  .volume {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .volume b {
+    min-width: 2ch;
+    text-align: end;
+  }
+  svg {
+    width: 100%;
+    height: 13px;
+    border-radius: 3px;
+    background: var(--tonal);
+  }
+  .confirmado {
+    --tom: var(--green);
+  }
+  .analise {
+    --tom: #c07d1e;
+  }
+  .incerto {
+    --tom: #929398;
+  }
+  rect {
+    fill: var(--tom);
+  }
+  i {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: var(--tom);
+    margin-right: 6px;
+  }
+  .datas-serie {
+    margin-top: 16px;
+    font-size: 15px;
+  }
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .datas-serie p {
+    margin-top: 10px;
+  }
+  .anos-conhecidos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .anos-conhecidos span {
+    background: var(--tonal);
+    padding: 6px 12px;
+    border-radius: 6px;
+  }
+  .anos-conhecidos b {
+    margin-left: 10px;
+  }
+  thead em {
+    display: none;
+    font-style: normal;
+  }
+  @media (max-width: 760px) {
+    thead th {
+      vertical-align: bottom;
+    }
+    thead span {
+      display: none;
+    }
+    thead em {
+      display: inline;
+    }
+    th:nth-child(2) {
+      width: auto;
+    }
+    thead th {
+      font-size: 12px;
+    }
+    th,
+    td {
+      padding: 10px 4px;
+    }
+    .volume {
+      display: block;
+    }
+    .volume svg {
+      width: 53px;
+      display: block;
+      margin: 4px 0;
+      height: 6px;
+    }
+    .volume b {
+      display: block;
+      text-align: left;
+    }
+    i {
+      display: block;
+      margin: 0 0 4px auto;
+    }
+  }
+  @media (max-width: 480px) {
+    table {
+      font-size: 14px;
+    }
+    th,
+    td {
+      padding: 10px 2px;
+    }
+    thead th {
+      font-size: 11px;
+    }
+    .volume svg {
+      width: 36px;
+    }
+    th:first-child {
+      padding-right: 7px;
+    }
+  }
+  @media (max-width: 355px) {
+    .volume svg {
+      width: 27px;
+    }
+    th:first-child {
+      padding-right: 4px;
+    }
+    .quadro-anual.painel {
+      padding: 10px;
+    }
+  }
+</style>

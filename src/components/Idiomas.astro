@@ -1,4 +1,5 @@
 ---
+import Metricas from './Metricas.astro'
 import { filtrar, unica, riesgos, contexto } from '../data/registro'
 import { origem } from '../data/publico'
 import Entidade from './Entidade.astro'
@@ -137,5 +138,6 @@ const vistas = [
         <a href="/aviso-legal">{t('Aviso legal', 'Avís legal')} · PT</a>
       </div>
     </footer>
+    <Metricas />
   </body>
 </html>

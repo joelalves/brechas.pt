@@ -11,6 +11,18 @@ export const canais = [
   { nome: 'Pplware · Fugas', url: 'https://pplware.sapo.pt/tag/fuga-de-dados/feed/', prefixo: '/' },
   { nome: 'SAPO TEK', url: 'https://tek.sapo.pt/feed/', prefixo: '/' },
   { nome: 'Have I Been Pwned', url: 'https://haveibeenpwned.com/api/v3/breaches', prefixo: '' },
+  {
+    nome: 'Cidadãos pela Cibersegurança',
+    url: 'https://cidadaospelaciberseguranca.com/feed/',
+    prefixo: '/20',
+  },
+  { nome: 'Cibersegurança.pt', url: 'https://www.ciberseguranca.pt/feed/', prefixo: '/' },
+  {
+    nome: 'ECO · Proteção de dados',
+    url: 'https://eco.sapo.pt/topico/protecao-de-dados/feed/',
+    prefixo: '/20',
+  },
+  { nome: 'TugaTech', url: 'https://tugatech.com.pt/feed/', prefixo: '/t' },
 ] as const
 type Canal = (typeof canais)[number]
 type Item = { title: string; link: string; description: string; pubDate: string }
@@ -103,6 +115,14 @@ const locais: [RegExp, string, string][] = [
   [/\bautoridade tributaria\b/, 'Autoridade Tributária', 'Administração pública'],
   [/\bseguranca social\b/, 'Segurança Social', 'Administração pública'],
   [/\b(sns 24|sns24)\b/, 'SNS 24', 'Saúde'],
+  [/\bsmas (?:de )?sintra\b/, 'SMAS de Sintra', 'Água e ambiente'],
+  [/\bvimagua\b/, 'Vimágua', 'Água e ambiente'],
+  [/\bmetro mondego\b/, 'Metro Mondego', 'Transportes'],
+  [/\bsesaram\b/, 'SESARAM', 'Saúde'],
+  [/\buniversidade de aveiro\b/, 'Universidade de Aveiro', 'Educação'],
+  [/\badene\b/, 'ADENE', 'Energia'],
+  [/\bcinel\b/, 'CINEL', 'Educação'],
+  [/\bimpresa\b/, 'Impresa', 'Comunicação social'],
   [/\bcontinente online\b/, 'Continente Online', 'Retalho'],
   [/\bsonae\b/, 'Sonae', 'Retalho'],
   [/\binfraestruturas de portugal\b/, 'Infraestruturas de Portugal', 'Transportes'],
@@ -278,7 +298,11 @@ function daNoticia(item: Item, canal: Canal, agora: number): Ficha | undefined {
       : dados.includes('Cartão de Cidadão')
         ? 'Exposição de dados de identificação e contactos'
         : 'Incidente com possível exposição de ' + alvo
-  const fonte = canal.nome.startsWith('RTP') ? 'A RTP' : 'O ' + canal.nome.split(' · ')[0]
+  const fonte = canal.nome.startsWith('RTP')
+    ? 'A RTP'
+    : canal.nome === 'Cidadãos pela Cibersegurança'
+      ? 'A iniciativa Cidadãos pela Cibersegurança'
+      : 'O ' + canal.nome.split(' · ')[0]
   return {
     titulo: tituloFicha,
     entidade: nome,

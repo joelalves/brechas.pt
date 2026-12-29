@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { arquivo } from '../src/server/arquivo.ts'
 import { gerar, cifrar, ler } from '../src/data/canal.ts'
 import { randomUUID } from 'node:crypto'
 import { registerHooks } from 'node:module'
@@ -52,6 +53,7 @@ test('função Astro da Vercel', async (t) => {
     const home = await pedido('/')
     assert.equal(home.status, 200)
     assert.match(home.html, /Demonstração de leitura/)
+    assert.doesNotMatch(home.html, /<vercel-analytics/)
     assert.match(home.html, /Worten/)
     assert.match(home.headers.get('x-robots-tag'), /noindex/)
     assert.match((await pedido('/brecha/worten-2026-11-12')).html, /Para a organização/)
@@ -165,7 +167,8 @@ test('função Astro da Vercel', async (t) => {
         const realizado = await pedido(rota, null, token)
         assert.equal(realizado.status, 200)
         const relatorio = JSON.parse(realizado.html)
-        assert.equal(relatorio.publicadas, 6)
+        assert.equal(relatorio.historicas, arquivo.length)
+        assert.equal(relatorio.publicadas, 6 + arquivo.length)
         assert.equal(relatorio.fontes.filter((f) => f.falhou).length, 2)
         const home = (await pedido('/')).html
         assert.match(home, /Por validar/)
@@ -204,6 +207,9 @@ test('função Astro da Vercel', async (t) => {
         '/estatisticas',
         '/relatorio/2026',
         '/dados/registo.csv',
+        '/dados/anual.csv',
+        '/dados/anual.json',
+        '/relatorio/2020',
         '/dados/registo.json',
         '/sitemap.xml',
         '/rss.xml',
@@ -218,12 +224,38 @@ test('função Astro da Vercel', async (t) => {
       assert.match(porAno.html, /Dominios.pt/)
       assert.equal((await pedido('/brechas/ano-inexistente')).status, 404)
       const lista = JSON.parse((await pedido('/dados/registo.json')).html)
-      assert.equal(lista.length, 6)
+      assert.equal(lista.length, 6 + arquivo.length)
       assert.equal(lista.find((f) => f.entidade === 'Credibom').estado, 'Validada')
       assert.ok(lista.find((f) => f.entidade === 'Credibom').revista)
-      assert.equal(lista.filter((f) => f.estado === 'Por validar').length, 5)
+      assert.equal(lista.filter((f) => f.estado === 'Por validar').length, 5 + arquivo.length)
     },
   )
+  await t.test('estatísticas anuais e métricas restritas à navegação pública em produção', async () => {
+    const antes = revisao()
+    const anual = JSON.parse((await pedido('/dados/anual.json')).html)
+    assert.equal(anual[0].ano, 2020)
+    assert.equal(
+      anual.reduce((n, r) => n + r.divulgacoes, 0),
+      6 + arquivo.length,
+    )
+    assert.match((await pedido('/dados/anual.csv')).html, /incidentes_por_ano_de_ocorrencia/)
+    for (const publico of ['/', '/estatisticas', '/ca', '/es', '/relatorio/2020']) {
+      assert.match((await pedido(publico)).html, /<vercel-analytics/, publico)
+    }
+    for (const privado of [
+      '/admin',
+      '/admin/entrar',
+      '/avisar',
+      '/minhas-empresas',
+      '/verificar',
+      '/?q=privado',
+      '/brechas?q=privado',
+      '/desconhecida',
+    ]) {
+      assert.doesNotMatch((await pedido(privado)).html, /<vercel-analytics|src="\/metricas.js"/, privado)
+    }
+    assert.equal(revisao(), antes)
+  })
   await t.test('a caixa usa armazenamento privado e não publica o aviso do leitor', async () => {
     const privado = '/admin/avisos'
     const publico = '/avisar'
@@ -257,7 +289,7 @@ test('função Astro da Vercel', async (t) => {
     }
     assert.equal((await pedido(privado, { acao: 'desativar', marca })).status, 303)
     assert.equal((await enviar(origem)).status, 409)
-    assert.equal(JSON.parse((await pedido('/dados/registo.json')).html).length, 6)
+    assert.equal(JSON.parse((await pedido('/dados/registo.json')).html).length, 6 + arquivo.length)
   })
   await t.test(
     'a substituição da palavra-passe revoga sessões e a falta de configuração bloqueia a edição',

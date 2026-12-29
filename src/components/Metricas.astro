@@ -1,0 +1,19 @@
+---
+import Analytics from '@vercel/analytics/astro'
+
+// Restringe a medição ao portal de produção. Também exclui páginas de pesquisa.
+const medir =
+  import.meta.env.BRECHAS_VERCEL &&
+  process.env.VERCEL_ENV === 'production' &&
+  !Astro.locals.demonstracao &&
+  Astro.response.status === 200 &&
+  !Astro.url.search &&
+  !/^\/(?:admin|avisar|verificar|minhas-empresas|404)(?:\/|$)/.test(Astro.url.pathname)
+---
+
+{medir && (
+  <>
+    <script is:inline src="/metricas.js"></script>
+    <Analytics />
+  </>
+)}

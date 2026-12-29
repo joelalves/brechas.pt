@@ -1,3 +1,4 @@
+import { arquivo, edicao } from './arquivo.ts'
 import { amostra } from '../../scripts/amostra.ts'
 import { identificador, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
@@ -10,6 +11,7 @@ export interface Relatorio {
   fontes: { nome: string; lidas: number; selecionadas: number; falhou: boolean }[]
   publicadas: number
   iniciais: number
+  historicas?: number
   repetidas: number
 }
 
@@ -23,6 +25,38 @@ function proximas(a: Ficha, b: Ficha) {
     identificador(a.entidade) === identificador(b.entidade) &&
     Math.abs(Date.parse(a.data) - Date.parse(b.data)) <= 30 * 86400000
   )
+}
+
+// Importação única por edição, sob a mesma transação da recolha ou da migração.
+// Uma correspondência também protege uma ficha já retirada, editada ou em preparação.
+function importarArquivo(db: Base) {
+  db.exec('CREATE TABLE IF NOT EXISTS edicoes (edicao TEXT PRIMARY KEY) STRICT')
+  if (!db.prepare('INSERT OR IGNORE INTO edicoes(edicao) VALUES (?)').run(edicao).changes) return 0
+  const registar = db.prepare('INSERT OR IGNORE INTO origens(chave,ficha) VALUES (?,?)')
+  const conhecida = db.prepare('SELECT ficha FROM origens WHERE chave=?')
+  const existe = db.prepare(`SELECT id FROM fichas WHERE id = ?
+    OR (json_extract(trabalho, '$.entidade') = ?
+      AND abs(julianday(json_extract(trabalho, '$.data')) - julianday(?)) <= 30)
+    OR EXISTS (SELECT 1 FROM json_each(trabalho, '$.fontes') WHERE value IN (SELECT value FROM json_each(?)))
+    LIMIT 1`)
+  let total = 0
+  for (const f of arquivo) {
+    const urls = f.fontes.map(chave)
+    const anterior =
+      urls.map((url) => conhecida.get(url)?.ficha).find(Boolean) ??
+      existe.get(identificador(f.entidade) + '-' + f.data, f.entidade, f.data, JSON.stringify(f.fontes))?.id
+    const id = anterior ?? publicarAutomaticamente(db, f, undefined, edicao)!
+    if (!anterior) total++
+    for (const url of urls) registar.run(url, id)
+  }
+  return total
+}
+
+// Bases da versão anterior já passaram pela primeira recolha. Numa leitura da
+// Vercel a migração atua só na cópia em memória. O Blob nunca é escrito aqui.
+export function atualizarArquivo(db: Base) {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='origens'").get()) return 0
+  return transacao(db, () => importarArquivo(db))
 }
 
 export function relatorios(db: Base): Relatorio[] {
@@ -53,6 +87,8 @@ export function integrar(db: Base, resultados: Resultado[], iniciativa: Relatori
       CREATE TABLE IF NOT EXISTS recolhas (id INTEGER PRIMARY KEY, relatorio TEXT NOT NULL) STRICT;
       CREATE TABLE IF NOT EXISTS origens (chave TEXT PRIMARY KEY, ficha TEXT NOT NULL REFERENCES fichas(id)) STRICT;
     `)
+    relatorio.historicas = importarArquivo(db)
+    relatorio.publicadas += relatorio.historicas
     const inserir = db.prepare('INSERT OR IGNORE INTO origens(chave,ficha) VALUES (?,?)')
     const fonte = db.prepare('SELECT ficha FROM origens WHERE chave=?')
     const existentes = painel(db)
