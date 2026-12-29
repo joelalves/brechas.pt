@@ -46,6 +46,7 @@ Rascunho → Em revisão → Aprovada → Publicada. Uma rejeição devolve o tr
 | UC20 | Reutilizar o registo | As pesquisas por MCP e os ficheiros públicos excluem notas internas e rascunhos. O RSS acompanha as notícias publicadas. |
 | UC21 | Comunicar um incidente em privado | Após a ativação do canal, o navegador cifra o texto. A chave privada fica com a redação. As mensagens não entram no fluxo de publicação automática. |
 | UC22 | Aceder em diferentes dispositivos | O catálogo adapta-se a ecrãs pequenos, disponibiliza tema escuro e permite instalação. A página de contingência não guarda cópias das notícias. |
-| UC23 | Usar outros idiomas | As vistas em castelhano e catalão permitem pesquisar os registos e abrem as fichas editoriais em português. |
+| UC23 | Consultar o registo em português de Portugal | Os endereços antigos encaminham para a página portuguesa e mantêm os filtros de pesquisa. |
+| UC24 | Consultar o valor de uma coima | Os montantes conhecidos aparecem no registo, nas notícias, nos relatórios, no histórico da entidade e no RSS. A ordenação por valor apresenta os montantes mais elevados primeiro. |
 
 O Brechas.pt não mantém uma base de dados pessoais expostos. A consulta de um email decorre fora do site.

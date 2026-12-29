@@ -32,6 +32,9 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   )
     return negar(405, 'Método inválido.')
 
+  // As ligações antigas mantêm a pesquisa no registo em português.
+  if (caminho === '/es' || caminho === '/ca') return ctx.redirect('/' + url.search, 301)
+
   let edicao: Awaited<ReturnType<typeof abrirEdicao>> | undefined
   try {
     if (admin) {
@@ -74,7 +77,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
           return negar(403, 'Pedido inválido. Atualiza a página.')
       }
     } else if (
-      /^\/(?:(?:brechas|empresas|instituicoes)(?:\/[^/]+){0,5}|es|ca|entidades|brecha\/[^/]+|entidade\/[^/]+|estatisticas|sancoes|relatorio\/\d{4}|guias(?:\/[^/]+)?|minhas-empresas|prazos|fornecedores|certificacoes|rss\.xml|sitemap\.xml|dados\/[^/]+|mcp)$/.test(
+      /^\/(?:(?:brechas|empresas|instituicoes)(?:\/[^/]+){0,5}|entidades|brecha\/[^/]+|entidade\/[^/]+|estatisticas|sancoes|relatorio\/\d{4}|guias(?:\/[^/]+)?|minhas-empresas|prazos|fornecedores|certificacoes|rss\.xml|sitemap\.xml|dados\/[^/]+|mcp)$/.test(
         caminho,
       ) ||
       caminho === ''

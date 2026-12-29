@@ -1,4 +1,5 @@
 ---
+import Coima from '../components/Coima.astro'
 import Layout from '../components/Layout.astro'
 import Entidade from '../components/Entidade.astro'
 import Icon from '../components/Icon.astro'
@@ -35,6 +36,7 @@ const grupos = Map.groupBy(lista, (f) => f.entidade)
                   {fecha(f.data, true)} · {f.setor}
                 </small>
                 {f.titulo} {f.automatica && <small class="auto">Por validar</small>}
+                <Coima sancao={f.sancao} />
               </span>
               <Icon name="direita" />
             </a>

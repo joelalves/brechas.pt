@@ -57,7 +57,9 @@ const passos = (texto: string) =>
       </a>
     </div>
     <div class="atalhos-noticia">
-      <a href="#coima">{f.sancao ? textoCoima(f.sancao) : 'Houve coima?'}</a>
+      <a href="#coima" class:list={['estado-coima', { 'com-valor': valorAtual(f.sancao) !== null }]}>
+        {textoCoima(f.sancao)} <span aria-hidden="true">↓</span>
+      </a>
       <a href="#acoes-legais">Que ações legais posso tomar?</a>
     </div>
     <a class="skip-verify" href="#verificar">
@@ -145,8 +147,8 @@ const passos = (texto: string) =>
           <Decisao s={f.sancao} />
         ) : (
           <p>
-            <b>Sem informação no registo.</b> As fontes associadas a esta notícia não indicam se a entidade
-            recebeu uma coima por este incidente.
+            <b>Sem informação no registo.</b> Ainda não associámos a esta ficha uma decisão sobre a aplicação
+            de uma coima à entidade.
           </p>
         )}
         {penal && (
@@ -218,6 +220,24 @@ const passos = (texto: string) =>
     font-size: 15px;
     font-weight: 550;
     color: var(--green);
+    align-items: center;
+  }
+  .estado-coima {
+    color: var(--sub);
+    text-underline-offset: 3px;
+  }
+  .estado-coima.com-valor {
+    font-weight: 600;
+    color: var(--green);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-variant-numeric: tabular-nums;
+    text-decoration: none;
+  }
+  .estado-coima.com-valor:hover {
+    border-color: currentColor;
   }
   .coima-caso {
     margin-top: 32px;

@@ -1,4 +1,5 @@
 import type { APIRoute } from 'astro'
+import { textoCoima } from '../data/sancoes.ts'
 import { origem, xml, linhaPublica } from '../data/publico.ts'
 export const GET: APIRoute = ({ url, locals }) => {
   const site = origem(url)
@@ -19,7 +20,11 @@ export const GET: APIRoute = ({ url, locals }) => {
         '</guid><pubDate>' +
         new Date(f.publicada).toUTCString() +
         '</pubDate><description>' +
-        xml([l.estado, f.certeza, 'Risco estimado — ' + f.risco, l.atribuicao].filter(Boolean).join(' · ')) +
+        xml(
+          [l.estado, f.certeza, 'Risco estimado — ' + f.risco, f.sancao && textoCoima(f.sancao), l.atribuicao]
+            .filter(Boolean)
+            .join(' · '),
+        ) +
         '</description></item>'
       )
     })

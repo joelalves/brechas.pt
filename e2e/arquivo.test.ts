@@ -150,7 +150,7 @@ test('a medição de visitas ignora consultas, áreas privadas e fragmentos', ()
     '/avisar',
     '/minhas-empresas',
     '/?q=exemplo',
-    '/es?q=exemplo',
+    '/brechas?q=exemplo',
   ])
     assert.equal(enviar(path), null)
 })

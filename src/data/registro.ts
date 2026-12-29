@@ -1,4 +1,12 @@
-import { ambitos, centimos, correspondeCoima, situacoes, temCoima, type Sancao } from './sancoes.ts'
+import {
+  ambitos,
+  centimos,
+  correspondeCoima,
+  situacoes,
+  temCoima,
+  valorAtual,
+  type Sancao,
+} from './sancoes.ts'
 import { enlaceWeb } from './enlace-web.ts'
 import { normalizar, palabras, contiene } from './busqueda.ts'
 
@@ -290,6 +298,8 @@ export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
       (!obter('dados') || f.dados.includes(obter('dados'))) &&
       coincide(normalizar([f.entidade, f.titulo, f.setor, contexto(f).fornecedor, ...f.dados].join(' '))),
   )
+  if (obter('ordem') === 'coima')
+    return lista.sort((a, b) => (valorAtual(b.sancao) ?? -1) - (valorAtual(a.sancao) ?? -1))
   if (obter('ordem') === 'nome') return lista.sort((a, b) => a.entidade.localeCompare(b.entidade, 'pt-PT'))
   if (obter('ordem') === 'antigas') return lista.reverse()
   if (obter('ordem') === 'risco') {

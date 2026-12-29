@@ -199,8 +199,6 @@ test('função Astro da Vercel', async (t) => {
     'as estatísticas, os filtros e os canais de consulta leem a mesma versão publicada',
     async () => {
       for (const url of [
-        '/es',
-        '/ca',
         '/brechas',
         '/empresas',
         '/instituicoes',
@@ -219,6 +217,11 @@ test('função Astro da Vercel', async (t) => {
         const r = await pedido(url)
         assert.equal(r.status, 200, url)
         assert.doesNotMatch(r.html, /Worten|Histórico editorial|Rascunho/)
+      }
+      for (const rota of ['/es', '/ca']) {
+        const antiga = await pedido(rota + '?q=Teste')
+        assert.equal(antiga.status, 301)
+        assert.equal(antiga.headers.get('location'), '/?q=Teste')
       }
       const porAno = await pedido('/brechas/2026/setor-tecnologia')
       assert.match(porAno.html, /Dominios.pt/)
@@ -260,6 +263,40 @@ test('função Astro da Vercel', async (t) => {
     }
     assert.equal(revisao(), antes)
   })
+  await t.test(
+    'a mesma coima acompanha cada notícia, incluindo listas, perfil, relatório e RSS',
+    async () => {
+      const ler = async (path) => {
+        const r = await pedido(path)
+        assert.equal(r.status, 200, path)
+        return r.html.replace(/\s+/gu, ' ')
+      }
+      const ordenadas = JSON.parse(await ler('/dados/registo.json?ordem=coima'))
+      assert.deepEqual(
+        ordenadas.slice(0, 4).map((f) => f.coima_eur),
+        [265000000, 463700, 170000, null],
+      )
+      const links = await ler('/?coima=com&ordem=coima')
+      assert.ok(links.indexOf('265 000 000 €') < links.indexOf('463 700 €'))
+      const entidades = await ler('/entidades')
+      const rss = await ler('/rss.xml')
+      for (const [slug, valor] of [
+        ['facebook', '265 000 000 €'],
+        ['municipio-de-lisboa', '463 700 €'],
+        ['municipio-de-setubal', '170 000 €'],
+      ]) {
+        const f = ordenadas.find((x) => x.id.startsWith(slug + '-'))
+        const individual = await ler('/brecha/' + f.id)
+        assert.ok(individual.split('class="story-body"')[0].includes(valor))
+        const decisao = await ler('/entidade/' + slug)
+        const anual = await ler('/relatorio/' + f.data.slice(0, 4))
+        for (const pagina of [links, entidades, rss, anual, decisao]) assert.ok(pagina.includes(valor), slug)
+      }
+      const semDados = await ler('/brecha/' + ordenadas[3].id)
+      assert.match(semDados, /Coima · Sem informação no registo/)
+      assert.doesNotMatch(semDados, /Coima · 0 €/u)
+    },
+  )
   await t.test('estatísticas anuais e métricas restritas à navegação pública em produção', async () => {
     const antes = revisao()
     const anual = JSON.parse((await pedido('/dados/anual.json')).html)
@@ -269,7 +306,7 @@ test('função Astro da Vercel', async (t) => {
       6 + arquivo.length,
     )
     assert.match((await pedido('/dados/anual.csv')).html, /incidentes_por_ano_de_ocorrencia/)
-    for (const publico of ['/', '/estatisticas', '/ca', '/es', '/relatorio/2020']) {
+    for (const publico of ['/', '/estatisticas', '/sancoes', '/relatorio/2020']) {
       assert.match((await pedido(publico)).html, /<vercel-analytics/, publico)
     }
     for (const privado of [

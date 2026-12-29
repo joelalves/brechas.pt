@@ -53,10 +53,6 @@ const demo = process.env.BRECHAS_DEMO === '1'
         <meta property="og:description" content={descricao} />
         <meta property="og:locale" content="pt_PT" />
         <meta property="og:type" content={rota.startsWith('/brecha/') ? 'article' : 'website'} />
-        {rota === '/' &&
-          ['pt-PT', 'es', 'ca'].map((i) => (
-            <link rel="alternate" hreflang={i} href={canonica.origin + '/' + (i === 'pt-PT' ? '' : i)} />
-          ))}
         <link rel="apple-touch-icon" href="/icone-192.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <script type="application/ld+json" is:inline set:html={dadosSEO}></script>
@@ -134,19 +130,6 @@ const demo = process.env.BRECHAS_DEMO === '1'
           <a href={href}>{t}</a>
         ))}
       </div>
-      {publico && (
-        <div class="wrap idiomas" aria-label="Idiomas do registo">
-          <a href="/" lang="pt-PT">
-            Português
-          </a>
-          <a href="/es" lang="es">
-            Español
-          </a>
-          <a href="/ca" lang="ca">
-            Català
-          </a>
-        </div>
-      )}
       {(sessao ||
         Astro.locals.publicacoes?.some((f) =>
           f.fontes.some((url) => url.startsWith('https://haveibeenpwned.com/')),

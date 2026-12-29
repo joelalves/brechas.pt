@@ -1,4 +1,5 @@
 export const icons = {
+  coima: 'M18 5a8 8 0 1 0 0 14M3 10h11M3 14h10',
   grafico: 'M4 20h17M6 16v-5M12 16V4M18 16V8',
   tema: 'M20 14A9 9 0 0 1 10 3a9 9 0 1 0 10 11Z',
   menu: 'M3 6h18M3 12h18M3 18h18',

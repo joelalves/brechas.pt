@@ -1,0 +1,80 @@
+---
+import { euros, situacao, textoCoima, valorAtual, type Sancao } from '../data/sancoes'
+
+interface Props {
+  sancao?: Sancao | null
+  coluna?: boolean
+}
+const { sancao, coluna = false } = Astro.props
+const n = valorAtual(sancao)
+const descricao = textoCoima(sancao)
+---
+
+{coluna ? (
+  <span class:list={['montante', { 'sem-dados': !sancao }]} title={descricao}>
+    {n !== null ? (
+      <>
+        <b>{euros(n)}</b>
+        <span>
+          {situacao(sancao)}
+          {sancao?.ambito === 'externo' ? ' · internacional' : ''}
+        </span>
+      </>
+    ) : sancao ? (
+      descricao
+    ) : (
+      <>
+        <span aria-hidden="true">—</span>
+        <span class="so-leitura">{descricao}</span>
+      </>
+    )}
+  </span>
+) : (
+  sancao && <small class="coima-resumo">{descricao}</small>
+)}
+<style>
+  .coima-resumo,
+  .montante {
+    font-size: 13px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+  small.coima-resumo {
+    display: block;
+    margin-top: 5px;
+    color: var(--green);
+    font-weight: 550;
+  }
+  .montante {
+    display: grid;
+    gap: 2px;
+    color: var(--sub);
+    font-size: 12px;
+  }
+  .montante b {
+    color: var(--green);
+    font-size: 14px;
+    font-weight: 650;
+  }
+  .montante.sem-dados {
+    color: var(--muted);
+    font-size: 15px;
+  }
+  @media (max-width: 800px) {
+    .montante {
+      grid-column: 1/-1;
+      margin-left: 44px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 2px 8px;
+    }
+    .montante.sem-dados {
+      display: none;
+    }
+    .montante b {
+      font-size: 13px;
+    }
+  }
+</style>

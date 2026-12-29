@@ -5,7 +5,8 @@ import Grafico from './Grafico.astro'
 import Entidade from './Entidade.astro'
 import Riesgo from './Riesgo.astro'
 import { fecha, filtrar, unica, riesgos, identificador, contexto, hoje } from '../data/registro'
-import { filtrosCoima, temCoima, textoCoima } from '../data/sancoes'
+import Coima from './Coima.astro'
+import { filtrosCoima, temCoima } from '../data/sancoes'
 import { parecidos } from '../data/parecidos'
 import { contar, meses } from '../data/indicadores'
 import { caminho } from '../data/rotas'
@@ -14,6 +15,7 @@ const params = Astro.props.filtros as URLSearchParams
 const q = (params.get('q') || '').slice(0, 100)
 const grupos = Map.groupBy(todas, (f) => f.entidade)
 const entidades = [...grupos.keys()]
+const comCoima = todas.filter((f) => temCoima(f.sancao)).length
 const opcoes = [
   { nome: 'ano', label: 'Ano', itens: unica(todas.map((f) => f.data.slice(0, 4))).reverse() },
   { nome: 'setor', label: 'Setor', itens: unica(todas.map((f) => f.setor)) },
@@ -23,7 +25,7 @@ const opcoes = [
   { nome: 'mes', label: 'Mês', itens: meses.map((_, i) => String(i + 1).padStart(2, '0')) },
   { nome: 'coima', label: 'Coima', itens: Object.keys(filtrosCoima) },
   { nome: 'estado', label: 'Revisão', itens: ['pendente', 'revista'] },
-  { nome: 'ordem', label: 'Mais recentes', itens: ['antigas', 'risco', 'nome'] },
+  { nome: 'ordem', label: 'Mais recentes', itens: ['antigas', 'risco', 'coima', 'nome'] },
 ]
 const labels: Record<string, string> = {
   ...filtrosCoima,
@@ -31,6 +33,7 @@ const labels: Record<string, string> = {
   revista: 'Validadas',
   antigas: 'Mais antigas',
   risco: 'Maior risco',
+  coima: 'Maior coima',
   nome: 'A a Z',
 }
 const vista = ['empresas', 'instituicoes'].includes(params.get('vista') || '')
@@ -111,6 +114,12 @@ const explorar = [
             <Icon name="grafico" />
             Relatório de {hoje().slice(0, 4)} <span>→</span>
           </a>
+          {comCoima > 0 && (
+            <a href="/?coima=com#registo">
+              <Icon name="coima" />
+              {comCoima === 1 ? '1 caso com coima' : comCoima + ' casos com coima'} <span>→</span>
+            </a>
+          )}
           <a href="/minhas-empresas">
             <Icon name="edificio" />
             As minhas empresas <span>→</span>
@@ -188,7 +197,7 @@ const explorar = [
               </noscript>
             </form>
           </div>
-          <div id="resultados" aria-live="polite">
+          <div id="resultados" aria-live="polite" data-vista={vista}>
             {(ativas || q) && (
               <div class="between active">
                 <span>
@@ -208,9 +217,17 @@ const explorar = [
                   </a>
                   <span>{vista === 'brechas' ? 'Dados em causa' : 'Setor'}</span>
                   {vista === 'brechas' ? (
-                    <a href={query('ordem', 'risco')}>
-                      Risco <Icon name="ordem" size={13} />
-                    </a>
+                    <>
+                      <a href={query('ordem', 'risco')}>
+                        Risco <Icon name="ordem" size={13} />
+                      </a>
+                      <a
+                        href={query('ordem', 'coima')}
+                        title="Ordenar pelo valor da coima, da maior para a menor"
+                      >
+                        Coima <Icon name="ordem" size={13} />
+                      </a>
+                    </>
                   ) : (
                     <span>Casos</span>
                   )}
@@ -233,8 +250,8 @@ const explorar = [
                           </b>
                         </strong>
                         {f.automatica && vista === 'brechas' && <small class="auto">Por validar</small>}
-                        {vista === 'brechas' && temCoima(f.sancao) && (
-                          <small class="coima-linha">{textoCoima(f.sancao)}</small>
+                        {vista !== 'brechas' && grupos.get(f.entidade)!.length === 1 && (
+                          <Coima sancao={f.sancao} />
                         )}
                         {vista === 'brechas' && <span class="so-leitura">{f.titulo}</span>}
                       </div>
@@ -252,7 +269,10 @@ const explorar = [
                       )}
                     </div>
                     {vista === 'brechas' ? (
-                      <Riesgo nivel={f.risco} />
+                      <>
+                        <Riesgo nivel={f.risco} />
+                        <Coima coluna sancao={f.sancao} />
+                      </>
                     ) : (
                       <b class="n-casos">{grupos.get(f.entidade)!.length}</b>
                     )}
@@ -289,6 +309,11 @@ const explorar = [
         </div>
       )}
       <p class="rodape-lista">
+        {vista === 'brechas' && (
+          <>
+            Só mostramos valores de coimas documentados. <a href="/sancoes">Ver decisões</a>.{' '}
+          </>
+        )}
         A ausência de registos não garante que não tenha ocorrido um incidente.{' '}
         <a href="/criterios">Critérios</a>
       </p>
@@ -296,6 +321,7 @@ const explorar = [
   </div>
   <div class="extra-capa">
     <div class="botoes acesso-rapido">
+      {comCoima > 0 && <a href="/?coima=com#registo">Casos com coima</a>}
       <a href="/brechas/repetidas#registo">Entidades com vários casos</a>
       <a href="/prazos">Tempo até à divulgação</a>
       <a href="/fornecedores">Fornecedores</a>
@@ -316,6 +342,7 @@ const explorar = [
                   {fecha(f.data, true)}
                   {f.automatica ? ' · Por validar' : ''}
                 </small>
+                <Coima sancao={f.sancao} />
               </span>
               <Riesgo nivel={f.risco} />
             </a>

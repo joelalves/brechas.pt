@@ -1,7 +1,9 @@
 ---
+import Coima from '../../components/Coima.astro'
 import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
 import Noticia from '../../components/Noticia.astro'
+import { textoCoima } from '../../data/sancoes'
 import { cercanas } from '../../data/cercanas'
 import { fecha } from '../../data/registro'
 
@@ -18,7 +20,13 @@ const outras = proximas
   .slice(0, 3)
 ---
 
-<Layout title={ficha.entidade + ' — ' + ficha.titulo} descricao={ficha.factos.slice(0, 170)}>
+<Layout
+  title={ficha.entidade + ' — ' + ficha.titulo}
+  descricao={[ficha.sancao && textoCoima(ficha.sancao), ficha.factos]
+    .filter(Boolean)
+    .join('. ')
+    .slice(0, 170)}
+>
   <a class="back" href="/#registo">
     <Icon name="voltar" /> Todos os incidentes
   </a>
@@ -34,6 +42,7 @@ const outras = proximas
               {o.entidade} · {fecha(o.data, true)}
             </small>
             {o.titulo} {o.automatica && <small class="auto">Por validar</small>}
+            <Coima sancao={o.sancao} />
           </span>
           <Icon name="direita" />
         </a>

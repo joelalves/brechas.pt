@@ -124,6 +124,18 @@ test('HTTP em produção com base temporária', async (t) => {
     assert.equal(dados.result.tools[0].name, 'pesquisar_brechas')
     assert.equal((await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })).status, 202)
   })
+  await t.test('só há páginas em português e as ligações antigas mantêm as pesquisas', async () => {
+    const home = await (await get('/')).text()
+    assert.match(home, /lang="pt-PT"/)
+    assert.doesNotMatch(home, /hreflang|Idiomas do registo|Español|Català|href="\/(es|ca)"/)
+    assert.doesNotMatch(await (await get('/sitemap.xml')).text(), /\/(es|ca)\/?<\/loc>/)
+    for (const caminho of ['/es', '/ca', '/ca/', '/es/']) {
+      const consulta = '?ano=2021&q=Lisboa'
+      const resposta = await get(caminho + consulta)
+      assert.equal(resposta.status, 301, caminho)
+      assert.equal(resposta.headers.get('location'), '/' + consulta)
+    }
+  })
   await t.test('as páginas públicas não pedem dados para verificar a exposição', async () => {
     for (const url of ['/', '/criterios', '/entidades', '/verificar']) {
       const r = await get(url)
@@ -203,8 +215,6 @@ test('HTTP em produção com base temporária', async (t) => {
     assert.equal((await get('/brechas/2022/2022')).status, 404)
     assert.doesNotMatch(await (await get('/instituicoes')).text(), /href="\/entidade\/dominios-pt"/)
     assert.match(await (await get('/empresas')).text(), /href="\/entidade\/dominios-pt"/)
-    assert.match(await (await get('/es')).text(), /lang="es"/)
-    assert.match(await (await get('/ca')).text(), /lang="ca"/)
     assert.match(await (await get('/entidade/dominios-pt')).text(), /Comunicado de Évora/)
     assert.equal((await agir(8, 'rever')).status, 303)
     assert.equal((await agir(9, 'aprovar', { conferido: 'sim' })).status, 303)

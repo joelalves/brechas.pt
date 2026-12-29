@@ -1,4 +1,5 @@
 ---
+import Coima from './Coima.astro'
 import { fecha, type Publicacao } from '../data/registro'
 import Entidade from './Entidade.astro'
 import Riesgo from './Riesgo.astro'
@@ -14,6 +15,7 @@ const { lista } = Astro.props as { lista: Publicacao[] }
           {f.entidade} · {fecha(f.data, true)} {f.automatica && <b class="auto">Por validar</b>}
         </small>
         {f.titulo}
+        <Coima sancao={f.sancao} />
       </span>
       <Riesgo nivel={f.risco} />
     </a>

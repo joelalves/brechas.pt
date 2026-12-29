@@ -38,7 +38,15 @@ export const valorAtual = (s?: Sancao | null) => (s && temCoima(s) ? centimos(s.
 export const situacao = (s?: Sancao | null) => (s ? situacoes[s.estado] : 'Sem informação no registo')
 export function textoCoima(s?: Sancao | null) {
   const valor = valorAtual(s)
-  return situacao(s) + (temCoima(s) ? ' · ' + (valor === null ? 'Valor não divulgado' : euros(valor)) : '')
+  if (!s) return 'Coima · Sem informação no registo'
+  if (!temCoima(s)) return s.estado === 'investigacao' ? 'Coima · Em investigação' : situacao(s)
+  return [
+    situacao(s),
+    valor === null ? 'Valor não divulgado' : euros(valor),
+    s.ambito === 'externo' ? 'internacional' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 export const chaveProcesso = (s: Sancao) => s.ambito + '/' + s.processo.toUpperCase().replace(/\s+/gu, '')

@@ -9,8 +9,6 @@ export const GET: APIRoute = ({ url, locals }) => {
   const site = origem(url)
   const rotas = new Set([
     '/',
-    '/es',
-    '/ca',
     ...rotasTematicas(lista),
     ...menu.map((m) => m[0]).filter((m) => !m.includes('?')),
     '/entidades',
