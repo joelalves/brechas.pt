@@ -1,7 +1,19 @@
 import { defineMiddleware } from 'astro:middleware'
 import { leerCuerpo } from './data/cuerpo.ts'
 import { base } from './server/db.ts'
+import { publicadas } from './server/editorial.ts'
 import { sessao } from './server/auth.ts'
+import { abrirEdicao, configuracao, consultar, exemplos, Conflito, Indisponivel } from './server/vercel.ts'
+
+const negar = (status: number, msg: string) =>
+  new Response(msg, {
+    status,
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Type': 'text/plain; charset=utf-8',
+      'X-Robots-Tag': 'noindex',
+    },
+  })
 
 export const onRequest = defineMiddleware(async (ctx, next) => {
   const { request, url, cookies, locals } = ctx
@@ -9,45 +21,84 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   const admin = caminho === '/admin' || caminho.startsWith('/admin/')
   const login = caminho === '/admin/entrar'
   const post = request.method === 'POST'
-  const negar = (status: number, msg: string) =>
-    new Response(msg, {
-      status,
-      headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
-    })
+  const cloud = import.meta.env.BRECHAS_VERCEL ? configuracao(process.env) : null
+  locals.demonstracao = !!cloud && !cloud.persistente
+  locals.semEdicao = !!cloud && !cloud.editar
   if (!['GET', 'HEAD'].includes(request.method) && !(admin && post)) return negar(405, 'Método inválido.')
-  if (admin) {
-    const origem = process.env.BRECHAS_ORIGIN || url.origin
-    if (request.headers.get('host') !== url.host) return negar(403, 'Endereço inválido.')
-    if (!process.env.BRECHAS_ORIGIN && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-      return negar(403, 'O operador tem de configurar a origem HTTPS do backoffice.')
-    if (process.env.BRECHAS_ORIGIN && (!origem.startsWith('https://') || url.origin !== origem))
-      return negar(403, 'Origem do backoffice inválida.')
-    const s = sessao(base(), cookies.get('bpt_sessao')?.value)
-    if (!login && !s)
-      return post ? negar(401, 'Sessão expirada. Volta a entrar.') : ctx.redirect('/admin/entrar')
-    locals.sessao = s
-    if (post) {
-      if (request.headers.get('origin') !== origem) return negar(403, 'Origem inválida.')
-      if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded')
-        return negar(415, 'Formato de pedido inválido.')
-      const corpo = await leerCuerpo(request, login ? 2048 : 110000)
-      if (!corpo) return negar(413, 'Pedido demasiado grande.')
-      locals.form = new URLSearchParams(new TextDecoder().decode(corpo))
-      if (!login && (!s || locals.form.get('csrf') !== s.csrf))
-        return negar(403, 'Pedido inválido. Atualiza a página.')
+
+  let edicao: Awaited<ReturnType<typeof abrirEdicao>> | undefined
+  try {
+    if (admin) {
+      if (locals.semEdicao) {
+        if (post) return negar(503, 'A edição está desativada neste ambiente.')
+        if (!login) return ctx.redirect('/admin/entrar')
+      } else {
+        const origem = cloud?.origem || process.env.BRECHAS_ORIGIN || url.origin
+        const local = !cloud && !process.env.BRECHAS_ORIGIN
+        const host = request.headers.get('host')
+        if ((host || !cloud) && host !== url.host) return negar(403, 'Endereço inválido.')
+        if (local && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+          return negar(403, 'O operador tem de configurar a origem HTTPS do backoffice.')
+        if (!local && (!origem.startsWith('https://') || url.origin !== origem))
+          return negar(403, 'Abre o backoffice através do endereço principal de produção.')
+        const token = cookies.get('bpt_sessao')?.value
+        if (post) {
+          if (request.headers.get('origin') !== origem) return negar(403, 'Origem inválida.')
+          if (request.headers.get('content-type')?.split(';')[0] !== 'application/x-www-form-urlencoded')
+            return negar(415, 'Formato de pedido inválido.')
+          const corpo = await leerCuerpo(request, login ? 2048 : 110000)
+          if (!corpo) return negar(413, 'Pedido demasiado grande.')
+          locals.form = new URLSearchParams(new TextDecoder().decode(corpo))
+        }
+        if (cloud) {
+          if ((post && login) || (token && /^[a-f0-9]{64}$/.test(token))) {
+            try {
+              edicao = await abrirEdicao(process.env.BRECHAS_ADMIN_PASSWORD!)
+            } catch {
+              throw new Indisponivel()
+            }
+            locals.db = edicao.db
+          }
+        } else locals.db = base()
+        const s = locals.db ? sessao(locals.db, token) : undefined
+        if (!login && !s)
+          return post ? negar(401, 'Sessão expirada. Volta a entrar.') : ctx.redirect('/admin/entrar')
+        locals.sessao = s
+        if (post && !login && (!s || locals.form?.get('csrf') !== s.csrf))
+          return negar(403, 'Pedido inválido. Atualiza a página.')
+      }
+    } else if (caminho === '' || caminho === '/entidades' || caminho.startsWith('/brecha/')) {
+      if (!cloud) locals.publicacoes = publicadas(base())
+      else if (!cloud.persistente) locals.publicacoes = exemplos
+      else {
+        try {
+          locals.publicacoes = await consultar()
+        } catch {
+          throw new Indisponivel()
+        }
+      }
     }
+    const resp = await next()
+    if (post && edicao && resp.status < 500) await edicao.confirmar()
+    resp.headers.set('X-Content-Type-Options', 'nosniff')
+    resp.headers.set('Referrer-Policy', admin ? 'same-origin' : 'no-referrer')
+    resp.headers.set('X-Frame-Options', 'DENY')
+    resp.headers.set('Cache-Control', admin ? 'private, no-store' : 'no-store')
+    resp.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+    if (admin || locals.demonstracao) resp.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    if (import.meta.env.PROD)
+      resp.headers.set(
+        'Content-Security-Policy',
+        "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
+      )
+    return resp
+  } catch (e) {
+    if (e instanceof Conflito)
+      return negar(409, 'Outra alteração foi guardada. Volta a abrir a página antes de tentar novamente.')
+    if (e instanceof Indisponivel)
+      return negar(503, 'O registo está temporariamente indisponível. Tenta novamente mais tarde.')
+    throw e
+  } finally {
+    edicao?.db.close()
   }
-  const resp = await next()
-  resp.headers.set('X-Content-Type-Options', 'nosniff')
-  resp.headers.set('Referrer-Policy', admin ? 'same-origin' : 'no-referrer')
-  resp.headers.set('X-Frame-Options', 'DENY')
-  resp.headers.set('Cache-Control', admin ? 'private, no-store' : 'no-store')
-  resp.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-  if (admin) resp.headers.set('X-Robots-Tag', 'noindex, nofollow')
-  if (import.meta.env.PROD)
-    resp.headers.set(
-      'Content-Security-Policy',
-      "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
-    )
-  return resp
 })

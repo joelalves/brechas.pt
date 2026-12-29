@@ -4,10 +4,8 @@ import Icon from '../../components/Icon.astro'
 import Noticia from '../../components/Noticia.astro'
 import { cercanas } from '../../data/cercanas'
 import { fecha } from '../../data/registro'
-import { base } from '../../server/db'
-import { publicadas } from '../../server/editorial'
 
-const lista = publicadas(base())
+const lista = Astro.locals.publicacoes ?? []
 const ficha = lista.find((f) => f.id === Astro.params.id)
 if (!ficha) return Astro.rewrite('/404')
 const outras = cercanas(

@@ -6,9 +6,13 @@ Registo independente de incidentes com possível impacto em dados pessoais em Po
 
 ![Demonstração do registo português com pesquisa, filtros e seis notícias](docs/registo.png)
 
-## Experimentar em cinco minutos
+## Publicar na Vercel
 
-Precisas de Git, Node.js 24.14 ou superior e npm. O servidor usa SQLite, incluído no Node.js.
+Abre o [guia de publicação](docs/VERCEL.md). Importa o ramo `main` como Astro com a raiz `./`. As opções de compilação já estão no repositório. O primeiro deployment funciona em modo de demonstração sem segredos. Para passar à edição, liga um Vercel Blob privado à produção e define `BRECHAS_ADMIN_PASSWORD` na Vercel.
+
+## Experimentar localmente
+
+Precisas de Git, Node.js 24 atualizado (24.16 ou posterior na série 24) e npm. O servidor usa SQLite, incluído no Node.js.
 
 ```sh
 git clone https://github.com/joelalves/brechas.pt.git
@@ -31,7 +35,7 @@ A demonstração inclui seis fichas com fontes públicas sobre Dominios.pt, Univ
 
 É possível usar contas diferentes ou gerir o ciclo com uma única conta. O painel permite procurar por título e entidade, filtrar por estado e consultar o histórico de decisões.
 
-## Começar com dados persistentes
+## Usar dados persistentes num servidor local
 
 Depois de instalar as dependências, usa os comandos seguintes. A importação é opcional e cria apenas rascunhos.
 

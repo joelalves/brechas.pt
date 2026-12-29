@@ -2,10 +2,8 @@
 import Layout from '../components/Layout.astro'
 import Entidade from '../components/Entidade.astro'
 import Icon from '../components/Icon.astro'
-import { base } from '../server/db'
-import { publicadas } from '../server/editorial'
 import { fecha, unica } from '../data/registro'
-const lista = publicadas(base())
+const lista = Astro.locals.publicacoes ?? []
 const nomes = unica(lista.map((f) => f.entidade))
 const grupos = Map.groupBy(lista, (f) => f.entidade)
 ---

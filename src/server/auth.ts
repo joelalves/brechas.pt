@@ -75,3 +75,22 @@ export function sessao(db: Base, token?: string): Sessao | undefined {
 export function sair(db: Base, token: string) {
   db.prepare('DELETE FROM sessoes WHERE id=?').run(digest(token))
 }
+
+// A conta da Vercel é gerida pelo operador através do segredo de produção.
+// Uma rotação invalida as sessões antigas antes de autorizar qualquer pedido.
+let verificado: { sal: string; valor: string; segredo: string } | undefined
+export async function sincronizarEditor(db: Base, segredo: string) {
+  if (segredo.trim().length < 15 || segredo.length > 256) throw Error('Credencial inválida.')
+  const atual = db.prepare("SELECT sal,derivado FROM contas WHERE nome='editor'").get()
+  if (atual) {
+    const sal = String(atual.sal),
+      valor = String(atual.derivado)
+    if (verificado?.sal === sal && verificado.valor === valor && verificado.segredo === segredo) return
+    const chave = await derivar(segredo, sal)
+    if (timingSafeEqual(chave, Buffer.from(valor, 'hex'))) {
+      verificado = { sal, valor, segredo }
+      return
+    }
+  }
+  await definirConta(db, 'editor', segredo)
+}

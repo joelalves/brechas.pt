@@ -1,7 +1,6 @@
 ---
 import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
-import { base } from '../../server/db.ts'
 import { entrar, duracao, Limite } from '../../server/auth.ts'
 if (Astro.locals.sessao) return Astro.redirect('/admin')
 const form = Astro.locals.form
@@ -9,7 +8,7 @@ let erro = ''
 if (form) {
   try {
     const token = await entrar(
-      base(),
+      Astro.locals.db!,
       (form.get('nome') || '').trim().toLowerCase(),
       form.get('segredo') || '',
       Astro.clientAddress,
@@ -40,24 +39,35 @@ if (form) {
       <Icon name="candado" /> Área reservada
     </div>
     <h1>Entrar no backoffice</h1>
-    <p>Gere as notícias e valida as fontes antes da publicação.</p>
-    {erro && (
-      <p role="alert" class="erro">
-        {erro}
-      </p>
+    {Astro.locals.semEdicao ? (
+      <>
+        <p>A edição ainda não está disponível nesta instalação.</p>
+        <a href="https://github.com/joelalves/brechas.pt/blob/main/docs/VERCEL.md" rel="noreferrer">
+          Guia de configuração na Vercel
+        </a>
+      </>
+    ) : (
+      <>
+        <p>Gere as notícias e valida as fontes antes da publicação.</p>
+        {erro && (
+          <p role="alert" class="erro">
+            {erro}
+          </p>
+        )}
+        <form method="post" class="stack">
+          <label>
+            Utilizador
+            <input name="nome" required autocomplete="username" maxlength="48" />
+          </label>
+          <label>
+            Palavra-passe
+            <input name="segredo" required type="password" maxlength="256" autocomplete="current-password" />
+          </label>
+          <button class="btn primary">
+            Entrar <Icon name="direita" />
+          </button>
+        </form>
+      </>
     )}
-    <form method="post" class="stack">
-      <label>
-        Utilizador
-        <input name="nome" required autocomplete="username" maxlength="48" />
-      </label>
-      <label>
-        Palavra-passe
-        <input name="segredo" required type="password" maxlength="256" autocomplete="current-password" />
-      </label>
-      <button class="btn primary">
-        Entrar <Icon name="direita" />
-      </button>
-    </form>
   </section>
 </Layout>

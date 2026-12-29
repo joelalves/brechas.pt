@@ -3,14 +3,13 @@ import Layout from '../../components/Layout.astro'
 import Noticia from '../../components/Noticia.astro'
 import Editor from '../../components/Editor.astro'
 import Icon from '../../components/Icon.astro'
-import { base } from '../../server/db'
 import { alterar, criar, historico, obter } from '../../server/editorial'
 import { ErroEditorial, lerFicha, instante } from '../../data/registro'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
 const id = Astro.params.id!
 const nova = id === 'nova'
-const db = base()
+const db = Astro.locals.db!
 const r = nova ? null : obter(db, id)
 if (!nova && !r) return Astro.rewrite('/404')
 const form = Astro.locals.form

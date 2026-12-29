@@ -59,6 +59,9 @@ const demo = process.env.BRECHAS_DEMO === '1'
         )}
       </div>
     </header>
+    {Astro.locals.demonstracao && (
+      <div class="demo-info">Demonstração de leitura · Seis fichas de exemplo com fontes públicas.</div>
+    )}
     <main class="wrap" id="conteudo">
       <slot />
     </main>

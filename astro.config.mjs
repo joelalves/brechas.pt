@@ -1,23 +1,37 @@
 import { defineConfig } from 'astro/config'
 import node from '@astrojs/node'
+import vercel from '@astrojs/vercel'
+
+const cloud = process.env.VERCEL === '1' || process.env.BRECHAS_VERCEL === '1'
 const origin = process.env.BRECHAS_ORIGIN
 const url = origin ? new URL(origin) : null
 if (url && (url.origin !== origin || url.protocol !== 'https:'))
   throw Error('Usa uma origem HTTPS sem barra final.')
-const allowedDomains = url
-  ? [{ protocol: 'https', hostname: url.hostname, port: url.port || '443' }]
-  : [
-      { hostname: '127.0.0.1', protocol: 'http' },
-      { hostname: 'localhost', protocol: 'http' },
-    ]
+
+const dominios = [
+  process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  process.env.VERCEL_URL,
+  process.env.VERCEL_BRANCH_URL,
+]
+const allowedDomains = [
+  ...(url ? [{ protocol: 'https', hostname: url.hostname, port: url.port || '443' }] : []),
+  ...(cloud ? dominios.filter(Boolean).map((hostname) => ({ hostname, protocol: 'https' })) : []),
+  ...(!url && !cloud
+    ? [
+        { hostname: '127.0.0.1', protocol: 'http' },
+        { hostname: 'localhost', protocol: 'http' },
+      ]
+    : []),
+]
 
 export default defineConfig({
   output: 'server',
-  adapter: node({ mode: 'standalone' }),
+  adapter: cloud ? vercel() : node({ mode: 'standalone' }),
   devToolbar: { enabled: false },
   build: { inlineStylesheets: 'never' },
-  security: { checkOrigin: true, allowedDomains },
+  security: { checkOrigin: true, ...(allowedDomains.length ? { allowedDomains } : {}) },
   vite: {
+    define: { 'import.meta.env.BRECHAS_VERCEL': JSON.stringify(cloud) },
     server: { fs: { deny: ['**/.env*', '**/*.{pem,key}', '**/.git/**', '**/var/**', '**/*.sqlite*'] } },
   },
 })

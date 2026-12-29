@@ -1253,3 +1253,12 @@ summary {
     font-size: 21px;
   }
 }
+
+.demo-info {
+  background: #e8f2ed;
+  color: #125541;
+  text-align: center;
+  padding: 11px 5%;
+  font-weight: 550;
+  font-size: 14px;
+}

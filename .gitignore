@@ -12,3 +12,5 @@ var/
 *.log
 playwright-report/
 test-results/
+
+.vercel/

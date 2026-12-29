@@ -6,9 +6,7 @@ import Riesgo from '../components/Riesgo.astro'
 import Entidade from '../components/Entidade.astro'
 import { fecha, filtrar, unica, riesgos, identificador } from '../data/registro'
 import { parecidos } from '../data/parecidos'
-import { base } from '../server/db'
-import { publicadas } from '../server/editorial'
-const todas = publicadas(base())
+const todas = Astro.locals.publicacoes ?? []
 const params = Astro.url.searchParams
 const q = (params.get('q') || '').slice(0, 100)
 const resultado = filtrar(todas, params)
@@ -41,7 +39,7 @@ const ativas = q || opcoes.some((op) => params.get(op.nome)) || params.get('orde
     <div>
       <div class="overline">
         <span class="flag"></span> Registo público{' '}
-        {process.env.BRECHAS_DEMO === '1' ? '· Demonstração' : '· Portugal'}
+        {process.env.BRECHAS_DEMO === '1' || Astro.locals.demonstracao ? '· Demonstração' : '· Portugal'}
       </div>
       <h1>
         Fugas de dados

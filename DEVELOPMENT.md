@@ -2,7 +2,9 @@
 
 ## Ambiente
 
-Usa Node.js 24.14 ou superior e npm. Corre os comandos a partir da raiz do projeto.
+Para alojamento na Vercel, segue o [guia de publicação](docs/VERCEL.md). As instruções de servidor e disco persistente abaixo destinam-se a instalações locais ou com servidor próprio.
+
+Usa Node.js 24 atualizado (24.16 ou posterior na série 24) e npm. Corre os comandos a partir da raiz do projeto.
 
 | Comando | Resultado |
 | --- | --- |
@@ -14,6 +16,8 @@ Usa Node.js 24.14 ou superior e npm. Corre os comandos a partir da raiz do proje
 | `npm run dev` | Inicia o servidor de desenvolvimento local do Astro. |
 | `npm run check` | Verifica os tipos e os componentes Astro. |
 | `npm test` | Compila a aplicação e corre testes de regras editoriais, pesquisa, autenticação e HTTP. |
+| `npm run build:vercel` | Gera a função e os recursos estáticos da Vercel. |
+| `npm run test:vercel` | Compila a função da Vercel e testa-a com o armazenamento simulado. |
 | `npm run build` | Gera a aplicação de servidor em `dist/`. |
 | `npm start` | Inicia a versão compilada. |
 
