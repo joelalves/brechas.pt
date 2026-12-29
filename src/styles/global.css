@@ -660,6 +660,23 @@ small,
 .directory .case-link:last-child {
   padding-bottom: 0;
 }
+.directory.apoio {
+  margin-top: 22px;
+}
+.apoio .case-link.box {
+  padding: 22px;
+  font-weight: 650;
+}
+.apoio .case-link:hover {
+  border-color: currentColor;
+}
+.apoio span {
+  flex: 1;
+}
+.apoio small {
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
 .back {
   margin: 32px 0 35px;
 }

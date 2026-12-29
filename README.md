@@ -2,13 +2,13 @@
 
 Registo independente de incidentes com possível impacto em dados pessoais em Portugal. Podes procurar uma entidade, consultar as fontes de uma notícia e perceber que medidas tomar. A equipa editorial valida cada ficha antes da publicação.
 
-[Casos de uso](docs/CASOS-DE-USO.md) · [Exemplo de notícia](docs/noticia.png) · [Backoffice em revisão](docs/revisao.png) · [Guia técnico](DEVELOPMENT.md)
+[Site em produção](https://brechas-pt.vercel.app/) · [Casos de uso](docs/CASOS-DE-USO.md) · [Exemplo de notícia](docs/noticia.png) · [Backoffice em revisão](docs/revisao.png) · [Guia técnico](DEVELOPMENT.md)
 
 ![Demonstração do registo português com pesquisa, filtros e seis notícias](docs/registo.png)
 
 ## Publicar na Vercel
 
-Abre o [guia de publicação](docs/VERCEL.md). Importa o ramo `main` como Astro com a raiz `./`. As opções de compilação já estão no repositório. O primeiro deployment funciona em modo de demonstração sem segredos. Para passar à edição, liga um Vercel Blob privado à produção e define `BRECHAS_ADMIN_PASSWORD` na Vercel.
+A Vercel publica automaticamente as alterações ao ramo `main` deste repositório. As notícias têm um processo de aprovação próprio no backoffice. Para configurar outra instalação, segue o [guia de publicação](docs/VERCEL.md).
 
 ## Experimentar localmente
 

@@ -46,46 +46,61 @@ const ativas = q || opcoes.some((op) => params.get(op.nome)) || params.get('orde
         <br />
         em Portugal<span class="red">.</span>
       </h1>
-      <p>
-        Consulta os incidentes divulgados, descobre que dados
-        <br class="wide" /> foram afetados e vê como te podes proteger.
-      </p>
+      {todas.length ? (
+        <p>
+          Consulta os incidentes divulgados, descobre que dados
+          <br class="wide" /> foram afetados e vê como te podes proteger.
+        </p>
+      ) : (
+        <p>
+          Descobre como verificar se o teu email foi exposto, <br class="wide" />
+          proteger as tuas contas e pedir ajuda.
+        </p>
+      )}
     </div>
     <Print />
   </section>
   <section id="registo" aria-labelledby="tit-lista">
     <div class="list-top">
       <h2 id="tit-lista">Registo de incidentes</h2>
-      <span class="muted">
-        {todas.length} {todas.length === 1 ? 'incidente' : 'incidentes'} <span class="sep">/</span>{' '}
-        {entidades.length} {entidades.length === 1 ? 'entidade' : 'entidades'}
-      </span>
+      {todas.length ? (
+        <span class="muted">
+          {todas.length} {todas.length === 1 ? 'incidente' : 'incidentes'} <span class="sep">/</span>{' '}
+          {entidades.length} {entidades.length === 1 ? 'entidade' : 'entidades'}
+        </span>
+      ) : (
+        <a class="textlink" href="/criterios">
+          Como validamos as notícias <Icon name="direita" size={16} />
+        </a>
+      )}
     </div>
-    <form method="get" action="/#registo" class="filters">
-      <label class="search">
-        <Icon name="pesquisar" size={21} />
-        <input
-          aria-label="Pesquisar por entidade ou notícia"
-          name="q"
-          type="search"
-          value={q}
-          placeholder="Pesquisar por entidade ou notícia"
-          maxlength="100"
-        />
-      </label>
-      {opcoes.map((op) => (
-        <select name={op.nome} aria-label={op.label}>
-          <option value="">{op.label}</option>
-          {op.itens.map((item) => (
-            <option selected={params.get(op.nome) === item}>{item}</option>
-          ))}
-        </select>
-      ))}
-      <button class="btn primary" type="submit">
-        Pesquisar
-      </button>
-    </form>
-    {ativas && (
+    {todas.length > 0 && (
+      <form method="get" action="/#registo" class="filters">
+        <label class="search">
+          <Icon name="pesquisar" size={21} />
+          <input
+            aria-label="Pesquisar por entidade ou notícia"
+            name="q"
+            type="search"
+            value={q}
+            placeholder="Pesquisar por entidade ou notícia"
+            maxlength="100"
+          />
+        </label>
+        {opcoes.map((op) => (
+          <select name={op.nome} aria-label={op.label}>
+            <option value="">{op.label}</option>
+            {op.itens.map((item) => (
+              <option selected={params.get(op.nome) === item}>{item}</option>
+            ))}
+          </select>
+        ))}
+        <button class="btn primary" type="submit">
+          Pesquisar
+        </button>
+      </form>
+    )}
+    {todas.length > 0 && ativas && (
       <div class="between active">
         <span>
           {resultado.length} {resultado.length === 1 ? 'resultado' : 'resultados'}
@@ -149,22 +164,43 @@ const ativas = q || opcoes.some((op) => params.get(op.nome)) || params.get('orde
           </div>
         )}
       </div>
-    ) : (
+    ) : todas.length ? (
       <div class="empty">
-        <h3>
-          {todas.length
-            ? 'Não encontrámos incidentes para esta pesquisa.'
-            : 'Ainda não há notícias publicadas.'}
-        </h3>
+        <h3>Não encontrámos incidentes para esta pesquisa.</h3>
         {sugestoes.map((e) => (
           <a href={'/?q=' + encodeURIComponent(e.nombre) + '#registo'}>Procuravas {e.nombre}?</a>
         ))}
-        {todas.length > 0 && <a href="/#registo">Mostrar todos os incidentes</a>}
+        <a href="/#registo">Mostrar todos os incidentes</a>
       </div>
+    ) : (
+      <>
+        <p class="muted">
+          Ainda não há notícias publicadas. A equipa editorial verifica as fontes de cada caso antes de o
+          divulgar.
+        </p>
+        <div class="directory apoio">
+          <a class="box case-link" href="/verificar">
+            <Icon name="escudo" size={27} />
+            <span>
+              Verificar o meu email<small>Consultar o Have I Been Pwned e interpretar o resultado.</small>
+            </span>
+            <Icon name="direita" />
+          </a>
+          <a class="box case-link" href="/verificar#apoio">
+            <Icon name="pessoa" size={27} />
+            <span>
+              Pedir ajuda em Portugal<small>Contactar o CERT.PT ou apresentar uma participação à CNPD.</small>
+            </span>
+            <Icon name="direita" />
+          </a>
+        </div>
+      </>
     )}
-    <p class="note">
-      O registo reúne casos com fontes públicas. A ausência de uma entidade não garante que não tenha ocorrido
-      um incidente. <a href="/criterios">Ver critérios</a>
-    </p>
+    {todas.length > 0 && (
+      <p class="note">
+        O registo reúne casos com fontes públicas. A ausência de uma entidade não garante que não tenha
+        ocorrido um incidente. <a href="/criterios">Ver critérios</a>
+      </p>
+    )}
   </section>
 </Layout>

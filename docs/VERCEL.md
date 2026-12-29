@@ -2,6 +2,8 @@
 
 A publicação do site e a validação de notícias são operações separadas. A Vercel recebe o código do GitHub. As decisões da equipa editorial ficam no armazenamento privado do projeto.
 
+O projeto [brechas-pt](https://brechas-pt.vercel.app/) já está ligado ao ramo `main` de `joelalves/brechas.pt`. Depois de um push, consulta o estado em **Deployments** e confirma que o identificador do commit coincide com o do GitHub. A função e o armazenamento ficam em Paris (`cdg1`). Os passos seguintes permitem reproduzir a configuração.
+
 ## 1. Importar o projeto
 
 No [painel da Vercel](https://vercel.com/new), procura primeiro o projeto `brechas-pt` na equipa `brechas`. Se já existir, abre-o e confirma a ligação ao repositório em **Settings → Git**. Se ainda não existir, importa o repositório com as opções seguintes.

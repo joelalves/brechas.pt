@@ -71,6 +71,8 @@ test('função Astro da Vercel', async (t) => {
     const inicial = await pedido('/')
     assert.doesNotMatch(inicial.html, /Worten|Demonstração de leitura/)
     assert.match(inicial.html, /Ainda não há notícias publicadas/)
+    assert.match(inicial.html, /href="\/verificar#apoio"/)
+    assert.doesNotMatch(inicial.html, /name="q"/)
     assert.match((await pedido(login)).html, /name="segredo"/)
     const resp = await entrar()
     assert.equal(resp.status, 303)
