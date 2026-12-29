@@ -5,6 +5,7 @@ import Icon from '../../components/Icon.astro'
 import { painel } from '../../server/editorial'
 import { estados, instante } from '../../data/registro'
 import { normalizar } from '../../data/busqueda'
+import { pistasPendentes } from '../../server/pistas'
 import { recolher } from '../../server/fontes'
 import { integrar, relatorios } from '../../server/recolha'
 const s = Astro.locals.sessao
@@ -44,6 +45,7 @@ const lista = todas.filter(
       </a>
     </div>
     <div class="botoes">
+      <a href="/admin/pistas">Pistas por verificar ({pistasPendentes(Astro.locals.db!).length})</a>
       <a href="/admin/avisos">
         <Icon name="candado" size={16} /> Comunicações confidenciais
       </a>
@@ -57,7 +59,8 @@ const lista = todas.filter(
             {import.meta.env.BRECHAS_VERCEL && process.env.CRON_SECRET
               ? 'Todos os dias entre as 07h00 e as 08h00 UTC.'
               : 'Execução manual disponível.'}{' '}
-            As notícias ficam públicas com a indicação «Por validar».
+            As notícias ficam públicas com a indicação «Por validar». As pistas do RansomFeed e do Hacker News
+            ficam privadas.
           </p>
         </div>
         <form method="post" action="/admin">
@@ -71,7 +74,8 @@ const lista = todas.filter(
         <>
           <p class="fine">
             Última recolha {ultima.iniciativa} · {instante(ultima.quando)} · {ultima.publicadas} publicadas ·{' '}
-            {ultima.repetidas} referências repetidas
+            {ultima.repetidas} referências repetidas ·{' '}
+            {ultima.pistas === 1 ? '1 nova pista' : (ultima.pistas ?? 0) + ' novas pistas'}
             {ultima.historicas ? ' · ' + ultima.historicas + ' do arquivo' : ''}
           </p>
           {ultima.fontes.some((f) => f.falhou) && (
@@ -90,7 +94,15 @@ const lista = todas.filter(
               {ultima.fontes.map((f) => (
                 <li>
                   {f.nome} ·{' '}
-                  {f.falhou ? 'indisponível' : f.lidas + ' entradas, ' + f.selecionadas + ' selecionadas'}
+                  {f.falhou
+                    ? 'indisponível'
+                    : f.lidas +
+                      (f.lidas === 1 ? ' entrada, ' : ' entradas, ') +
+                      (f.pistas !== undefined
+                        ? (f.pistas === 1 ? '1 pista' : f.pistas + ' pistas') + ' antes da comparação'
+                        : f.selecionadas === 1
+                          ? '1 selecionada'
+                          : f.selecionadas + ' selecionadas')}
                 </li>
               ))}
             </ul>
@@ -138,7 +150,7 @@ const lista = todas.filter(
       <a class="case-link admin-item" href={'/admin/' + r.id}>
         <span class="admin-title">
           <b>{r.trabalho.entidade}</b>
-          {r.trabalho.titulo}
+          {r.trabalho.titulo} {r.trabalho.emInvestigacao && <small class="auto">Em investigação</small>}
           <Coima sancao={r.trabalho.sancao} />
         </span>
         <span>

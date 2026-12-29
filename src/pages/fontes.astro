@@ -1,0 +1,210 @@
+---
+import Pagina from '../components/Pagina.astro'
+import Icon from '../components/Icon.astro'
+import { canais } from '../server/fontes'
+import catalogo from '../../docs/brechas-pt-fontes.json'
+const restantes = catalogo.fontes.filter((f) => !f.configurada)
+const categorias = [...Map.groupBy(restantes, (f) => f.grupo)]
+const grupos = [
+  {
+    id: 'rf',
+    nome: 'RansomFeed',
+    texto:
+      'O feed imediato dá os primeiros alertas. O completo acrescenta o país, quando conhecido. Cruzamos os dois pelo identificador do registo e damos prioridade à indicação de Portugal.',
+  },
+  {
+    id: 'hn',
+    nome: 'Hacker News',
+    texto:
+      'Lemos os destaques em RSS e pesquisamos «Portugal» nas 50 publicações mais recentes devolvidas pela Algolia. Procuramos indícios de incidente no título e uma ligação a Portugal no título ou no domínio .pt do artigo. A seleção pode omitir casos ou incluir referências ao mesmo episódio.',
+  },
+  {
+    id: 'registo',
+    nome: 'Imprensa e catálogos',
+    texto:
+      'As notícias com indícios de exposição de dados e uma ligação identificável a Portugal podem entrar no registo como «Por validar». A equipa revê a informação e pode corrigir ou retirar uma notícia.',
+  },
+]
+---
+
+<Pagina
+  titulo="Fontes"
+  grupo="Recolha de notícias"
+  intro={`Dos ${catalogo.fontes.length} canais e referências do catálogo, consultamos ${canais.length} diariamente. As pistas do RansomFeed e do Hacker News passam pela redação antes de qualquer publicação.`}
+>
+  <div class="botoes">
+    <a href="#catalogo">Fontes para consulta manual</a>
+    <a href="/criterios#investigacao">Critérios de verificação</a>
+    <a href="/dados/acompanhamento.json">Em investigação · JSON</a>
+    <a href="/admin/pistas">Consulta manual · Backoffice</a>
+  </div>
+  <section class="grupos">
+    {grupos.map((g) => (
+      <article class="painel" id={g.id}>
+        <h2>{g.nome}</h2>
+        <p>{g.texto}</p>
+        <ul>
+          {canais
+            .filter((c) => ('grupo' in c ? c.grupo : 'registo') === g.id)
+            .map((c) => (
+              <li>
+                <a href={c.url} rel="noreferrer" target="_blank">
+                  {c.nome}
+                  <span>
+                    {c.prefixo ? 'RSS' : 'API'} <Icon name="fora" size={14} />
+                  </span>
+                </a>
+              </li>
+            ))}
+        </ul>
+        {g.id === 'rf' && (
+          <p class="fine">
+            <a href="https://t.me/s/RansomFeedNews" rel="noreferrer">
+              RansomFeedNews no Telegram <Icon name="fora" size={14} />
+            </a>{' '}
+            · Consulta manual da mesma fonte.
+          </p>
+        )}
+        {g.id === 'hn' && (
+          <p class="fine">
+            <a href="https://news.ycombinator.com/" rel="noreferrer">
+              Página inicial <Icon name="fora" size={14} />
+            </a>{' '}
+            ·{' '}
+            <a href="https://hn.algolia.com/?query=Portugal&type=story&sort=byDate" rel="noreferrer">
+              Pesquisar Portugal <Icon name="fora" size={14} />
+            </a>
+          </p>
+        )}
+      </article>
+    ))}
+  </section>
+  <section id="catalogo" class="painel catalogo">
+    <h2>Fontes para consulta manual</h2>
+    <p>
+      Estas {restantes.length} referências complementam os canais diários. A disponibilidade pode variar. As
+      indicações junto de cada fonte explicam como a usamos.
+    </p>
+    {categorias.map(([nome, lista]) => (
+      <details>
+        <summary>
+          {nome} · {lista.length}
+        </summary>
+        <ul>
+          {lista.map((f) => (
+            <li>
+              <a href={f.url} target="_blank" rel="noreferrer">
+                {f.nome} <Icon name="fora" size={14} />
+              </a>
+              <span class="fine muted">
+                {f.id} · {f.tipo} · {f.formato}
+              </span>
+              <p class="fine">{f.uso}</p>
+            </li>
+          ))}
+        </ul>
+      </details>
+    ))}
+  </section>
+  <section class="leitura">
+    <h2>Como avaliamos uma pista?</h2>
+    <p>
+      Consultamos as referências dos últimos 30 dias e procuramos comunicados da entidade ou de autoridades
+      como a{' '}
+      <a href="https://www.cnpd.pt/" rel="noreferrer">
+        CNPD
+      </a>{' '}
+      e o{' '}
+      <a href="https://www.cncs.gov.pt/" rel="noreferrer">
+        CNCS
+      </a>
+      . A repetição da mesma alegação em vários sites não confirma o ataque nem a exposição de dados.
+    </p>
+    <p>
+      Quando acompanhamos publicamente uma alegação, identificamo-la como «Em investigação». Estes textos
+      ficam fora das estatísticas. Podes acompanhar as novidades no <a href="/rss.xml">RSS do Brechas.pt</a>.
+    </p>
+  </section>
+</Pagina>
+<style>
+  .catalogo {
+    margin-bottom: 2rem;
+  }
+  .catalogo h2 {
+    margin-top: 0;
+  }
+  .catalogo details {
+    border-top: 1px solid var(--line);
+    padding: 0.85rem 0;
+  }
+  .catalogo summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .catalogo ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+    gap: 1.5rem;
+    list-style: none;
+    padding: 0;
+  }
+  .catalogo li {
+    display: grid;
+    align-content: start;
+    gap: 0.22rem;
+  }
+  .catalogo li p {
+    margin: 0;
+  }
+  .grupos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.2rem;
+    margin: 2rem 0;
+  }
+  .grupos article:last-child {
+    grid-column: 1/-1;
+  }
+  .grupos h2 {
+    margin-top: 0;
+  }
+  .grupos p {
+    color: var(--muted);
+  }
+  .grupos ul {
+    padding: 0;
+    list-style: none;
+    margin: 0.9rem 0;
+  }
+  .grupos li a {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.7rem;
+    border-top: 1px solid var(--line);
+    padding: 0.75rem 0;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .grupos li span {
+    white-space: nowrap;
+    color: var(--green);
+    font-size: 0.76rem;
+    letter-spacing: 0.04em;
+  }
+  .grupos li a:hover {
+    text-decoration: underline;
+  }
+  @media (min-width: 800px) {
+    .grupos article:last-child ul {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0 2rem;
+    }
+  }
+  @media (max-width: 720px) {
+    .grupos {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

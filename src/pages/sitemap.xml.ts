@@ -14,6 +14,7 @@ export const GET: APIRoute = ({ url, locals }) => {
     '/entidades',
     ...anos(lista).map((a) => '/relatorio/' + a),
     ...guias.map((g) => '/guias/' + g.id),
+    ...(locals.emInvestigacao ?? []).map((f) => '/brecha/' + f.id),
     ...lista.flatMap((f) => ['/brecha/' + f.id, '/entidade/' + identificador(f.entidade)]),
   ])
   const urls = [...rotas].map((r) => '<url><loc>' + xml(site + r) + '</loc></url>').join('')

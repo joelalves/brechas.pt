@@ -1,0 +1,123 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import Icon from '../../components/Icon.astro'
+import { fecha, instante } from '../../data/registro'
+import { recolher } from '../../server/fontes'
+import { integrar, relatorios } from '../../server/recolha'
+import { arquivarPista, pistasPendentes } from '../../server/pistas'
+const s = Astro.locals.sessao
+if (!s) return Astro.redirect('/admin/entrar')
+const db = Astro.locals.db!
+const form = Astro.locals.form
+if (form) {
+  const acao = form.get('acao')
+  if (acao === 'rf' || acao === 'hn') {
+    const log = Astro.locals.log
+    log?.iniciarRecolha('manual')
+    const resultados = await recolher(acao)
+    log?.contarFontes(resultados)
+    log?.fase('integracao')
+    const relatorio = integrar(db, resultados, 'manual', true)
+    log?.integracao(relatorio)
+    return Astro.redirect('/admin/pistas', 303)
+  }
+  if (acao === 'arquivar' && arquivarPista(db, form.get('id') ?? ''))
+    return Astro.redirect('/admin/pistas', 303)
+  Astro.response.status = 422
+}
+const pistas = pistasPendentes(db)
+const recente = relatorios(db).find((r) =>
+  r.fontes.some((f) => f.nome.startsWith('RansomFeed') || f.nome.startsWith('Hacker News')),
+)
+---
+
+<Pagina
+  titulo="Pistas por verificar"
+  grupo="Backoffice"
+  intro="Confirma a ligação a Portugal, procura a fonte original e compara com as notícias já publicadas. Uma pista pode acrescentar informação a uma notícia existente."
+>
+  <div class="botoes">
+    <a href="/admin">Voltar às notícias</a>
+    <a href="/fontes">Fontes e filtros</a>
+    <a href="/admin/agente">Descarregar o prompt do agente</a>
+    <a href="/admin/agente?ficheiro=fontes">Fontes em JSON</a>
+  </div>
+  {form && (
+    <p class="erro" role="alert">
+      Não foi possível aplicar a alteração. Atualiza a página e tenta novamente.
+    </p>
+  )}
+  <section class="painel leitura">
+    <h2>Consulta manual</h2>
+    <p>As consultas abaixo só guardam pistas privadas. O agente de duas em duas horas está desativado.</p>
+    <form class="botoes" method="post">
+      <input type="hidden" name="csrf" value={s.csrf} />
+      <button class="btn" name="acao" value="rf">
+        Verificar RansomFeed
+      </button>
+      <button class="btn" name="acao" value="hn">
+        Verificar Hacker News
+      </button>
+    </form>
+    {recente && (
+      <div role="status">
+        <p>
+          Última consulta {recente.iniciativa} · {instante(recente.quando)} ·{' '}
+          {recente.pistas === 1 ? '1 nova pista' : (recente.pistas ?? 0) + ' novas pistas'}
+        </p>
+        <ul>
+          {recente.fontes
+            .filter((f) => f.nome.startsWith('RansomFeed') || f.nome.startsWith('Hacker News'))
+            .map((f) => (
+              <li>
+                {f.nome} ·{' '}
+                {f.falhou
+                  ? 'indisponível'
+                  : f.lidas +
+                    (f.lidas === 1 ? ' entrada, ' : ' entradas, ') +
+                    (f.pistas === 1 ? '1 correspondência' : (f.pistas ?? 0) + ' correspondências') +
+                    ' antes de eliminar duplicados'}
+              </li>
+            ))}
+        </ul>
+      </div>
+    )}
+  </section>
+  <section class="leitura">
+    <h2>Por analisar · {pistas.length}</h2>
+    {!pistas.length && (
+      <p>
+        Não há pistas pendentes. As referências já associadas a uma ficha ou arquivadas ficam fora desta
+        lista.
+      </p>
+    )}
+    {pistas.map((p) => (
+      <article class="painel">
+        <span class="fine muted">
+          {p.id.startsWith('rf-') ? 'RansomFeed' : 'Hacker News'} · {fecha(p.data, true)}
+        </span>
+        <h3>{p.titulo}</h3>
+        <form method="post" class="botoes">
+          <input type="hidden" name="csrf" value={s.csrf} />
+          <input type="hidden" name="id" value={p.id} />
+          <a href={p.fonte} target="_blank" rel="noreferrer">
+            Abrir referência <Icon name="fora" size={14} />
+          </a>
+          <a href={'/admin/nova?pista=' + p.id}>Preparar rascunho</a>
+          <button name="acao" value="arquivar" class="btn small">
+            Arquivar
+          </button>
+        </form>
+      </article>
+    ))}
+  </section>
+</Pagina>
+<style>
+  article {
+    overflow-wrap: anywhere;
+    margin-bottom: 1rem;
+  }
+  article h3 {
+    margin: 0.4rem 0 1rem;
+  }
+</style>

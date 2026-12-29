@@ -2,7 +2,7 @@ import type { Ficha } from '../data/registro.ts'
 
 // Edição do arquivo, independente das datas das notícias e das revisões humanas.
 // Cada linha representa um caso e pode reunir várias fontes sobre a mesma ocorrência.
-export const edicao = '2026-12-29T16:54:52.000Z'
+export const edicao = '2026-12-29T18:31:30.000Z'
 export const arquivo: Ficha[] = [
   {
     entidade: 'Ministério da Administração Interna',
@@ -827,5 +827,32 @@ export const arquivo: Ficha[] = [
       'https://observador.pt/2026/12/21/ciberataque-a-fornecedor-do-grupo-ikea-expoe-dados-pessoais-de-clientes/',
     ],
     fornecedor: 'Prestador de avaliações de produtos',
+  },
+  {
+    entidade: 'CCDR Centro',
+    titulo: 'Grupo Wasp alega ataque de ransomware à CCDRC sem confirmação independente',
+    data: '2026-12-29',
+    setor: 'Administração pública',
+    tipo: 'Instituição',
+    emInvestigacao: 'sim',
+    certeza: 'Exposição por confirmar',
+    risco: 'Por avaliar',
+    dados: ['Dados por especificar'],
+    factos:
+      'Em 29 de dezembro de 2026, o RansomFeed registou uma alegação atribuída ao grupo Wasp sobre a Comissão de Coordenação e Desenvolvimento Regional do Centro, I. P. (CCDRC). A data corresponde à divulgação da alegação. O registo 41572, a mensagem do RansomFeedNews e a referência do Cybermonit remetem para a mesma alegação.',
+    impacto:
+      'As fontes consultadas não confirmam um ataque nem a exposição de dados pessoais. Desconhecem-se a data de um eventual incidente, os tipos de dados e o número de pessoas que poderiam ter sido afetadas.',
+    empresa:
+      'Verificar os registos de segurança e preservar os elementos necessários à análise. Se houver impacto confirmado, explicar às pessoas afetadas que dados estão em causa e como obter apoio.',
+    utilizador:
+      'Desconfia de mensagens que invoquem este alerta para pedir documentos, pagamentos ou códigos de acesso.',
+    agora:
+      'Consulta os avisos no site da CCDR Centro.\nSe receberes um pedido em nome da instituição, confirma a sua origem pelos contactos oficiais.',
+    canal: 'https://www.ccdrc.pt/pt/contactos/contactos-ccdr-centro-2/',
+    fontes: [
+      'https://ransomfeed.it/index.php?page=post_details&id_post=41572',
+      'https://t.me/RansomFeedNews/18630',
+      'https://cybermonit.com/en/ransomware/victims/ccdrc-61af5c60d98a',
+    ],
   },
 ]

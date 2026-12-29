@@ -41,7 +41,7 @@ A demonstração inclui seis fichas com fontes públicas sobre Dominios.pt, Univ
 
 A [comparação anual](https://brechas-pt.vercel.app/estatisticas#historico) contabiliza fichas pela divulgação de referência. Os [casos e fontes](https://brechas-pt.vercel.app/dados/registo.csv) e a [série anual](https://brechas-pt.vercel.app/dados/anual.csv) podem ser descarregados em CSV ou JSON. A série distingue o grau de confirmação da exposição do estado de revisão editorial. A última coluna conta apenas os incidentes com data de ocorrência conhecida, agrupados por esse ano. A cobertura depende das fontes disponíveis e não representa o total nacional.
 
-O [arquivo inicial](src/server/arquivo.ts) inclui 32 casos com 63 referências públicas. A recolha incorpora as fichas uma vez e preserva as decisões tomadas no painel. Os números visíveis no site acompanham as publicações, correções e retiradas.
+O [arquivo inicial](src/server/arquivo.ts) inclui 32 casos e uma notícia em investigação editorial. As alegações em investigação têm uma [exportação própria](https://brechas-pt.vercel.app/dados/acompanhamento.json) e não entram nas estatísticas. A recolha incorpora as fichas uma vez e preserva as decisões tomadas no painel. Os números visíveis no site acompanham as publicações, correções e retiradas.
 
 ## Coimas e vias legais
 
@@ -54,6 +54,10 @@ As associações iniciais em `src/server/decisoes.ts` usam o identificador do in
 Os ficheiros `/dados/coimas.csv` e `/dados/coimas.json` incluem uma linha por processo. Em `/dados/registo.json`, `coima_estado` distingue as situações e `coima_eur` é nulo se não houver valor contabilizável. A data da notícia e a data da fonte sobre a coima têm campos distintos.
 
 ## Recolha automática
+
+Em [Fontes](https://brechas-pt.vercel.app/fontes) estão os canais configurados. Os quatro canais do RansomFeed e Hacker News produzem apenas pistas privadas. A consulta diária e a consulta de todas as fontes incluem estes canais. No [backoffice](https://brechas-pt.vercel.app/admin/pistas) podes consultar cada grupo em separado, arquivar uma pista ou usá-la para preparar um rascunho. Só são armazenados o identificador, o título, a data e uma ligação canónica ao agregador. Uma publicação pode remeter para uma ocorrência já documentada.
+
+O [prompt](docs/brechas-pt-prompt.md) e o [catálogo](docs/brechas-pt-fontes.json) preparam uma futura verificação de duas em duas horas em modo de simulação. Estes ficheiros não agendam tarefas nem autorizam publicações.
 
 Um processo diário na Vercel consulta a RTP, o ECO, o Pplware, o SAPO TEK, a iniciativa Cidadãos pela Cibersegurança, o Cibersegurança.pt, o TugaTech e os metadados públicos do Have I Been Pwned. A [configuração da recolha](docs/VERCEL.md#recolha-diária) explica a seleção, a deduplicação e os limites.
 

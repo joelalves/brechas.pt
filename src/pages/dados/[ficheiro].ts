@@ -5,7 +5,7 @@ import { serieAnual } from '../../data/indicadores.ts'
 import { filtrar } from '../../data/registro.ts'
 export const GET: APIRoute = ({ url, params, locals }) => {
   const ficheiro = params.ficheiro!
-  if (!/^(indicadores|registo|anual|coimas)\.(csv|json)$/.test(ficheiro))
+  if (!/^(indicadores|registo|anual|coimas|acompanhamento)\.(csv|json)$/.test(ficheiro))
     return new Response(null, { status: 404 })
   const serie = ficheiro.startsWith('indicadores')
   const processos = ficheiro.startsWith('coimas')
@@ -21,7 +21,10 @@ export const GET: APIRoute = ({ url, params, locals }) => {
       ? serieAnual(locals.publicacoes ?? [])
       : serie
         ? indicadores()
-        : filtrar(locals.publicacoes ?? [], url.searchParams).map((f) => linhaPublica(f, origem(url)))
+        : filtrar(
+            (ficheiro.startsWith('acompanhamento') ? locals.emInvestigacao : locals.publicacoes) ?? [],
+            url.searchParams,
+          ).map((f) => linhaPublica(f, origem(url)))
   locals.log?.exportacao(ficheiro, dados.length)
   if (ficheiro.endsWith('.json')) return Response.json(dados)
   const campos = dados.length

@@ -91,6 +91,7 @@ export const menu = [
   ['/avisar', 'Comunicar uma brecha'],
   ['/conectar', 'RSS, dados e MCP'],
   ['/manifesto', 'Manifesto'],
+  ['/fontes', 'Fontes'],
   ['/criterios', 'Critérios'],
   ['/aviso-legal', 'Aviso legal'],
 ]

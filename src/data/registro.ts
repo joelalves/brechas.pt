@@ -64,6 +64,7 @@ export interface Ficha extends Partial<Record<(typeof extras)[number], string>> 
   setor: string
   data: string
   risco: string
+  emInvestigacao?: 'sim'
   certeza: string
   dados: string[]
   factos: string
@@ -133,6 +134,7 @@ export function lerFicha(form: URLSearchParams): Ficha {
     setor: campo('setor'),
     data: campo('data'),
     risco: campo('risco'),
+    ...(campo('emInvestigacao') === 'sim' ? { emInvestigacao: 'sim' as const } : {}),
     certeza: campo('certeza'),
     dados: lista('dados', /[,\n]/),
     factos: campo('factos'),
@@ -191,6 +193,8 @@ export function validar(f: Ficha, completa = true) {
     erro('Indica uma data de divulgação válida, até hoje.')
   if (f.risco && !riesgos.some((r) => r === f.risco)) erro('Seleciona um risco válido.')
   if (f.certeza && !certezas.some((c) => c === f.certeza)) erro('Indica o grau de confirmação.')
+  if (f.emInvestigacao && f.certeza !== 'Exposição por confirmar')
+    erro('Para manter uma alegação fora das estatísticas, seleciona «Exposição por confirmar».')
   f.fontes.forEach(ligacao)
   if (f.canal) ligacao(f.canal)
   if (f.tipo && !['Empresa', 'Instituição'].includes(f.tipo)) erro('Seleciona a natureza da entidade.')

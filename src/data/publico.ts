@@ -36,7 +36,7 @@ export function linhaPublica(f: Publicacao, base: string) {
     dados: f.dados,
     risco: f.risco,
     certeza: f.certeza,
-    estado: f.automatica ? 'Por validar' : 'Validada',
+    estado: f.emInvestigacao ? 'Em investigação' : f.automatica ? 'Por validar' : 'Validada',
     url: base + '/brecha/' + f.id,
     fontes: f.fontes,
     revista: f.revista || '',

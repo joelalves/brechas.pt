@@ -1,4 +1,5 @@
 import sax from 'sax'
+import { canaisPistas, analisarPistas, type GrupoPistas, type Pista } from './pistas.ts'
 import { normalizar } from '../data/busqueda.ts'
 import { hoje, fecha, validar, type Ficha } from '../data/registro.ts'
 
@@ -23,9 +24,10 @@ export const canais = [
     prefixo: '/20',
   },
   { nome: 'TugaTech', url: 'https://tugatech.com.pt/feed/', prefixo: '/t' },
+  ...canaisPistas,
 ] as const
 type Canal = (typeof canais)[number]
-type Item = { title: string; link: string; description: string; pubDate: string }
+type Item = { comments: string; title: string; link: string; description: string; pubDate: string }
 type Falha = 'rede' | 'tempo_limite' | 'tamanho' | 'formato' | `http_${number}`
 class FalhaResposta extends Error {
   motivo: Falha
@@ -40,6 +42,8 @@ export interface Resultado {
   selecionadas: Ficha[]
   falhou: boolean
   falha?: Falha
+  pistas?: Pista[]
+  estrangeiras?: string[]
 }
 
 async function descarregar(canal: Canal) {
@@ -70,7 +74,7 @@ async function descarregar(canal: Canal) {
   return Buffer.concat(blocos).toString('utf8')
 }
 
-function rss(xml: string) {
+function rss(xml: string, limite = 250) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error('RSS com declaração externa')
   const p = sax.parser(true)
   const lista: Item[] = []
@@ -81,20 +85,21 @@ function rss(xml: string) {
     pilha.push(tag.name)
     if (pilha.length > 32) throw Error('RSS demasiado profundo')
     if (pilha.join('/') === 'rss/channel') canal = true
-    if (pilha.join('/') === 'rss/channel/item') atual = { title: '', link: '', description: '', pubDate: '' }
+    if (pilha.join('/') === 'rss/channel/item')
+      atual = { comments: '', title: '', link: '', description: '', pubDate: '' }
   }
   p.ontext = p.oncdata = (texto) => {
     const k = pilha[3]
     if (
       atual &&
       pilha.length === 4 &&
-      (k === 'title' || k === 'description' || k === 'pubDate' || k === 'link')
+      (k === 'title' || k === 'description' || k === 'pubDate' || k === 'link' || k === 'comments')
     )
       atual[k] = (atual[k] + texto).slice(0, 4000)
   }
   p.onclosetag = (nome) => {
     if (atual && nome === 'item' && pilha.length === 3) {
-      if (lista.length < 250) lista.push(atual)
+      if (lista.length < limite) lista.push(atual)
       atual = undefined
     }
     pilha.pop()
@@ -411,6 +416,11 @@ function doCatalogo(v: Record<string, unknown>, agora: number): Ficha | undefine
 }
 
 export function analisar(canal: Canal, corpo: string, agora = Date.now()): Resultado {
+  if ('grupo' in canal) {
+    const entradas = canal.prefixo ? rss(corpo, canal.grupo === 'rf' ? 800 : 250) : JSON.parse(corpo)?.hits
+    if (!Array.isArray(entradas)) throw Error('Formato desconhecido')
+    return analisarPistas(canal, entradas, agora)
+  }
   const itens = canal.prefixo ? rss(corpo) : JSON.parse(corpo)
   if (!Array.isArray(itens)) throw Error('Formato desconhecido')
   const selecionadas: Ficha[] = []
@@ -426,19 +436,21 @@ export function analisar(canal: Canal, corpo: string, agora = Date.now()): Resul
   }
   return { nome: canal.nome, lidas: itens.length, selecionadas, falhou: false }
 }
-export async function recolher(): Promise<Resultado[]> {
+export async function recolher(grupo?: GrupoPistas): Promise<Resultado[]> {
   return Promise.all(
-    canais.map(async (c) => {
-      let falha: Falha = 'rede'
-      try {
-        const corpo = await descarregar(c)
-        falha = 'formato'
-        return analisar(c, corpo)
-      } catch (e) {
-        if (e instanceof FalhaResposta) falha = e.motivo
-        else if (e instanceof DOMException && e.name === 'TimeoutError') falha = 'tempo_limite'
-        return { nome: c.nome, lidas: 0, selecionadas: [], falhou: true, falha }
-      }
-    }),
+    canais
+      .filter((c) => !grupo || ('grupo' in c && c.grupo === grupo))
+      .map(async (c) => {
+        let falha: Falha = 'rede'
+        try {
+          const corpo = await descarregar(c)
+          falha = 'formato'
+          return analisar(c, corpo)
+        } catch (e) {
+          if (e instanceof FalhaResposta) falha = e.motivo
+          else if (e instanceof DOMException && e.name === 'TimeoutError') falha = 'tempo_limite'
+          return { nome: c.nome, lidas: 0, selecionadas: [], falhou: true, falha }
+        }
+      }),
   )
 }

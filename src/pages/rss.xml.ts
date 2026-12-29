@@ -3,13 +3,17 @@ import { textoCoima } from '../data/sancoes.ts'
 import { origem, xml, linhaPublica } from '../data/publico.ts'
 export const GET: APIRoute = ({ url, locals }) => {
   const site = origem(url)
-  const itens = (locals.publicacoes ?? [])
+  const itens = [...(locals.publicacoes ?? []), ...(locals.emInvestigacao ?? [])]
     .toSorted((a, b) => b.publicada.localeCompare(a.publicada))
     .slice(0, 100)
     .map((f) => {
       const l = linhaPublica(f, site)
       const link = xml(l.url)
-      const titulo = (f.automatica ? '[Por validar] ' : '') + f.entidade + ' · ' + f.titulo
+      const titulo =
+        (f.emInvestigacao ? '[Em investigação] ' : f.automatica ? '[Por validar] ' : '') +
+        f.entidade +
+        ' · ' +
+        f.titulo
       return (
         '<item><title>' +
         xml(titulo) +

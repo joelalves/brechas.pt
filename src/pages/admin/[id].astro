@@ -3,6 +3,7 @@ import Layout from '../../components/Layout.astro'
 import Noticia from '../../components/Noticia.astro'
 import Editor from '../../components/Editor.astro'
 import Icon from '../../components/Icon.astro'
+import { pistasPendentes } from '../../server/pistas'
 import { alterar, criar, historico, obter } from '../../server/editorial'
 import { ErroEditorial, lerFicha, instante } from '../../data/registro'
 const s = Astro.locals.sessao
@@ -16,6 +17,16 @@ const form = Astro.locals.form
 const envio = ['guardar', 'corrigir'].includes(form?.get('acao') || '')
 const editar = nova || Astro.url.searchParams.has('editar') || envio
 const ficha = envio ? lerFicha(form!) : (r?.trabalho ?? lerFicha(new URLSearchParams()))
+const pista =
+  nova && !form && Astro.url.searchParams.has('pista')
+    ? pistasPendentes(db).find((p) => p.id === Astro.url.searchParams.get('pista'))
+    : undefined
+if (pista) {
+  ficha.fontes = [pista.fonte]
+  ficha.data = pista.data
+  ficha.certeza = 'Exposição por confirmar'
+  ficha.emInvestigacao = 'sim'
+}
 const versao = r?.versao ?? 0
 let erro = ''
 let conflito = false
@@ -53,6 +64,12 @@ const ultima = eventos[0]
     <h1>{nova ? 'Nova notícia' : editar ? 'Editar notícia' : 'Rever notícia'}</h1>
     {r && <span class="status">{r.estado}</span>}
   </div>
+  {pista && (
+    <p class="info">
+      Pista privada · {pista.titulo}. Confirma a fonte original e verifica se o caso já existe antes de
+      guardar.
+    </p>
+  )}
   {erro && (
     <p class="erro" role="alert">
       {erro} {conflito && <a href={link}>Abrir versão atual</a>}

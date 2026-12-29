@@ -40,6 +40,7 @@ const vista = ['empresas', 'instituicoes'].includes(params.get('vista') || '')
   ? params.get('vista')!
   : 'brechas'
 const brechas = filtrar(todas, params)
+const emAnalise = vista === 'brechas' ? filtrar(Astro.locals.emInvestigacao ?? [], params) : []
 const agrupar = (tipo: string) =>
   [
     ...Map.groupBy(
@@ -69,7 +70,8 @@ const query = (chave: string, valor: string) => {
 const paginas = Math.max(1, Math.ceil(resultado.length / 15))
 const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1') || 1))
 const ativas = opcoes.some((op) => params.get(op.nome)) || params.get('repetidas') === '1'
-Astro.locals.log?.registo(!!q || ativas, resultado.length)
+const encontrados = resultado.length + emAnalise.length
+Astro.locals.log?.registo(!!q || ativas, encontrados)
 const agora = Date.parse(hoje())
 const recentes = todas
   .filter((f) => ['Muito alto', 'Alto'].includes(f.risco) && agora - Date.parse(f.data) < 30 * 86400000)
@@ -137,7 +139,7 @@ const explorar = [
       </div>
     </section>
     <section class="painel registo" id="registo" aria-label="Registo de incidentes">
-      {todas.length > 0 ? (
+      {todas.length > 0 || Astro.locals.emInvestigacao?.length ? (
         <>
           <div class="comandos">
             <div class="tabs" id="vistas">
@@ -202,11 +204,24 @@ const explorar = [
             {(ativas || q) && (
               <div class="between active">
                 <span>
-                  {resultado.length} {resultado.length === 1 ? 'resultado' : 'resultados'}
+                  {emAnalise.length && !resultado.length
+                    ? emAnalise.length + ' em investigação'
+                    : encontrados + (encontrados === 1 ? ' resultado' : ' resultados')}
                 </span>
                 <a href={'/?vista=' + vista + '#registo'}>Limpar pesquisa e filtros</a>
               </div>
             )}
+            {atual === 1 &&
+              emAnalise.map((f) => (
+                <a class="aviso-auto alerta-editorial" href={'/brecha/' + f.id}>
+                  <span>
+                    <b>Em investigação</b> · {fecha(f.data, true)} · Fora das estatísticas
+                  </span>
+                  <strong>
+                    {f.entidade} · {f.titulo}
+                  </strong>
+                </a>
+              ))}
             {resultado.length > 0 ? (
               <>
                 <div class="linha cabeca">
@@ -290,7 +305,7 @@ const explorar = [
                   </div>
                 )}
               </>
-            ) : (
+            ) : emAnalise.length ? null : (
               <div class="empty">
                 <h3>Não encontrámos resultados para esta pesquisa.</h3>
                 {sugestoes.map((e) => (
@@ -373,3 +388,24 @@ const explorar = [
     )}
   </div>
 </Layout>
+<style>
+  .alerta-editorial {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0.9rem 0;
+    padding: 0.9rem 1rem;
+    text-decoration: none;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  .alerta-editorial span {
+    font-size: 0.81rem;
+  }
+  .alerta-editorial strong {
+    font-size: 0.94rem;
+  }
+  .alerta-editorial:hover strong,
+  .alerta-editorial:focus-visible strong {
+    text-decoration: underline;
+  }
+</style>

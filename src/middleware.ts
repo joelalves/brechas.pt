@@ -122,6 +122,9 @@ const processar = defineMiddleware(async (ctx, next) => {
           throw new Indisponivel()
         }
       }
+      // Apenas os canais que distinguem alegações podem mostrar estas fichas.
+      locals.emInvestigacao = locals.publicacoes.filter((f) => f.emInvestigacao)
+      locals.publicacoes = locals.publicacoes.filter((f) => !f.emInvestigacao)
     }
     locals.log?.fase('aplicacao')
     const resp = await next()

@@ -82,6 +82,11 @@ const campos = [
         </select>
       </label>
     </div>
+    <label class="check">
+      <input type="checkbox" name="emInvestigacao" value="sim" checked={f.emInvestigacao === 'sim'} />
+      Em investigação editorial · Alegação sem confirmação de incidente, excluída das estatísticas. Retira
+      esta marca apenas com nova evidência e atualiza as fontes.
+    </label>
     <label>
       Tipos de dados, separados por vírgula
       <input

@@ -49,7 +49,7 @@ export class LogPedido {
     selecionadas: number
     falhas: { nome: string; motivo: string }[]
   }
-  private balanco?: Pick<Relatorio, 'publicadas' | 'repetidas' | 'historicas' | 'iniciais'>
+  private balanco?: Pick<Relatorio, 'publicadas' | 'repetidas' | 'historicas' | 'iniciais' | 'pistas'>
 
   constructor(rota: string, metodo: string) {
     this.contexto = {
@@ -107,8 +107,8 @@ export class LogPedido {
     }
   }
 
-  integracao({ publicadas, repetidas, historicas, iniciais }: Relatorio) {
-    this.balanco = { publicadas, repetidas, historicas, iniciais }
+  integracao({ publicadas, repetidas, historicas, iniciais, pistas }: Relatorio) {
+    this.balanco = { publicadas, repetidas, historicas, iniciais, pistas }
   }
 
   concluir(status: number) {

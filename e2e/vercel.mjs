@@ -8,6 +8,7 @@ import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { revisao, tamanho, simular } from './blob-simulado.mjs'
 
+const noRegisto = arquivo.filter((f) => !f.emInvestigacao).length
 const host = 'brechas-test.example.org'
 const origem = 'https://' + host
 const segredo = randomUUID()
@@ -95,6 +96,7 @@ test('função Astro da Vercel', async (t) => {
     assert.match(inicial.html, /href="\/verificar#apoio"/)
     assert.doesNotMatch(inicial.html, /name="q"/)
     assert.match((await pedido(login)).html, /name="segredo"/)
+    for (const url of ['/admin/pistas', '/admin/agente']) assert.equal((await pedido(url)).status, 302)
     const resp = await entrar()
     assert.equal(resp.status, 303)
     assert.ok(tamanho() > 0)
@@ -172,6 +174,7 @@ test('função Astro da Vercel', async (t) => {
         assert.equal(options.redirect, 'error')
         if (url.includes('pplware')) return new Response('Indisponível', { status: 503 })
         if (url.includes('haveibeenpwned')) return new Response('[]')
+        if (url.includes('hn.algolia.com')) return Response.json({ hits: [] })
         const item = url.endsWith('/economia')
           ? '<item><title>Credibom confirma fuga de dados pessoais</title><link>https://www.rtp.pt/noticias/economia/incidente-de-teste_n1111</link><pubDate>' +
             new Date(Date.now() - 60000).toUTCString() +
@@ -235,13 +238,105 @@ test('função Astro da Vercel', async (t) => {
       }
     },
   )
+  await t.test('alegação identificada na pesquisa e excluída dos totais', async () => {
+    const rota = '/brecha/ccdr-centro-2026-12-29'
+    const ficha = await pedido(rota)
+    assert.equal(ficha.status, 200)
+    assert.match(ficha.html, /Em investigação editorial/)
+    assert.match(ficha.html, /id_post=41572/)
+    assert.doesNotMatch(ficha.html, /href="\/entidade\/ccdr-centro"/)
+    const procura = (await pedido('/?q=CCDRC')).html
+    assert.ok(procura.includes(rota))
+    assert.doesNotMatch(procura, /Não encontrámos resultados/)
+    for (const path of [
+      '/estatisticas',
+      '/dados/registo.json',
+      '/dados/registo.csv',
+      '/entidades',
+      '/relatorio/2026',
+    ])
+      assert.doesNotMatch((await pedido(path)).html, /CCDRC|ccdr-centro-2026-12-29/)
+    const pista = JSON.parse((await pedido('/dados/acompanhamento.json')).html).find(
+      (f) => f.entidade === 'CCDR Centro',
+    )
+    assert.equal(pista.estado, 'Em investigação')
+    assert.equal(pista.certeza, 'Exposição por confirmar')
+    assert.match((await pedido('/rss.xml')).html, /\[Em investigação\] CCDR Centro/)
+    assert.ok((await pedido('/sitemap.xml')).html.includes(rota))
+    const fontes = await pedido('/fontes')
+    assert.equal(fontes.status, 200)
+    assert.match(fontes.html, /Hacker News/)
+    assert.match(fontes.html, /RansomFeedNews/)
+    assert.match(fontes.html, /Daily Dark Web/)
+    assert.match(fontes.html, /CNPD · Notícias/)
+  })
+  await t.test('consulta de pistas é privada, seletiva e não publica notícias', async () => {
+    const rota = '/admin/pistas'
+    const original = globalThis.fetch
+    const vistas = []
+    const titulo = 'Cyberattack in Portugal · Exemplo privado'
+    const antes = (await pedido('/dados/registo.json')).html
+    try {
+      globalThis.fetch = async (url) => {
+        vistas.push(url)
+        if (url.includes('hn.algolia.com'))
+          return Response.json({
+            hits: [
+              {
+                objectID: '5678',
+                _tags: ['story'],
+                created_at: new Date(Date.now() - 60000).toISOString(),
+                title: titulo,
+              },
+            ],
+          })
+        return new Response('<rss><channel></channel></rss>')
+      }
+      const prompt = await pedido('/admin/agente')
+      assert.match(prompt.html, /RansomFeedNews/)
+      assert.match(prompt.html, /SIMULAÇÃO/)
+      const catalogo = JSON.parse((await pedido('/admin/agente?ficheiro=fontes')).html)
+      assert.equal(catalogo.execucao_automatica, false)
+      assert.equal(catalogo.fontes.filter((f) => f.configurada).length, canais.length)
+      assert.equal((await pedido(rota, { acao: 'hn', csrf: 'invalido' })).status, 403)
+      assert.equal(vistas.length, 0)
+      const consulta = await pedido(rota, { acao: 'hn' })
+      assert.equal(consulta.status, 303)
+      assert.equal(ultimo(consulta).pistas, 1)
+      assert.equal(ultimo(consulta).publicadas, 0)
+      assert.deepEqual(
+        vistas.map((url) => new URL(url).hostname),
+        ['news.ycombinator.com', 'hn.algolia.com'],
+      )
+      assert.ok((await pedido(rota)).html.includes(titulo))
+      const rascunho = (await pedido('/admin/nova?pista=hn-5678')).html
+      assert.match(rascunho, /news.ycombinator.com\/item\?id=5678/)
+      assert.match(rascunho, /emInvestigacao[^>]*checked/)
+      assert.equal((await pedido(rota, { acao: 'arquivar', id: 'hn-5678' })).status, 303)
+      assert.equal(ultimo(await pedido(rota, { acao: 'hn' })).pistas, 0)
+      assert.ok(!(await pedido(rota)).html.includes(titulo))
+      assert.equal((await pedido(rota, { acao: 'rf' })).status, 303)
+      assert.deepEqual(
+        vistas.slice(-2).map((url) => new URL(url).hostname),
+        ['ransomfeed.it', 'feeds.ransomfeed.it'],
+      )
+      assert.equal((await pedido('/dados/registo.json')).html, antes)
+      for (const path of ['/', '/rss.xml', '/dados/acompanhamento.json'])
+        assert.ok(!(await pedido(path)).html.includes(titulo))
+      verificarAusencia(titulo)
+    } finally {
+      globalThis.fetch = original
+    }
+  })
   await t.test('logs distinguem falha de persistência e falha de todas as fontes', async () => {
     const original = globalThis.fetch
     const token = randomUUID()
     process.env.CRON_SECRET = token
     try {
       globalThis.fetch = async (url) =>
-        new Response(url.includes('haveibeenpwned') ? '[]' : '<rss><channel></channel></rss>')
+        url.includes('hn.algolia.com')
+          ? Response.json({ hits: [] })
+          : new Response(url.includes('haveibeenpwned') ? '[]' : '<rss><channel></channel></rss>')
       const sucesso = await pedido('/api/recolher', null, token)
       assert.equal(ultimo(sucesso).nivel, 'info')
       assert.equal(ultimo(sucesso).publicadas, 0)
@@ -315,10 +410,10 @@ test('função Astro da Vercel', async (t) => {
       assert.match(porAno.html, /Dominios.pt/)
       assert.equal((await pedido('/brechas/ano-inexistente')).status, 404)
       const lista = JSON.parse((await pedido('/dados/registo.json')).html)
-      assert.equal(lista.length, 6 + arquivo.length)
+      assert.equal(lista.length, 6 + noRegisto)
       assert.equal(lista.find((f) => f.entidade === 'Credibom').estado, 'Validada')
       assert.ok(lista.find((f) => f.entidade === 'Credibom').revista)
-      assert.equal(lista.filter((f) => f.estado === 'Por validar').length, 5 + arquivo.length)
+      assert.equal(lista.filter((f) => f.estado === 'Por validar').length, 5 + noRegisto)
     },
   )
   await t.test('coimas, ligações legais e modelos em produção só usam a versão pública', async () => {
@@ -391,7 +486,7 @@ test('função Astro da Vercel', async (t) => {
     assert.equal(anual[0].ano, 2020)
     assert.equal(
       anual.reduce((n, r) => n + r.divulgacoes, 0),
-      6 + arquivo.length,
+      6 + noRegisto,
     )
     assert.match((await pedido('/dados/anual.csv')).html, /incidentes_por_ano_de_ocorrencia/)
     for (const publico of ['/', '/estatisticas', '/sancoes', '/relatorio/2020']) {
@@ -447,7 +542,7 @@ test('função Astro da Vercel', async (t) => {
     }
     assert.equal((await pedido(privado, { acao: 'desativar', marca })).status, 303)
     assert.equal((await enviar(origem)).status, 409)
-    assert.equal(JSON.parse((await pedido('/dados/registo.json')).html).length, 6 + arquivo.length)
+    assert.equal(JSON.parse((await pedido('/dados/registo.json')).html).length, 6 + noRegisto)
   })
   await t.test(
     'um log por pedido, sem dados pessoais nem interferência entre pedidos em simultâneo',

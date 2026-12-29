@@ -34,21 +34,37 @@ const passos = (texto: string) =>
   <div class="story-title">
     <div class="meta">
       <Entidade nome={f.entidade} logo={f.logotipo} />
-      <b>{previa ? f.entidade : <a href={'/entidade/' + identificador(f.entidade)}>{f.entidade}</a>}</b>
+      <b>
+        {previa || f.emInvestigacao ? (
+          f.entidade
+        ) : (
+          <a href={'/entidade/' + identificador(f.entidade)}>{f.entidade}</a>
+        )}
+      </b>
       <span>{f.setor}</span>
     </div>
     {previa ? <h2>{f.titulo}</h2> : <h1>{f.titulo}</h1>}
-    {f.automatica && (
+    {f.emInvestigacao && (
+      <p class="aviso-auto">
+        <b>Em investigação editorial</b> · Não há confirmação de ataque ou fuga de dados. Esta notícia fica
+        fora das <a href="/criterios#investigacao">estatísticas do registo</a>.
+      </p>
+    )}
+    {!f.emInvestigacao && f.automatica && (
       <p class="aviso-auto">
         <b>Por validar</b> · Esta ficha foi publicada automaticamente. Consulta as{' '}
         <a href="#fontes">fontes</a> para confirmar os detalhes.
       </p>
     )}
-    {!previa && !f.automatica && !Astro.locals.demonstracao && process.env.BRECHAS_DEMO !== '1' && (
-      <p class="revista">
-        Validada pela equipa editorial{f.revista ? ' · Última revisão em ' + fecha(f.revista) : ''}
-      </p>
-    )}
+    {!previa &&
+      !f.emInvestigacao &&
+      !f.automatica &&
+      !Astro.locals.demonstracao &&
+      process.env.BRECHAS_DEMO !== '1' && (
+        <p class="revista">
+          Validada pela equipa editorial{f.revista ? ' · Última revisão em ' + fecha(f.revista) : ''}
+        </p>
+      )}
     <div class="meta">
       {f.data && <time datetime={f.data}>Divulgação · {fecha(f.data)}</time>}
       <span>{f.certeza}</span>
@@ -68,7 +84,7 @@ const passos = (texto: string) =>
   </div>
   <div class="story-body">
     <div class="copy">
-      <h2>O que aconteceu</h2>
+      <h2>{f.emInvestigacao ? 'O que se sabe até agora' : 'O que aconteceu'}</h2>
       <p>{f.factos || 'Por preencher'}</p>
       <h2>Que dados estão em causa?</h2>
       <div class="tags">
@@ -189,7 +205,7 @@ const passos = (texto: string) =>
       <a class="textlink" href="/verificar#apoio">
         Onde pedir ajuda <Icon name="direita" />
       </a>
-      {!previa && (
+      {!previa && !f.emInvestigacao && (
         <div class="acoes-ficha">
           <button class="btn small" type="button" data-guardar={identificador(f.entidade)} hidden>
             Guardar entidade
