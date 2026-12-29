@@ -1,5 +1,5 @@
 ---
-import { categorias, dadosParaFiltro } from '../data/categorias'
+import { categorias, dadosParaFiltro, dadosEmDestaque, categoriaDe } from '../data/categorias'
 import Layout from './Layout.astro'
 import Icon from './Icon.astro'
 import Grafico from './Grafico.astro'
@@ -72,6 +72,8 @@ const query = (chave: string, valor: string) => {
   p.set(chave, valor)
   return caminho(p) + '#registo'
 }
+const destaques = (dados: string[]) => dadosEmDestaque(dados, params.get('dados'))
+const iconeFiltro = categoriaDe(params.get('dados') || '')?.id
 const paginas = Math.max(1, Math.ceil(resultado.length / 15))
 const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1') || 1))
 const ativas = opcoes.some((op) => params.get(op.nome)) || params.get('repetidas') === '1'
@@ -281,9 +283,12 @@ const explorar = [
                     <div class="resumo">
                       {vista === 'brechas' ? (
                         <>
-                          {f.dados.slice(0, 2).join(', ')}{' '}
+                          {iconeFiltro && <Icon name={iconeFiltro} size={15} />}{' '}
+                          {destaques(f.dados).slice(0, 2).join(', ')}{' '}
                           {f.dados.length > 2 && (
-                            <small title={f.dados.slice(2).join(', ')}>+{f.dados.length - 2}</small>
+                            <small title={destaques(f.dados).slice(2).join(', ')}>
+                              +{f.dados.length - 2}
+                            </small>
                           )}
                         </>
                       ) : (
@@ -390,11 +395,13 @@ const explorar = [
             </div>
           ))}
         </div>
-        <h3 class="titulo-categorias">Tipos de dados expostos</h3>
+        <h3 class="titulo-categorias" id="tipos-de-dados">
+          Tipos de dados expostos
+        </h3>
         <div class="categorias">
           {categorias.map((c) => (
             <a
-              href={query('dados', c.nome)}
+              href={caminho(new URLSearchParams({ dados: c.nome })) + '#registo'}
               aria-current={params.get('dados') === c.nome ? 'page' : undefined}
             >
               <Icon name={c.id} size={20} /> {c.nome}
@@ -412,9 +419,24 @@ const explorar = [
   }
   .categorias {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px;
     margin-top: 12px;
+  }
+  @media (max-width: 900px) {
+    .categorias {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 600px) {
+    .categorias {
+      grid-template-columns: 1fr;
+    }
+  }
+  .resumo :global(svg) {
+    color: var(--green);
+    vertical-align: -2px;
+    margin-right: 2px;
   }
   .categorias a {
     display: flex;

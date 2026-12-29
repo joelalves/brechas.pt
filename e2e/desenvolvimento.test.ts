@@ -1,6 +1,12 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { categorias, categoriaDe, dadosParaFiltro, detetarCategorias } from '../src/data/categorias.ts'
+import {
+  categorias,
+  categoriaDe,
+  dadosParaFiltro,
+  dadosEmDestaque,
+  detetarCategorias,
+} from '../src/data/categorias.ts'
 import { caminho, lerCaminho } from '../src/data/rotas.ts'
 import { filtrar } from '../src/data/registro.ts'
 import { guiaDe } from '../src/data/guias.ts'
@@ -38,6 +44,9 @@ test('filtros portugueses, ligações partilháveis, guias e sinónimos sem dupl
     assert.deepEqual(filtrar(lista, new URLSearchParams({ dados: termos[i] })), lista)
     assert.deepEqual(filtrar([{ ...exemplo, dados: ['Dados por especificar'], factos: c.nome }], p), [])
   }
+  const dados = ['Nome', 'Email', 'Localização']
+  assert.deepEqual(dadosEmDestaque(dados, 'IP ou localização'), ['Localização', 'Nome', 'Email'])
+  assert.deepEqual(dados, ['Nome', 'Email', 'Localização'])
   assert.deepEqual(dadosParaFiltro(['Localização', 'Endereço IP']), [
     'Localização',
     'IP ou localização',
@@ -88,6 +97,9 @@ test('só se copiam os campos públicos e uma página incoerente interrompe a c�
   const ler = async (p: string) => {
     if (p === '/dados/registo.json') return JSON.stringify([linha])
     if (p === '/dados/acompanhamento.json') return '[]'
+    if (p === '/rss.xml') return '<rss><channel/></rss>'
+    if (p === '/?pagina=1')
+      return '<a href="/brecha/caso-teste" data-publicada="2026-12-22T11:10:01.123Z">Notícia</a>'
     assert.equal(p, '/brecha/caso-teste')
     return (
       '<article class="story"><h1>' +
@@ -101,6 +113,7 @@ test('só se copiam os campos públicos e uma página incoerente interrompe a c�
   const db = abrir(':memory:')
   try {
     db.deserialize(dados)
+    assert.equal(publicadas(db)[0].publicada, '2026-12-22T11:10:01.123Z')
     assert.equal(publicadas(db)[0].factos, 'Factos & fontes')
     assert.deepEqual(linhaPublica(publicadas(db)[0], origem), linha)
     assert.equal(obter(db, linha.id)?.estado, 'Publicada')

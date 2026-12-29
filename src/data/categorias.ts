@@ -43,6 +43,13 @@ export function dadosParaFiltro(dados: string[]) {
   return [...new Set(dados.flatMap((d) => [d, categoriaDe(d)?.nome ?? d]))]
 }
 
+// Destaca o termo usado pela notícia sem alterar a ficha nem a exportação.
+export function dadosEmDestaque(dados: string[], filtro: string | null) {
+  if (!filtro) return dados
+  const correspondente = dados.find((d) => d === filtro || categoriaDe(d)?.nome === filtro)
+  return correspondente ? [correspondente, ...dados.filter((d) => d !== correspondente)] : dados
+}
+
 // Só para um excerto de notícia com indicação explícita de exposição.
 export function detetarCategorias(texto: string) {
   const trechos = normalizar(texto)

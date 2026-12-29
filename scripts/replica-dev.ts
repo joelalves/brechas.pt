@@ -115,6 +115,36 @@ async function ler(caminho: string) {
   if (!r.ok) throw Error('Resposta HTTP ' + r.status + ' ao ler a réplica pública')
   return r.text()
 }
+// O JSON não inclui o instante de publicação. A lista fornece a precisão dos
+// milissegundos e o RSS inclui também os casos separados para investigação.
+async function datasPublicas(obter: typeof ler, registo: Linha[], pendentes: Linha[]) {
+  const datas = new Map<string, string>()
+  const rss = parse(await obter('/rss.xml'))
+  for (const item of elementos(rss, 'item')) {
+    const url = linhas(item, 'guid')
+    const quando = Date.parse(linhas(item, 'pubDate'))
+    if (url.startsWith(origem + '/brecha/') && Number.isFinite(quando))
+      datas.set(url.slice((origem + '/brecha/').length), new Date(quando).toISOString())
+  }
+  let vistos = 0
+  for (let pagina = 1; vistos < registo.length; pagina++) {
+    const doc = parse(await obter('/?pagina=' + pagina))
+    const entradas = elementos(doc, 'a[data-publicada]')
+    ok(entradas.length, 'A lista não contém as datas de publicação.')
+    for (const e of entradas) {
+      const linha = registo[vistos++]
+      ok(linha && e.attributes.href === '/brecha/' + linha.id, 'A ordem do registo mudou durante a leitura.')
+      const data = e.attributes['data-publicada']
+      ok(data && Number.isFinite(Date.parse(data)), 'Falta uma data de publicação.')
+      datas.set(linha.id, data)
+    }
+  }
+  ok(
+    pendentes.every((r) => datas.has(r.id)),
+    'O RSS não contém as datas das notícias em investigação.',
+  )
+  return datas
+}
 export async function replicar(obter = ler) {
   const catalogo = async (nome: string): Promise<Linha[]> => {
     const linhas = JSON.parse(await obter('/dados/' + nome + '.json'))
@@ -134,6 +164,7 @@ export async function replicar(obter = ler) {
   const pendentes = await catalogo('acompanhamento')
   const todas = registo.concat(pendentes)
   ok(registo.length && new Set(todas.map((r) => r.id)).size === todas.length)
+  const datas = await datasPublicas(obter, registo, pendentes)
   const fichas: Ficha[] = []
   for (let i = 0; i < todas.length; i += 4) {
     fichas.push(
@@ -158,8 +189,7 @@ export async function replicar(obter = ler) {
         const ficha = fichas[i]
         const validada = r.estado === 'Validada' || (r.estado === 'Em investigação' && !!r.revista)
         const visivel = JSON.stringify({ ...ficha, ...(!validada ? { automatica: true } : {}) })
-        // Mantém a ordem da lista quando várias fichas têm a mesma data de divulgação.
-        const publicada = new Date(Date.parse(instante) - i).toISOString()
+        const publicada = datas.get(r.id)!
         inserir.run(
           r.id,
           validada ? 'Publicada' : 'Por validar',
