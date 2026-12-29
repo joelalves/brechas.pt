@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { arquivo } from '../src/server/arquivo.ts'
+import { canais } from '../src/server/fontes.ts'
 import { gerar, cifrar, ler } from '../src/data/canal.ts'
 import { randomUUID } from 'node:crypto'
 import { registerHooks } from 'node:module'
@@ -48,6 +49,21 @@ const login = '/admin/entrar'
 const entrar = () => pedido(login, { nome: 'editor', segredo })
 
 test('função Astro da Vercel', async (t) => {
+  const saida = []
+  const registos = []
+  for (const [metodo, nivel] of Object.entries({ log: 'info', warn: 'warning', error: 'error' })) {
+    t.mock.method(console, metodo, (...args) => {
+      saida.push(args.join(' '))
+      if (typeof args[0] === 'string' && args[0].startsWith('{"app":"brechas.pt"')) {
+        registos.push({ ...JSON.parse(args[0]), canal: nivel })
+      }
+    })
+  }
+  const doPedido = (res) => registos.filter((r) => r.pedido === res.headers.get('x-brechas-pedido'))
+  const ultimo = (res) => doPedido(res).at(-1)
+  const verificarAusencia = (valor) =>
+    assert.ok(valor && !saida.join('\n').includes(valor), 'Valor privado na consola')
+
   await t.test('sem segredos, o site funciona em modo de demonstração e a edição fica fechada', async () => {
     assert.equal(config.runtime, 'nodejs24.x')
     const home = await pedido('/')
@@ -170,6 +186,24 @@ test('função Astro da Vercel', async (t) => {
         assert.equal(relatorio.historicas, arquivo.length)
         assert.equal(relatorio.publicadas, 6 + arquivo.length)
         assert.equal(relatorio.fontes.filter((f) => f.falhou).length, 2)
+        assert.deepEqual(
+          doPedido(realizado).map((r) => r.evento),
+          ['recolha.inicio', 'recolha'],
+        )
+        const resumo = ultimo(realizado)
+        assert.equal(resumo.iniciativa, 'diaria')
+        assert.equal(resumo.nivel, 'warning')
+        assert.equal(resumo.status, 200)
+        assert.equal(resumo.publicadas, relatorio.publicadas)
+        assert.deepEqual(resumo.fontes, {
+          total: canais.length,
+          lidas: 1,
+          selecionadas: 1,
+          falhas: [
+            { nome: 'Pplware · Ciberataques', motivo: 'http_503' },
+            { nome: 'Pplware · Fugas', motivo: 'http_503' },
+          ],
+        })
         const home = (await pedido('/')).html
         assert.match(home, /Por validar/)
         assert.doesNotMatch(home, /Worten/)
@@ -181,7 +215,11 @@ test('função Astro da Vercel', async (t) => {
         csrf = painel.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
         assert.ok(csrf)
         assert.equal((await pedido('/admin', { acao: 'recolher', csrf: 'invalido' })).status, 403)
-        assert.equal((await pedido('/admin', { acao: 'recolher' })).status, 303)
+        const manual = await pedido('/admin', { acao: 'recolher' })
+        assert.equal(manual.status, 303)
+        assert.equal(ultimo(manual).iniciativa, 'manual')
+        assert.equal(ultimo(manual).publicadas, 0)
+        assert.equal(ultimo(manual).repetidas, 1)
         assert.match((await pedido('/admin')).html, /0 publicadas/)
         assert.equal(
           (await pedido('/admin/' + id, { acao: 'validar', versao: 1, conferido: 'sim' })).status,
@@ -189,12 +227,62 @@ test('função Astro da Vercel', async (t) => {
         )
         assert.doesNotMatch((await pedido('/brecha/' + id)).html, /publicada automaticamente/)
         assert.equal(JSON.parse((await pedido(rota, null, token)).html).publicadas, 0)
+        verificarAusencia(token)
+        verificarAusencia('incidente-de-teste_n1111')
       } finally {
         globalThis.fetch = original
         delete process.env.CRON_SECRET
       }
     },
   )
+  await t.test('logs distinguem falha de persistência e falha de todas as fontes', async () => {
+    const original = globalThis.fetch
+    const token = randomUUID()
+    process.env.CRON_SECRET = token
+    try {
+      globalThis.fetch = async (url) =>
+        new Response(url.includes('haveibeenpwned') ? '[]' : '<rss><channel></channel></rss>')
+      const sucesso = await pedido('/api/recolher', null, token)
+      assert.equal(ultimo(sucesso).nivel, 'info')
+      assert.equal(ultimo(sucesso).publicadas, 0)
+      const antes = revisao()
+      simular('escrita')
+      for (const res of [
+        await pedido('/admin', { acao: 'recolher' }),
+        await pedido('/api/recolher', null, token),
+      ]) {
+        const r = ultimo(res)
+        assert.equal(r.nivel, 'error')
+        assert.equal(r.fase, 'escrita')
+        assert.equal(r.status, 503)
+        assert.ok(!('publicadas' in r))
+      }
+      assert.equal(revisao(), antes)
+      simular('')
+      globalThis.fetch = async (url) => {
+        if (url.includes('haveibeenpwned')) return new Response('conteudo-reservado')
+        if (url.includes('pplware')) throw new DOMException('rede-reservada', 'TimeoutError')
+        throw new Error('rede-reservada')
+      }
+      const falha = await pedido('/api/recolher', null, token)
+      const r = ultimo(falha)
+      assert.equal(r.status, 503)
+      assert.equal(r.nivel, 'error')
+      assert.equal(r.fase, 'fontes')
+      assert.equal(r.fontes.falhas.length, canais.length)
+      assert.deepEqual(
+        new Set(r.fontes.falhas.map((f) => f.motivo)),
+        new Set(['formato', 'rede', 'tempo_limite']),
+      )
+      verificarAusencia('rede-reservada')
+      verificarAusencia('conteudo-reservado')
+      verificarAusencia(token)
+    } finally {
+      globalThis.fetch = original
+      simular('')
+      delete process.env.CRON_SECRET
+    }
+  })
   await t.test(
     'as estatísticas, os filtros e os canais de consulta leem a mesma versão publicada',
     async () => {
@@ -346,7 +434,10 @@ test('função Astro da Vercel', async (t) => {
         }),
       )
     assert.equal((await enviar('https://example.org')).status, 403)
-    assert.equal((await enviar(origem)).status, 201)
+    const aceite = await enviar(origem)
+    assert.equal(aceite.status, 201)
+    assert.equal(ultimo(aceite).evento, 'aviso')
+    for (const v of [par.publica, marca, pacote.texto, pacote.chave, msg]) verificarAusencia(v)
     const caixa = (await pedido(privado)).html
     assert.ok(caixa.includes(pacote.texto) && !caixa.includes(msg))
     assert.equal(await ler(par.privada, pacote), msg)
@@ -358,6 +449,44 @@ test('função Astro da Vercel', async (t) => {
     assert.equal((await enviar(origem)).status, 409)
     assert.equal(JSON.parse((await pedido('/dados/registo.json')).html).length, 6 + arquivo.length)
   })
+  await t.test(
+    'um log por pedido, sem dados pessoais nem interferência entre pedidos em simultâneo',
+    async () => {
+      const segredoTeste = 'valor-confidencial-teste'
+      const inicio = registos.length
+      const respostas = await Promise.all([
+        pedido('/?q=' + segredoTeste),
+        pedido('/brecha/' + segredoTeste),
+        pedido('/dados/coimas.json'),
+        pedido('/dados/' + segredoTeste),
+        pedido('/' + segredoTeste),
+        pedido('/admin/avisos', { acao: segredoTeste }),
+      ])
+      const linhas = respostas.map(ultimo)
+      assert.equal(registos.length - inicio, respostas.length)
+      assert.equal(new Set(linhas.map((r) => r.pedido)).size, respostas.length)
+      for (const [i, r] of linhas.entries()) {
+        assert.match(r.pedido, /^[a-f0-9-]{36}$/)
+        assert.equal(r.status, respostas[i].status)
+        assert.ok(r.duracao_ms >= 0)
+      }
+      assert.equal(linhas[0].evento, 'pesquisa')
+      assert.equal(linhas[0].resultados, 0)
+      assert.equal(linhas[1].rota, '/brecha/[id]')
+      assert.equal(linhas[1].nivel, 'warning')
+      assert.equal(linhas[2].ficheiro, 'coimas.json')
+      assert.equal(linhas[2].resultados, 3)
+      assert.equal(linhas[5].acao, 'invalida')
+      for (const v of [segredoTeste, segredo, cookie.split('=')[1], csrf, '192.0.2.1', 'Correção', url])
+        verificarAusencia(v)
+      assert.ok(registos.every((r) => r.nivel === r.canal))
+      assert.ok(registos.some((r) => r.status === 503 && r.fase === 'leitura'))
+      assert.ok(registos.some((r) => r.status === 409 && r.fase === 'escrita'))
+      assert.ok(registos.some((r) => r.evento === 'editorial' && r.acao === 'validar' && r.status === 303))
+      assert.ok(registos.some((r) => r.evento === 'admin.entrar' && r.status === 303))
+      assert.ok(registos.some((r) => r.evento === 'recolha.acesso' && r.status === 401))
+    },
+  )
   await t.test(
     'a substituição da palavra-passe revoga sessões e a falta de configuração bloqueia a edição',
     async () => {

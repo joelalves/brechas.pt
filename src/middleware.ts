@@ -1,4 +1,5 @@
-import { defineMiddleware } from 'astro:middleware'
+import { defineMiddleware, sequence } from 'astro:middleware'
+import { LogPedido } from './server/logs.ts'
 import { leerCuerpo } from './data/cuerpo.ts'
 import { base } from './server/db.ts'
 import { publicadas } from './server/editorial.ts'
@@ -15,7 +16,33 @@ const negar = (status: number, msg: string) =>
     },
   })
 
-export const onRequest = defineMiddleware(async (ctx, next) => {
+const observar = defineMiddleware(async (ctx, next) => {
+  // Um rewrite interno (por exemplo para /404) pertence ao mesmo pedido.
+  if (
+    ctx.isPrerendered ||
+    ctx.locals.log ||
+    (!import.meta.env.BRECHAS_VERCEL && process.env.BRECHAS_LOGS !== '1')
+  )
+    return next()
+  const log = new LogPedido(ctx.routePattern, ctx.request.method)
+  ctx.locals.log = log
+  let resposta: Response
+  try {
+    resposta = await next()
+  } catch (erro) {
+    if (!import.meta.env.BRECHAS_VERCEL) {
+      log.concluir(500)
+      throw erro
+    }
+    // O texto da exceção pode conter dados privados de um formulário ou de uma fonte.
+    resposta = negar(500, 'Ocorreu um erro interno. Tenta novamente mais tarde.')
+  }
+  log.concluir(resposta.status)
+  resposta.headers.set('X-Brechas-Pedido', log.id)
+  return resposta
+})
+
+const processar = defineMiddleware(async (ctx, next) => {
   const { request, url, cookies, locals } = ctx
   const caminho = url.pathname.replace(/\/+$/, '')
   const admin = caminho === '/admin' || caminho.startsWith('/admin/')
@@ -62,6 +89,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
         if (cloud) {
           if ((post && login) || (token && /^[a-f0-9]{64}$/.test(token))) {
             try {
+              locals.log?.fase('leitura')
               edicao = await abrirEdicao(process.env.BRECHAS_ADMIN_PASSWORD!)
             } catch {
               throw new Indisponivel()
@@ -69,12 +97,14 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
             locals.db = edicao.db
           }
         } else locals.db = base()
+        locals.log?.fase('acesso')
         const s = locals.db ? sessao(locals.db, token) : undefined
         if (!login && !s)
           return post ? negar(401, 'Sessão expirada. Volta a entrar.') : ctx.redirect('/admin/entrar')
         locals.sessao = s
         if (post && !login && (!s || locals.form?.get('csrf') !== s.csrf))
           return negar(403, 'Pedido inválido. Atualiza a página.')
+        if (post && !login) locals.log?.editorial(locals.form!.get('acao'))
       }
     } else if (
       /^\/(?:(?:brechas|empresas|instituicoes)(?:\/[^/]+){0,5}|entidades|brecha\/[^/]+|entidade\/[^/]+|estatisticas|sancoes|relatorio\/\d{4}|guias(?:\/[^/]+)?|minhas-empresas|prazos|fornecedores|certificacoes|rss\.xml|sitemap\.xml|dados\/[^/]+|mcp)$/.test(
@@ -82,6 +112,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
       ) ||
       caminho === ''
     ) {
+      locals.log?.fase('leitura')
       if (!cloud) locals.publicacoes = publicadas(base())
       else if (!cloud.persistente) locals.publicacoes = exemplos
       else {
@@ -92,8 +123,13 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
         }
       }
     }
+    locals.log?.fase('aplicacao')
     const resp = await next()
-    if (post && edicao && resp.status < 500) await edicao.confirmar()
+    if (post && edicao && resp.status < 500) {
+      locals.log?.fase('escrita')
+      await edicao.confirmar()
+      locals.log?.fase('aplicacao')
+    }
     resp.headers.set('X-Content-Type-Options', 'nosniff')
     resp.headers.set('Referrer-Policy', admin || caminho === '/avisar' ? 'same-origin' : 'no-referrer')
     resp.headers.set('X-Frame-Options', 'DENY')
@@ -116,3 +152,5 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
     edicao?.db.close()
   }
 })
+
+export const onRequest = sequence(observar, processar)

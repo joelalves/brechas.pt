@@ -10,7 +10,13 @@ import { integrar, relatorios } from '../../server/recolha'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
 if (Astro.locals.form?.get('acao') === 'recolher') {
-  integrar(Astro.locals.db!, await recolher(), 'manual')
+  const log = Astro.locals.log
+  log?.iniciarRecolha('manual')
+  const resultados = await recolher()
+  log?.contarFontes(resultados)
+  log?.fase('integracao')
+  const relatorio = integrar(Astro.locals.db!, resultados, 'manual')
+  log?.integracao(relatorio)
   return Astro.redirect('/admin#recolha', 303)
 }
 const [ultima, ...anteriores] = relatorios(Astro.locals.db!)

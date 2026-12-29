@@ -69,6 +69,7 @@ const query = (chave: string, valor: string) => {
 const paginas = Math.max(1, Math.ceil(resultado.length / 15))
 const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1') || 1))
 const ativas = opcoes.some((op) => params.get(op.nome)) || params.get('repetidas') === '1'
+Astro.locals.log?.registo(!!q || ativas, resultado.length)
 const agora = Date.parse(hoje())
 const recentes = todas
   .filter((f) => ['Muito alto', 'Alto'].includes(f.risco) && agora - Date.parse(f.data) < 30 * 86400000)

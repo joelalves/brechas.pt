@@ -1,5 +1,6 @@
 declare namespace App {
   interface Locals {
+    log?: import('./server/logs.ts').LogPedido
     sessao?: import('./server/auth.ts').Sessao
     form?: URLSearchParams
     db?: import('./server/db.ts').Base

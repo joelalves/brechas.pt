@@ -20,6 +20,8 @@ O registo e os relatórios usam apenas as versões públicas das notícias. As s
 
 A Vercel publica automaticamente as alterações ao ramo `main` deste repositório. As notícias têm um processo de aprovação próprio no backoffice. Para configurar outra instalação, segue o [guia de publicação](docs/VERCEL.md).
 
+Acompanha a atividade nos [logs da Vercel](https://vercel.com/brechas/brechas-pt/logs?timeline=pastHour&live=true). O [guia de diagnóstico](docs/VERCEL.md#logs-da-aplicação) explica como identificar falhas de recolha, pedidos recusados e erros de armazenamento.
+
 ## Experimentar localmente
 
 Precisas de Git, Node.js 24 atualizado (24.16 ou posterior na série 24) e npm. O servidor usa SQLite, incluído no Node.js.

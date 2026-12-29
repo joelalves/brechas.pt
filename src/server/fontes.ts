@@ -26,11 +26,20 @@ export const canais = [
 ] as const
 type Canal = (typeof canais)[number]
 type Item = { title: string; link: string; description: string; pubDate: string }
+type Falha = 'rede' | 'tempo_limite' | 'tamanho' | 'formato' | `http_${number}`
+class FalhaResposta extends Error {
+  motivo: Falha
+  constructor(motivo: Falha) {
+    super(motivo)
+    this.motivo = motivo
+  }
+}
 export interface Resultado {
   nome: string
   lidas: number
   selecionadas: Ficha[]
   falhou: boolean
+  falha?: Falha
 }
 
 async function descarregar(canal: Canal) {
@@ -43,7 +52,7 @@ async function descarregar(canal: Canal) {
   })
   if (!resposta.ok || !resposta.body || Number(resposta.headers.get('content-length')) > max) {
     await resposta.body?.cancel()
-    throw Error('Fonte indisponível')
+    throw new FalhaResposta(!resposta.ok ? `http_${resposta.status}` : !resposta.body ? 'formato' : 'tamanho')
   }
   const leitor = resposta.body.getReader()
   const blocos: Uint8Array[] = []
@@ -54,7 +63,7 @@ async function descarregar(canal: Canal) {
     bytes += value.byteLength
     if (bytes > max) {
       await leitor.cancel()
-      throw Error('Limite excedido')
+      throw new FalhaResposta('tamanho')
     }
     blocos.push(value)
   }
@@ -420,10 +429,15 @@ export function analisar(canal: Canal, corpo: string, agora = Date.now()): Resul
 export async function recolher(): Promise<Resultado[]> {
   return Promise.all(
     canais.map(async (c) => {
+      let falha: Falha = 'rede'
       try {
-        return analisar(c, await descarregar(c))
-      } catch {
-        return { nome: c.nome, lidas: 0, selecionadas: [], falhou: true }
+        const corpo = await descarregar(c)
+        falha = 'formato'
+        return analisar(c, corpo)
+      } catch (e) {
+        if (e instanceof FalhaResposta) falha = e.motivo
+        else if (e instanceof DOMException && e.name === 'TimeoutError') falha = 'tempo_limite'
+        return { nome: c.nome, lidas: 0, selecionadas: [], falhou: true, falha }
       }
     }),
   )

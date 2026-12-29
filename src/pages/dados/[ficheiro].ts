@@ -22,6 +22,7 @@ export const GET: APIRoute = ({ url, params, locals }) => {
       : serie
         ? indicadores()
         : filtrar(locals.publicacoes ?? [], url.searchParams).map((f) => linhaPublica(f, origem(url)))
+  locals.log?.exportacao(ficheiro, dados.length)
   if (ficheiro.endsWith('.json')) return Response.json(dados)
   const campos = dados.length
     ? Object.keys(dados[0])

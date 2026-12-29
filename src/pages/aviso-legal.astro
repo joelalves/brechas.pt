@@ -28,11 +28,19 @@ import Pagina from '../components/Pagina.astro'
       pesquisa. Omitimos o fragmento do endereço. Os números de visitas são independentes das estatísticas de
       incidentes.
     </p>
+    <h2>Registos técnicos</h2>
+    <p>
+      Para detetar falhas, a aplicação envia aos{' '}
+      <a href="https://vercel.com/docs/logs/runtime">logs da Vercel</a> o tipo de operação, o modelo da rota,
+      o estado da resposta, a duração e um identificador aleatório por pedido. Regista também contagens de
+      resultados e falhas das fontes de notícias. Estas mensagens excluem o texto das pesquisas, o conteúdo
+      dos avisos, dados de acesso, cookies e endereços IP. A Vercel pode registar separadamente dados técnicos
+      do pedido.
+    </p>
     <h2>Pedidos e serviços externos</h2>
     <p>
-      As pesquisas são enviadas ao servidor, incluindo durante a escrita. Não pesquises por dados pessoais. O
-      alojamento na Vercel pode tratar dados técnicos de acesso. Seguir uma ligação externa, incluindo a
-      verificação de email, abre um serviço com regras próprias.
+      As pesquisas são enviadas ao servidor, incluindo durante a escrita. Não pesquises por dados pessoais.
+      Seguir uma ligação externa, incluindo a verificação de email, abre um serviço com regras próprias.
     </p>
     <p>
       O canal de <a href="/avisar">comunicação confidencial</a>, quando ativo, cifra o texto no navegador

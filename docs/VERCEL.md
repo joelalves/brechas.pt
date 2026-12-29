@@ -52,6 +52,26 @@ O ficheiro [anual.csv](https://brechas-pt.vercel.app/dados/anual.csv) também es
 
 O componente [Metricas.astro](../src/components/Metricas.astro) usa o Web Analytics da Vercel em produção. O painel **Analytics** do projeto mostra as visitas. O site não mede páginas com parâmetros, erros, a área editorial, os avisos confidenciais, a verificação de exposição nem as empresas guardadas. Não são enviados eventos personalizados. A função [metricas.js](../public/metricas.js) elimina os fragmentos antes da medição. O script e a recolha utilizam a própria origem, sem alargar a política de segurança do portal.
 
+### Logs da aplicação
+
+Abre os [logs em direto](https://vercel.com/brechas/brechas-pt/logs?timeline=pastHour&live=true) e seleciona **Production**. Para testar, abre o registo público e pesquisa uma entidade. Procura `brechas.pt` ou o nome do evento na caixa de pesquisa. O plano Hobby guarda uma hora de [Runtime Logs](https://vercel.com/docs/logs/runtime). Para recolhas anteriores, consulta o histórico no backoffice.
+
+Cada pedido que chega ao middleware gera uma linha JSON com o método, a rota definida no Astro, o estado HTTP, o nível e a duração até à resposta em milissegundos. Para localizar um pedido em concreto, copia o valor de `X-Brechas-Pedido` dos cabeçalhos da resposta no separador Rede do navegador e pesquisa esse identificador nos logs. O identificador muda a cada pedido.
+
+| Pesquisa | O que verificar |
+| --- | --- |
+| `registo`, `pesquisa`, `noticia`, `pagina` | Consultas ao portal. O registo e a pesquisa incluem o número de resultados. |
+| `exportacao`, `rss`, `mcp` | Acesso aos canais de dados. As exportações incluem o nome validado do ficheiro e o total de linhas. |
+| `admin.entrar`, `admin.sair`, `editorial` | Entradas, saídas e operações sobre notícias. Confirma o estado HTTP antes de considerar uma alteração concluída. |
+| `aviso`, `admin.avisos` | Estado da entrega e gestão do canal confidencial. |
+| `recolha.inicio`, `recolha` | Início e resultado da mesma execução. Filtra por `diaria` ou `manual`. Verifica as fontes em falha, os itens lidos, selecionados, repetidos e publicados. |
+| `recolha.acesso` | Pedidos à rota agendada que não chegaram a iniciar a recolha. |
+| [Erros da última hora](https://vercel.com/brechas/brechas-pt/logs?search=level%3Aerror&timeline=pastHour) | Consulta o estado HTTP e o campo `fase`. Se faltar o fim de uma recolha, pesquisa o identificador do início e verifica se a função atingiu o limite de tempo. |
+
+O nível `warning` indica um pedido 4xx ou falha parcial de fontes, mesmo quando as restantes permitiram concluir a recolha. O nível `error` assinala uma resposta 5xx ou falha de todas as fontes. Se a gravação falhar, o evento não indica notícias publicadas. Os ficheiros estáticos servidos diretamente pela Vercel e as interações locais do navegador não passam por este middleware.
+
+As mensagens da aplicação excluem parâmetros, texto pesquisado, identificadores das fichas, IP, cookies, credenciais, conteúdo dos avisos e mensagens de exceção. A Vercel recolhe separadamente metadados de acesso. Não partilhes os detalhes de pedidos privados. A instrumentação é automática nas funções da Vercel e pode ser testada localmente com `BRECHAS_LOGS=1 npm start` depois de compilar.
+
 ## 3. Domínio e resolução de problemas
 
 | Situação | Como proceder |

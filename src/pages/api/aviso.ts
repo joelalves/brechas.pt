@@ -25,10 +25,15 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
   }
   try {
     if (!cloud) return resp(receber(base(), v))
+    locals.log?.fase('leitura')
     const edicao = await abrirRecolha()
     try {
+      locals.log?.fase('aplicacao')
       const estado = receber(edicao.db, v)
-      if (estado === 201) await edicao.confirmar()
+      if (estado === 201) {
+        locals.log?.fase('escrita')
+        await edicao.confirmar()
+      }
       return resp(estado)
     } finally {
       edicao.db.close()
