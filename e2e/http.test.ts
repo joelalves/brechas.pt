@@ -1,0 +1,147 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { abrir } from '../src/server/db.ts'
+import { definirConta } from '../src/server/auth.ts'
+import { amostra } from '../scripts/amostra.ts'
+
+test('HTTP em produção com base temporária', async (t) => {
+  const pasta = mkdtempSync(join(tmpdir(), 'brechas-teste-'))
+  process.env.BRECHAS_DB = join(pasta, 'teste.sqlite')
+  process.env.ASTRO_NODE_AUTOSTART = 'disabled'
+  delete process.env.BRECHAS_ORIGIN
+  const conta = abrir(process.env.BRECHAS_DB)
+  const segredo = randomUUID()
+  await definirConta(conta, 'editor', segredo)
+  conta.close()
+
+  const { handler } = await import(pathToFileURL(resolve('dist/server/entry.mjs')).href)
+  const servidor = createServer(handler)
+  t.after(async () => {
+    await new Promise<void>((res) => servidor.close(() => res()))
+    rmSync(pasta, { recursive: true, force: true })
+  })
+  servidor.listen(0, '127.0.0.1')
+  await once(servidor, 'listening')
+  const morada = servidor.address()
+  assert.ok(morada && typeof morada !== 'string')
+  const origem = 'http://127.0.0.1:' + morada.port
+  let cookie = '',
+    csrf = ''
+  const get = (path: string, privado = false) =>
+    fetch(origem + path, { headers: privado ? { cookie } : {}, redirect: 'manual' })
+  const post = (path: string, dados: Record<string, string>, origin = origem) =>
+    fetch(origem + path, {
+      method: 'POST',
+      headers: { cookie, origin },
+      body: new URLSearchParams({ csrf, ...dados }),
+      redirect: 'manual',
+    })
+  const login = '/admin/entrar'
+  const nova = '/admin/nova'
+  const f = amostra[0]
+  const campos = {
+    ...f,
+    titulo: 'Aviso de Évora',
+    data: '2022-10-12',
+    dados: f.dados.join(', '),
+    fontes: f.fontes.join('\n'),
+  }
+  let admin = '',
+    publica = ''
+  const agir = (v: number, acao: string, outros: Record<string, string> = {}) =>
+    post(admin, { versao: String(v), acao, ...outros })
+
+  await t.test('as páginas públicas não pedem dados para verificar a exposição', async () => {
+    for (const url of ['/', '/criterios', '/entidades', '/verificar']) {
+      const r = await get(url)
+      assert.equal(r.status, 200)
+      const html = await r.text()
+      assert.match(html, /lang="pt-PT"/)
+      if (url === '/verificar') {
+        assert.match(html, /https:\/\/haveibeenpwned.com\//)
+        assert.doesNotMatch(html, /<input/)
+      }
+    }
+  })
+  await t.test('o painel exige autenticação, origem válida e proteção CSRF', async () => {
+    assert.equal((await get('/admin')).headers.get('location'), login)
+    assert.equal((await post(nova, {})).status, 401)
+    assert.equal((await post(login, { nome: 'editor', segredo }, 'https://example.org')).status, 403)
+    assert.equal((await post(login, { nome: 'editor', segredo: randomUUID() })).status, 401)
+    const result = await post(login, { nome: 'editor', segredo })
+    assert.equal(result.status, 303)
+    const header = result.headers.get('set-cookie')!
+    assert.match(header, /HttpOnly/i)
+    assert.match(header, /SameSite=Strict/i)
+    cookie = header.split(';')[0]
+    assert.equal((await post(nova, { acao: 'guardar', ...campos })).status, 403)
+    const painel = await get('/admin', true)
+    assert.match(painel.headers.get('cache-control')!, /no-store/)
+    csrf = (await painel.text()).match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1] || ''
+    assert.ok(csrf)
+  })
+  await t.test('rascunho, revisão, rejeição com motivo e correção ficam privados', async () => {
+    const r = await post(nova, { acao: 'guardar', ...campos })
+    assert.equal(r.status, 303)
+    admin = r.headers.get('location')!
+    assert.match(admin, /^\/admin\/dominios-pt-/)
+    publica = admin.replace('/admin/', '/brecha/')
+    assert.equal((await get(publica)).status, 404)
+    assert.equal((await agir(1, 'publicar')).status, 422)
+    assert.equal((await agir(1, 'rever')).status, 303)
+    assert.equal((await agir(1, 'rever')).status, 409)
+    assert.equal((await agir(2, 'aprovar')).status, 422)
+    assert.equal((await agir(2, 'rejeitar')).status, 422)
+    assert.equal((await agir(2, 'rejeitar', { motivo: 'Observação confidencial' })).status, 303)
+    assert.match(await (await get(admin, true)).text(), /Observação confidencial/)
+    assert.equal((await agir(3, 'guardar', { ...campos, titulo: 'Comunicado de Évora' })).status, 303)
+    assert.equal((await agir(4, 'rever')).status, 303)
+    assert.equal((await agir(5, 'aprovar', { conferido: 'sim' })).status, 303)
+    assert.equal((await get(publica)).status, 404)
+    assert.doesNotMatch(await (await get('/')).text(), /Comunicado de Évora/)
+  })
+  await t.test('publicação, recomendações, canal oficial e pesquisa sem notas internas', async () => {
+    assert.equal((await agir(6, 'publicar')).status, 303)
+    const pagina = await get(publica)
+    assert.equal(pagina.status, 200)
+    const html = await pagina.text()
+    assert.match(html, /Comunicado de Évora/)
+    assert.doesNotMatch(html, /Observação confidencial/)
+    for (const termo of [
+      'Para a organização',
+      'Para os utilizadores',
+      'O que fazer agora',
+      f.canal,
+      f.fontes[0],
+      'https://haveibeenpwned.com/',
+    ])
+      assert.ok(html.includes(termo), termo)
+    assert.match(await (await get('/?q=evora&ano=2022')).text(), /Comunicado de Évora/)
+    assert.doesNotMatch(await (await get('/?q=evora&ano=2023')).text(), /Comunicado de Évora/)
+  })
+  await t.test('a revisão privada conserva a versão publicada até à substituição', async () => {
+    assert.equal((await agir(7, 'guardar', { ...campos, titulo: 'Atualização do aviso' })).status, 303)
+    const html = await (await get(publica)).text()
+    assert.match(html, /Comunicado de Évora/)
+    assert.doesNotMatch(html, /Atualização do aviso/)
+    assert.equal((await agir(8, 'rever')).status, 303)
+    assert.equal((await agir(9, 'aprovar', { conferido: 'sim' })).status, 303)
+    assert.equal((await agir(10, 'publicar')).status, 303)
+    assert.match(await (await get(publica)).text(), /Atualização do aviso/)
+  })
+  await t.test('retirada fundamentada e fim da sessão', async () => {
+    assert.equal((await agir(11, 'retirar')).status, 422)
+    assert.equal((await agir(11, 'retirar', { motivo: 'Informação revista' })).status, 303)
+    assert.equal((await get(publica)).status, 404)
+    assert.doesNotMatch(await (await get('/entidades')).text(), /Dominios.pt/)
+    assert.equal((await post('/admin/sair', {})).status, 303)
+    assert.equal((await get('/admin', true)).headers.get('location'), login)
+  })
+})

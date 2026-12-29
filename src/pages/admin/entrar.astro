@@ -1,0 +1,63 @@
+---
+import Layout from '../../components/Layout.astro'
+import Icon from '../../components/Icon.astro'
+import { base } from '../../server/db.ts'
+import { entrar, duracao, Limite } from '../../server/auth.ts'
+if (Astro.locals.sessao) return Astro.redirect('/admin')
+const form = Astro.locals.form
+let erro = ''
+if (form) {
+  try {
+    const token = await entrar(
+      base(),
+      (form.get('nome') || '').trim().toLowerCase(),
+      form.get('segredo') || '',
+      Astro.clientAddress,
+    )
+    if (token) {
+      Astro.cookies.set('bpt_sessao', token, {
+        path: '/admin',
+        maxAge: duracao,
+        sameSite: 'strict',
+        httpOnly: true,
+        secure: Astro.url.protocol === 'https:',
+      })
+      return Astro.redirect('/admin', 303)
+    }
+    Astro.response.status = 401
+    erro = 'Os dados de acesso não estão corretos.'
+  } catch (e) {
+    if (!(e instanceof Limite)) throw e
+    erro = 'Demasiadas tentativas. Volta a tentar dentro de 15 minutos.'
+    Astro.response.status = 429
+  }
+}
+---
+
+<Layout title="Acesso editorial">
+  <section class="signin box">
+    <div class="overline">
+      <Icon name="candado" /> Área reservada
+    </div>
+    <h1>Entrar no backoffice</h1>
+    <p>Gere as notícias e valida as fontes antes da publicação.</p>
+    {erro && (
+      <p role="alert" class="erro">
+        {erro}
+      </p>
+    )}
+    <form method="post" class="stack">
+      <label>
+        Utilizador
+        <input name="nome" required autocomplete="username" maxlength="48" />
+      </label>
+      <label>
+        Palavra-passe
+        <input name="segredo" required type="password" maxlength="256" autocomplete="current-password" />
+      </label>
+      <button class="btn primary">
+        Entrar <Icon name="direita" />
+      </button>
+    </form>
+  </section>
+</Layout>

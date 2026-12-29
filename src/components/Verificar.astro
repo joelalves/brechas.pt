@@ -1,0 +1,38 @@
+---
+import Icon from './Icon.astro'
+import { dominio } from '../data/registro'
+const { canal, entidade } = Astro.props as { canal?: string; entidade?: string }
+---
+
+<section class="verify box" id="verificar">
+  <div class="overline">
+    <Icon name="escudo" size={20} /> Verificar exposição
+  </div>
+  <h2>Os meus dados foram expostos?</h2>
+  {canal ? (
+    <>
+      <p>
+        Para saber se este incidente te afeta, confirma o aviso ou contacta a entidade pelo canal oficial.
+      </p>
+      <a class="official" href={canal} target="_blank" rel="noopener noreferrer">
+        {entidade} <Icon name="fora" size={16} />
+        <small>{dominio(canal)}</small>
+      </a>
+    </>
+  ) : (
+    <p>
+      Consulta os avisos da entidade no site ou na aplicação que usas habitualmente. Só a própria entidade
+      pode esclarecer a situação da tua conta.
+    </p>
+  )}
+  <p>
+    Podes pesquisar o teu email nas fugas conhecidas do <strong>Have I Been Pwned</strong>.
+  </p>
+  <a class="btn primary" href="https://haveibeenpwned.com/" rel="noopener noreferrer" target="_blank">
+    Verificar email <Icon name="fora" />
+  </a>
+  <small>
+    A consulta é feita no site externo. O brechas.pt não recebe o teu email nem o resultado. Uma pesquisa sem
+    resultados não exclui exposição.
+  </small>
+</section>

@@ -1,12 +1,17 @@
 ---
-import { riesgos, type Riesgo } from '../data/registro'
-import { idioma, nivel as traducirNivel } from '../data/idioma'
-
-const { ca } = idioma(Astro.url)
+import { riesgos } from '../data/registro'
 interface Props {
-  nivel: Riesgo
+  nivel: string
 }
 const { nivel } = Astro.props
+const indice = riesgos.findIndex((r) => r === nivel)
 ---
 
-<span class={'risk level' + riesgos.indexOf(nivel)}>{traducirNivel(nivel, ca)}</span>
+<span class={'risk level' + indice}>
+  <span class="meter" aria-hidden="true">
+    {[1, 2, 3, 4].map((n) => (
+      <i class:list={{ on: indice >= 0 && n <= 4 - indice }} />
+    ))}
+  </span>
+  {nivel || 'Por avaliar'}
+</span>

@@ -11,8 +11,8 @@ const limpiar = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
 
-// Distancia de edición con transposiciones. Solo interesa la banda de uno o dos cambios
-// alrededor de la diagonal. Las comparaciones son síncronas y reutilizan las tres filas.
+// Distância de edição com transposições. O cálculo considera até duas alterações
+// em redor da diagonal e reutiliza as três linhas.
 function comparador(largo: number) {
   let previa = new Uint32Array(largo + 3)
   let anterior = new Uint32Array(largo + 3)
@@ -46,7 +46,7 @@ function comparador(largo: number) {
   }
 }
 
-// La lista cambia con el registro. Las búsquedas y sus resultados no se guardan.
+// Só se guarda o índice das entidades enquanto a lista existir.
 const indices = new WeakMap<Entidad[], ReturnType<typeof preparar>>()
 
 function preparar(empresas: Entidad[]) {
@@ -57,13 +57,13 @@ function preparar(empresas: Entidad[]) {
     for (const p of new Set(palabras)) usos.set(p, (usos.get(p) ?? 0) + 1)
     return { nombre, compacto: nombre.replaceAll(' ', ''), palabras }
   })
-  // «Ayuntamiento», «hospital» o «grupo» no identifican a nadie.
+  // Evita termos demasiado comuns como «município» e «hospital».
   const distintiva = (p: string) => (usos.get(p) ?? 0) < 4
   for (const e of entidades) e.palabras = e.palabras.filter(distintiva)
   return { entidades, distintiva }
 }
 
-/** Empresas con un nombre parecido a lo que se ha buscado, de la más parecida a la menos. */
+/** Sugestões por ordem de semelhança. */
 export function parecidos<E extends Entidad>(busqueda: string, empresas: E[], cantidad = 3): E[] {
   const texto = limpiar(busqueda)
   if (texto.length < 4) return []
@@ -83,7 +83,7 @@ export function parecidos<E extends Entidad>(busqueda: string, empresas: E[], ca
       unido === texto && compacto === nombre ? Infinity : comparar(unido, compacto),
       empresa.id === nombre ? Infinity : comparar(texto, empresa.id),
     )
-    // El nombre entero vale más que cualquier número de palabras sueltas.
+    // Dá prioridade ao nome completo.
     let aciertos = cambios < Infinity ? Infinity : 0
     if (!aciertos) {
       cambios = 0

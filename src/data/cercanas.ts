@@ -3,7 +3,7 @@ interface Caso {
   fechaMs: number
 }
 
-/** Un caso de cada una de las demás entidades, del más cercano en el tiempo al más lejano. */
+/** Seleciona um caso por entidade, pela proximidade das datas. */
 export function cercanas<T extends Caso>(casos: T[], { empresa, fechaMs }: Caso, cantidad: number): T[] {
   const distancia = (c: T) => Math.abs(c.fechaMs - fechaMs)
   const vistas = new Set([empresa])

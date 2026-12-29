@@ -1,0 +1,45 @@
+---
+import Layout from '../components/Layout.astro'
+import Verificar from '../components/Verificar.astro'
+import Icon from '../components/Icon.astro'
+---
+
+<Layout title="Verificar exposição">
+  <div class="subpage">
+    <div class="overline">Proteção pessoal</div>
+    <h1>Verificar exposição</h1>
+    <div class="story-body">
+      <div class="copy">
+        <h2>Começa pelo aviso da entidade</h2>
+        <p>
+          Procura a organização no <a href="/#registo">registo de incidentes</a>. Cada notícia indica os dados
+          em causa e os passos recomendados. A presença de uma empresa não significa que todos os seus
+          clientes tenham sido afetados.
+        </p>
+        <h2>Como interpretar a pesquisa</h2>
+        <p>
+          Se o teu email surgir no Have I Been Pwned, compara o nome do serviço e a data com a notícia. O
+          resultado pode dizer respeito a outra fuga. Nem todos os incidentes incluem endereços de email ou
+          constam deste serviço.
+        </p>
+        <p>
+          Se suspeitares que uma palavra-passe ficou comprometida, muda-a no site oficial e em todos os
+          serviços onde a repetiste. Ativa a autenticação multifator quando estiver disponível.
+        </p>
+        <h2 id="apoio">Onde pedir ajuda em Portugal</h2>
+        <a class="case-link" rel="noreferrer" href="https://www.cncs.gov.pt/pt/como-reportar-um-incidente/">
+          Comunicar um incidente ao CERT.PT <Icon name="fora" />
+        </a>
+        <a class="case-link" rel="noreferrer" href="https://www.cnpd.pt/cidadaos/participacoes/">
+          Apresentar uma participação à CNPD <Icon name="fora" />
+        </a>
+        <a class="case-link" rel="noreferrer" href="https://www.cncs.gov.pt/pt/boas-praticas-passwords/">
+          Consultar as recomendações do CNCS <Icon name="fora" />
+        </a>
+      </div>
+      <aside>
+        <Verificar />
+      </aside>
+    </div>
+  </div>
+</Layout>

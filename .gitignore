@@ -1,11 +1,14 @@
 node_modules/
 .astro/
 dist/
-.cloudflare/
 .env*
 .dev.vars*
 .DS_Store
 *.pem
 *.key
-config.local.json
-migrations/
+var/
+*.sqlite*
+*.db*
+*.log
+playwright-report/
+test-results/

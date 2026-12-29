@@ -1,0 +1,93 @@
+---
+import { dominio, fecha, type Ficha } from '../data/registro'
+import Verificar from './Verificar.astro'
+import Icon from './Icon.astro'
+import Riesgo from './Riesgo.astro'
+import Entidade from './Entidade.astro'
+const { f, previa = false } = Astro.props as { f: Ficha; previa?: boolean }
+const passos = (texto: string) =>
+  texto
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+---
+
+<article class="story">
+  <div class="story-title">
+    <div class="meta">
+      <Entidade nome={f.entidade} />
+      <b>{f.entidade}</b>
+      <span>{f.setor}</span>
+    </div>
+    {previa ? <h2>{f.titulo}</h2> : <h1>{f.titulo}</h1>}
+    <div class="meta">
+      {f.data && <time datetime={f.data}>Divulgação · {fecha(f.data)}</time>}
+      <span>{f.certeza}</span>
+      <a href="/criterios#risco" class="rating">
+        Risco estimado <Riesgo nivel={f.risco} />
+      </a>
+    </div>
+    <a class="skip-verify" href="#verificar">
+      <Icon name="escudo" /> Verificar se os meus dados foram expostos
+    </a>
+  </div>
+  <div class="story-body">
+    <div class="copy">
+      <h2>O que aconteceu</h2>
+      <p>{f.factos || 'Por preencher'}</p>
+      <h2>Que dados estão em causa?</h2>
+      <div class="tags">
+        {f.dados.map((d) => (
+          <span>{d}</span>
+        ))}
+      </div>
+      <p>{f.impacto || 'Por preencher'}</p>
+      <section class="now">
+        <h2>O que fazer agora</h2>
+        <ol>
+          {passos(f.agora).map((s) => (
+            <li>{s}</li>
+          ))}
+        </ol>
+      </section>
+      <h2>Como reduzir o risco</h2>
+      <p class="muted fine">
+        Estas medidas podem prevenir ou limitar o impacto de incidentes semelhantes. Não demonstram a causa
+        deste caso. Quem usa um serviço nem sempre consegue evitar uma fuga de dados na organização.
+      </p>
+      <h3>
+        <Icon name="edificio" /> Para a organização
+      </h3>
+      <ul>
+        {passos(f.empresa).map((s) => (
+          <li>{s}</li>
+        ))}
+      </ul>
+      <h3>
+        <Icon name="pessoa" /> Para os utilizadores
+      </h3>
+      <ul>
+        {passos(f.utilizador).map((s) => (
+          <li>{s}</li>
+        ))}
+      </ul>
+      <h2>Fontes públicas</h2>
+      <ol class="sources">
+        {f.fontes.map((url) => (
+          <li>
+            <a href={url} target="_blank" rel="noopener noreferrer">
+              {dominio(url)} <Icon name="fora" size={16} />
+              {previa && <small>{url}</small>}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </div>
+    <aside>
+      <Verificar canal={f.canal} entidade={f.entidade} />
+      <a class="textlink" href="/verificar#apoio">
+        Onde pedir ajuda <Icon name="direita" />
+      </a>
+    </aside>
+  </div>
+</article>

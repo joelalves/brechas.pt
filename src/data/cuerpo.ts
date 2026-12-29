@@ -1,9 +1,9 @@
-/** Lee como máximo el límite real, incluso sin Content-Length y con el cuerpo fragmentado. */
+/** Aplica o limite mesmo sem Content-Length e com o corpo fragmentado. */
 export async function leerCuerpo(mensaje: Request | Response, limite: number) {
   const lector = mensaje.body?.getReader()
   if (!lector) return new Uint8Array()
   try {
-    // Los mensajes normales llegan en un solo bloque. Si hay más, el búfer crece hasta el límite.
+    // Nos pedidos com vários blocos, o buffer cresce até ao limite.
     const primero = await lector.read()
     if (primero.done) return new Uint8Array()
     let total = primero.value.byteLength
@@ -31,11 +31,4 @@ export async function leerCuerpo(mensaje: Request | Response, limite: number) {
   } finally {
     lector.releaseLock()
   }
-}
-
-/** Acota también las respuestas de proveedores antes de decodificar el JSON. */
-export async function leerJson(respuesta: Response, limite: number): Promise<unknown> {
-  const bytes = await leerCuerpo(respuesta, limite)
-  if (!bytes) throw Error('La respuesta supera el tamaño permitido')
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
 }

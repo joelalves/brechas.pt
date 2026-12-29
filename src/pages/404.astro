@@ -1,24 +1,14 @@
 ---
 import Layout from '../components/Layout.astro'
-import '../styles/articulo.css'
-import { idioma } from '../data/idioma'
-
-export const prerender = false
-const { t, enlace } = idioma({ pathname: Astro.originPathname })
+Astro.response.status = 404
 ---
 
-<Layout
-  title={t('Página no encontrada', 'Pàgina no trobada')}
-  description={t(
-    'No encontramos esta página en el registro de brechas.',
-    'No trobem aquesta pàgina al registre de bretxes.',
-  )}
-  noindex
->
-  <article>
-    <h1>{t('Página no encontrada', 'Pàgina no trobada')}</h1>
-    <p>
-      <a href={enlace('/')}>{t('Volver al registro de brechas', 'Torna al registre de bretxes')}</a>
-    </p>
-  </article>
+<Layout title="Página indisponível">
+  <section class="subpage">
+    <div class="overline">404</div>
+    <h1>Página indisponível</h1>
+    <a class="btn" href="/#registo">
+      Voltar ao registo
+    </a>
+  </section>
 </Layout>

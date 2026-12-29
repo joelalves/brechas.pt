@@ -1,0 +1,150 @@
+---
+import Layout from '../../components/Layout.astro'
+import Noticia from '../../components/Noticia.astro'
+import Editor from '../../components/Editor.astro'
+import Icon from '../../components/Icon.astro'
+import { base } from '../../server/db'
+import { alterar, criar, historico, obter } from '../../server/editorial'
+import { ErroEditorial, lerFicha, instante } from '../../data/registro'
+const s = Astro.locals.sessao
+if (!s) return Astro.redirect('/admin/entrar')
+const id = Astro.params.id!
+const nova = id === 'nova'
+const db = base()
+const r = nova ? null : obter(db, id)
+if (!nova && !r) return Astro.rewrite('/404')
+const form = Astro.locals.form
+const envio = form?.get('acao') === 'guardar'
+const editar = nova || Astro.url.searchParams.has('editar') || envio
+const ficha = envio ? lerFicha(form!) : (r?.trabalho ?? lerFicha(new URLSearchParams()))
+const versao = r?.versao ?? 0
+let erro = ''
+let conflito = false
+if (form) {
+  try {
+    if (nova && !envio) throw new ErroEditorial('Guarda um rascunho para começar.')
+    if (nova) return Astro.redirect('/admin/' + criar(db, ficha, s.conta), 303)
+    alterar(db, id, Number(form.get('versao')), s.conta, {
+      acao: form.get('acao') || '',
+      ficha,
+      motivo: form.get('motivo') || '',
+      conferido: form.get('conferido') === 'sim',
+    })
+    return Astro.redirect('/admin/' + id, 303)
+  } catch (e) {
+    if (!(e instanceof ErroEditorial)) throw e
+    erro = e.message
+    conflito = !nova && Number(form.get('versao')) !== versao
+    Astro.response.status = conflito ? 409 : 422
+  }
+}
+const eventos = r ? historico(db, r.id) : []
+const link = '/admin/' + id
+const ultima = eventos[0]
+---
+
+<Layout title={nova ? 'Nova notícia' : ficha.entidade + ' · Backoffice'}>
+  <a class="back" href="/admin">
+    <Icon name="voltar" /> Painel editorial
+  </a>
+  <div class="overline">
+    <Icon name="candado" /> Backoffice {r && '· Versão ' + versao}
+  </div>
+  <div class="between admin-head">
+    <h1>{nova ? 'Nova notícia' : editar ? 'Editar notícia' : 'Rever notícia'}</h1>
+    {r && <span class="status">{r.estado}</span>}
+  </div>
+  {erro && (
+    <p class="erro" role="alert">
+      {erro} {conflito && <a href={link}>Abrir versão atual</a>}
+    </p>
+  )}
+  {r?.publicada && (
+    <p class="info">
+      {editar || r.estado !== 'Publicada'
+        ? 'A versão anterior continuará pública até nova publicação ou retirada.'
+        : 'A notícia está pública.'}{' '}
+      <a href={'/brecha/' + id}>Ver no registo</a>
+    </p>
+  )}
+  {editar && !conflito && <Editor f={ficha} versao={versao} csrf={s.csrf} />}
+  {!editar && r && (
+    <>
+      <div class="box review">
+        <div class="between">
+          <h3>Decisão editorial</h3>
+          <a href={link + '?editar=1'}>Editar notícia</a>
+        </div>
+        {ultima?.motivo && <p class="reason">Motivo interno · {ultima.motivo}</p>}
+        {r.estado === 'Rascunho' && (
+          <p>Confere a pré-visualização e envia a notícia para validação. Os rascunhos não são públicos.</p>
+        )}
+        {r.estado === 'Aprovada' && (
+          <p>As verificações foram concluídas. Publicar torna esta versão visível no registo.</p>
+        )}
+        {['Rejeitada', 'Retirada'].includes(r.estado) && (
+          <p>Para retomar a revisão, edita a notícia e volta a guardá-la como rascunho.</p>
+        )}
+        {['Rascunho', 'Em revisão', 'Aprovada'].includes(r.estado) && (
+          <form method="post" class="stack">
+            <input type="hidden" name="csrf" value={s.csrf} />
+            <input type="hidden" name="versao" value={versao} />
+            {r.estado === 'Rascunho' && (
+              <button class="btn ink" name="acao" value="rever">
+                Enviar para revisão
+              </button>
+            )}
+            {r.estado === 'Em revisão' && (
+              <>
+                <label class="check">
+                  <input type="checkbox" required name="conferido" value="sim" /> Confirmei a entidade, as
+                  fontes, a data, os dados em causa, as recomendações e o destino das ligações.
+                </label>
+                <button class="btn primary" name="acao" value="aprovar">
+                  Aprovar notícia
+                </button>
+              </>
+            )}
+            {r.estado === 'Aprovada' && (
+              <button class="btn primary" name="acao" value="publicar">
+                Publicar notícia
+              </button>
+            )}
+          </form>
+        )}
+        {['rejeitar', 'retirar'].map(
+          (acao) =>
+            (acao === 'rejeitar' ? r.estado === 'Em revisão' : r.publicada) && (
+              <details>
+                <summary>{acao === 'rejeitar' ? 'Rejeitar notícia' : 'Retirar a versão pública'}</summary>
+                <form method="post" class="stack">
+                  <input type="hidden" name="csrf" value={s.csrf} />
+                  <input type="hidden" name="versao" value={versao} />
+                  <label>
+                    Motivo interno
+                    <textarea name="motivo" rows="2" required maxlength="700" />
+                  </label>
+                  <button class="btn danger" name="acao" value={acao}>
+                    {acao === 'rejeitar' ? 'Confirmar rejeição' : 'Confirmar retirada'}
+                  </button>
+                </form>
+              </details>
+            ),
+        )}
+        <details>
+          <summary>Histórico editorial ({eventos.length})</summary>
+          <ol class="history">
+            {eventos.map((h) => (
+              <li>
+                <b>{h.acao}</b> · {h.autor} · {instante(h.instante)} · v{h.versao}
+                {h.motivo && <p>{h.motivo}</p>}
+              </li>
+            ))}
+          </ol>
+        </details>
+      </div>
+      <div class="overline preview">Pré-visualização</div>
+      <Noticia f={r.trabalho} previa />
+    </>
+  )}
+</Layout>

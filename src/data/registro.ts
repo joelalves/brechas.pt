@@ -1,118 +1,155 @@
-export const riesgos = ['Muy alto', 'Alto', 'Medio', 'Bajo'] as const
+import { enlaceWeb } from './enlace-web.ts'
+import { normalizar, palabras, contiene } from './busqueda.ts'
+
+export const riesgos = ['Muito alto', 'Alto', 'Médio', 'Baixo'] as const
+export const certezas = ['Exposição confirmada', 'Alcance em análise', 'Exposição por confirmar'] as const
+export const estados = ['Rascunho', 'Em revisão', 'Aprovada', 'Publicada', 'Rejeitada', 'Retirada'] as const
+export type Estado = (typeof estados)[number]
 export type Riesgo = (typeof riesgos)[number]
-
-/** Columnas de la empresa que deciden sus etiquetas. */
-export interface Distintivos {
-  /** Sociedad del IBEX 35: la propia empresa o su matriz. */
-  ibex35: string | null
-  /** 1 si factura más de 1.000 millones de euros al año. */
-  gran_empresa: number
-  /** Empresa pública, organismo público o null si es privada. */
-  publica: 'empresa' | 'organismo' | null
-  /** Administración con menos de la mitad del capital, como «SEPI, 10 %». */
-  participacion_publica: string | null
-}
-export interface Resumen extends Distintivos {
-  empresa: string
-  nombre: string
-  fecha: string
-  riesgo: Riesgo
-  resumen: string
+export interface Ficha {
   titulo: string
-  datos: string
-  /** Día en que hay que volver a mirar el caso, o null si el alcance está claro. */
-  revisar: string | null
-}
-export interface Brecha extends Resumen {
-  hechos: string
-  respuesta: string
-  consejo: string
-  revision: string
-  fuentes: [string, string][]
-}
-export interface Sancion {
+  entidade: string
+  setor: string
+  data: string
+  risco: string
+  certeza: string
+  dados: string[]
+  factos: string
+  impacto: string
   empresa: string
-  fecha: string
-  autoridad: string
-  /** Una resolución es un procedimiento cuyo resultado no recoge la ficha. */
-  tipo: 'multa' | 'infraccion' | 'apercibimiento' | 'resolucion'
-  /** Multa fijada, en euros, o null si no consta. */
-  importe: number | null
-  /** Lo que se pagó con las reducciones, si consta. */
-  pagado: number | null
-  nota: string | null
-  expediente: string | null
-  url: string | null
+  utilizador: string
+  agora: string
+  fontes: string[]
+  canal: string
 }
-/** Certificado de seguridad vigente cuando ocurrió el incidente. */
-export interface Certificacion {
-  empresa: string
-  fecha: string
-  norma: 'ENS' | 'ISO 27001'
-  /** Solo en el ENS. */
-  categoria: 'BÁSICA' | 'MEDIA' | 'ALTA' | null
-  /** Proveedor o filial con el certificado, o null si es la propia entidad. */
-  titular: string | null
-  desde: string
-  hasta: string | null
-  /** Día o mes del incidente. Si no consta, el de su detección o publicación, según `hito`. */
-  momento: string
-  hito: 'Ataque' | 'Incidente' | 'Se detectó' | 'Se conoció'
-  cubre: string
-  /** Si se sabe que el certificado incluía lo atacado. */
-  incluia: 'Sí' | 'No consta' | 'No lo menciona'
-  nota: string
-  url: string
-}
-export interface Empresa extends Distintivos {
+export interface Publicacao extends Ficha {
   id: string
-  nombre: string
-  brechas: number
-  ultima: string
+  publicada: string
 }
+export class ErroEditorial extends Error {}
 
-/** Casos que destaca la portada: los de mayor riesgo entre los más recientes. */
-export const graves = { riesgos: ['Muy alto', 'Alto'], dias: 30, cantidad: 4 } as const
-
-export const slug = (b: Pick<Resumen, 'empresa' | 'fecha'>) => b.empresa + '-' + b.fecha
-export const original = (id: string) => '/logos/' + id + '.png'
-export const miniatura = (id: string) => '/logos/' + id + '.avif'
-// Crear un formateador cuesta más que usarlo, y cada lista escribe cientos de fechas.
-const formato = (month: 'short' | 'long', locale = 'es-ES') =>
-  new Intl.DateTimeFormat(locale, { timeZone: 'UTC', day: 'numeric', month, year: 'numeric' })
-// PURE los deja fuera del JavaScript del buscador, que no escribe fechas.
-const largo = /* @__PURE__ */ formato('long')
-const corto = /* @__PURE__ */ formato('short')
-const llarg = /* @__PURE__ */ formato('long', 'ca-ES')
-// Algunos motores incluyen «de» y «del» incluso en el formato corto. Evitamos que
-// una misma fecha cambie al filtrar o se desborde de la columna.
-const mesos = [
-  'gen.',
-  'febr.',
-  'març',
-  'abr.',
-  'maig',
-  'juny',
-  'jul.',
-  'ag.',
-  'set.',
-  'oct.',
-  'nov.',
-  'des.',
-]
-export const fecha = (iso: string, corta = false, ca = false) => {
-  if (ca && corta) {
-    const [anyo, mes, dia] = iso.split('-')
-    return Number(dia) + ' ' + mesos[Number(mes) - 1] + ' ' + anyo
+const formato = (month: 'short' | 'long') =>
+  new Intl.DateTimeFormat('pt-PT', { timeZone: 'UTC', day: 'numeric', month, year: 'numeric' })
+const longo = formato('long'),
+  curto = formato('short')
+export const fecha = (iso: string, curta = false) =>
+  (curta ? curto : longo).format(new Date(iso)).replaceAll(' de ', curta ? ' ' : ' de ')
+export const instante = (iso: string) =>
+  new Date(iso).toLocaleString('pt-PT', {
+    timeZone: 'Europe/Lisbon',
+    dateStyle: 'short',
+    timeStyle: 'short',
+  })
+export const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
+export const dominio = (url: string) => new URL(url).hostname.replace(/^www\./, '')
+export const unica = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b, 'pt-PT'))
+export function identificador(nome: string) {
+  return (
+    normalizar(nome)
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 55) || 'entidade'
+  )
+}
+export function lerFicha(form: URLSearchParams): Ficha {
+  const campo = (nome: string) => (form.get(nome) ?? '').trim().replace(/\r\n?/g, '\n')
+  const lista = (nome: string, sep: RegExp) => [
+    ...new Set(
+      campo(nome)
+        .split(sep)
+        .map((x) => x.trim())
+        .filter(Boolean),
+    ),
+  ]
+  return {
+    titulo: campo('titulo'),
+    entidade: campo('entidade'),
+    setor: campo('setor'),
+    data: campo('data'),
+    risco: campo('risco'),
+    certeza: campo('certeza'),
+    dados: lista('dados', /[,\n]/),
+    factos: campo('factos'),
+    impacto: campo('impacto'),
+    empresa: campo('empresa'),
+    utilizador: campo('utilizador'),
+    agora: campo('agora'),
+    fontes: lista('fontes', /\n/),
+    canal: campo('canal'),
   }
-  const formato = ca ? llarg : corta ? corto : largo
-  return formato.format(new Date(iso))
+}
+function ligacao(url: string) {
+  try {
+    enlaceWeb(url)
+    const u = new URL(url)
+    if (
+      !/^https:\/\//i.test(url) ||
+      /[\s\\]/.test(url) ||
+      url.length > 1500 ||
+      !u.hostname.includes('.') ||
+      /^\d+\.\d+\.\d+\.\d+$/.test(u.hostname) ||
+      /\.(localhost|local|internal)$/.test(u.hostname) ||
+      u.port
+    )
+      throw new Error()
+  } catch {
+    throw new ErroEditorial(
+      'Usa uma ligação HTTPS pública sem espaços, portas ou credenciais. Coloca cada fonte numa linha.',
+    )
+  }
+}
+export function validar(f: Ficha, completa = true) {
+  const erro = (msg: string) => {
+    throw new ErroEditorial(msg)
+  }
+  if (!f.entidade || !f.titulo) erro('Indica a entidade e o título, mesmo num rascunho.')
+  if (
+    f.entidade.length > 100 ||
+    f.titulo.length > 180 ||
+    f.setor.length > 70 ||
+    [f.factos, f.impacto, f.empresa, f.utilizador, f.agora].some((x) => x.length > 4000) ||
+    f.dados.length > 20 ||
+    f.dados.some((x) => x.length > 70) ||
+    f.fontes.length > 8
+  )
+    erro('Revê o comprimento dos campos. Cada ficha aceita até 20 tipos de dados e 8 fontes.')
+  if (
+    f.data &&
+    (!/^\d{4}-\d{2}-\d{2}$/.test(f.data) ||
+      !Number.isFinite(Date.parse(f.data)) ||
+      new Date(f.data).toISOString().slice(0, 10) !== f.data ||
+      f.data > hoje())
+  )
+    erro('Indica uma data de divulgação válida, até hoje.')
+  if (f.risco && !riesgos.some((r) => r === f.risco)) erro('Seleciona um risco válido.')
+  if (f.certeza && !certezas.some((c) => c === f.certeza)) erro('Indica o grau de confirmação.')
+  f.fontes.forEach(ligacao)
+  if (f.canal) ligacao(f.canal)
+  if (!completa) return
+  if (!f.data || !f.setor || !f.risco || !f.certeza || !f.dados.length)
+    erro('Falta a data, o setor, o risco, o grau de confirmação ou a lista de dados.')
+  if (!f.factos || !f.impacto) erro('Descreve os factos e o impacto conhecido.')
+  if (!f.empresa || !f.utilizador || !f.agora)
+    erro('Inclui medidas para a organização, prevenção para os utilizadores e ações imediatas.')
+  if (!f.fontes.length) erro('É obrigatória pelo menos uma fonte pública.')
 }
 
-// La lectura de los días 1 y 11 empieza por una vocal: «l’1», «de l’11».
-export function articleData(iso: string, prep: 'de' | 'a' | '' = '') {
-  if (['01', '11'].includes(iso.slice(8, 10))) return (prep ? prep + ' ' : '') + 'l’'
-  return prep === 'de' ? 'del ' : prep === 'a' ? 'al ' : 'el '
+export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
+  const termos = palabras((p.get('q') ?? '').slice(0, 100)).slice(0, 12)
+  const coincide = contiene(termos)
+  const obter = (chave: string) => p.get(chave) || ''
+  const lista = fichas.filter(
+    (f) =>
+      (!obter('ano') || f.data.slice(0, 4) === obter('ano')) &&
+      (!obter('risco') || f.risco === obter('risco')) &&
+      (!obter('setor') || f.setor === obter('setor')) &&
+      (!obter('dados') || f.dados.includes(obter('dados'))) &&
+      coincide(normalizar([f.entidade, f.titulo, f.setor, ...f.dados].join(' '))),
+  )
+  if (obter('ordem') === 'antigas') return lista.reverse()
+  if (obter('ordem') === 'risco') {
+    const peso = (r: string) => riesgos.findIndex((x) => x === r)
+    return lista.sort((a, b) => peso(a.risco) - peso(b.risco))
+  }
+  return lista
 }
-export const avisoDel = (iso: string, ca: boolean) =>
-  ca ? 'Avís ' + articleData(iso, 'de') : 'Aviso del '

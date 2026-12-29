@@ -1,36 +1,24 @@
 ---
-import { acentos, iconosCss, icons, type IconName, type SvgIconName } from '../data/iconos'
-
+import { acentos, icons, type IconName } from '../data/iconos'
 interface Props {
   name: IconName
   size?: number
-  /** Usa el símbolo del sprite SVG de la página en lugar de repetir el trazado. */
-  sprite?: boolean
 }
-const { name, size = 18, sprite } = Astro.props
-const esCss = iconosCss.has(name)
-const acento = acentos[name as SvgIconName]
+const { name, size = 18 } = Astro.props
+const acento = acentos[name]
 ---
 
-{esCss ? (
-  <span class:list={['ic', 'ic-' + name, size !== 18 && 'ic-' + size]} aria-hidden="true" />
-) : sprite ? (
-  <svg aria-hidden="true" width={size} height={size}>
-    <use href={'#i-' + name} />
-  </svg>
-) : (
-  <svg
-    aria-hidden="true"
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="1.7"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  >
-    <path d={icons[name as SvgIconName]} />
-    {acento && <path class="acento" d={acento} />}
-  </svg>
-)}
+<svg
+  aria-hidden="true"
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.7"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d={icons[name]} />
+  {acento && <path class="acento" d={acento} />}
+</svg>

@@ -1,0 +1,123 @@
+---
+import { riesgos, certezas, hoje, type Ficha } from '../data/registro'
+const { f, versao, csrf } = Astro.props as { f: Ficha; versao: number; csrf: string }
+const campos = [
+  ['factos', 'O que aconteceu', 'Descreve o incidente e a resposta da entidade.'],
+  ['impacto', 'Impacto e incerteza', 'Distingue o que foi confirmado do que continua em análise.'],
+  ['empresa', 'Prevenção para a organização', 'Que medidas poderiam ter evitado ou limitado este incidente?'],
+  ['utilizador', 'Prevenção para os utilizadores', 'Que cuidados podem reduzir o risco para as pessoas?'],
+  ['agora', 'O que fazer agora', 'Indica ações imediatas para quem possa ter sido afetado.'],
+] as const
+---
+
+<form method="post" class="editor stack">
+  <input type="hidden" name="versao" value={versao} />
+  <input type="hidden" name="acao" value="guardar" />
+  <input type="hidden" name="csrf" value={csrf} />
+  <div class="box stack">
+    <h2>Identificação</h2>
+    <p class="fine muted">
+      Para guardar um rascunho basta preencher a entidade e o título. Usa apenas informação pública e sem
+      dados pessoais de vítimas.
+    </p>
+    <div class="pair">
+      <label>
+        Entidade
+        <input name="entidade" required value={f.entidade} maxlength="100" />
+      </label>
+      <label>
+        Setor
+        <input name="setor" value={f.setor} maxlength="70" placeholder="Ex. Saúde" list="setores" />
+      </label>
+      <datalist id="setores">
+        {[
+          'Administração pública',
+          'Água e ambiente',
+          'Educação',
+          'Finanças',
+          'Logística',
+          'Retalho',
+          'Saúde',
+          'Tecnologia',
+          'Telecomunicações',
+          'Transportes',
+        ].map((s) => (
+          <option value={s} />
+        ))}
+      </datalist>
+    </div>
+    <label>
+      Título
+      <input name="titulo" required value={f.titulo} maxlength="180" />
+    </label>
+    <div class="trio">
+      <label>
+        Data de divulgação
+        <input type="date" name="data" value={f.data} max={hoje()} />
+      </label>
+      <label>
+        Risco estimado
+        <select name="risco">
+          <option value="">Selecionar</option>
+          {riesgos.map((r) => (
+            <option selected={r === f.risco}>{r}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Confirmação
+        <select name="certeza">
+          <option value="">Selecionar</option>
+          {certezas.map((c) => (
+            <option selected={c === f.certeza}>{c}</option>
+          ))}
+        </select>
+      </label>
+    </div>
+    <label>
+      Tipos de dados, separados por vírgula
+      <input
+        name="dados"
+        value={f.dados.join(', ')}
+        maxlength="1500"
+        placeholder="Email, Telefone, NIF ou Dados por especificar"
+      />
+    </label>
+  </div>
+  <div class="box stack">
+    <h2>Notícia e recomendações</h2>
+    <p class="fine muted">
+      Nas recomendações, escreve uma medida por linha. Evita atribuir causas que as fontes não confirmam.
+    </p>
+    {campos.map(([nome, label, ajuda]) => (
+      <label>
+        {label}
+        <textarea name={nome} rows="4" maxlength="4000" placeholder={ajuda}>{f[nome]}</textarea>
+      </label>
+    ))}
+  </div>
+  <div class="box stack">
+    <h2>Verificação de fontes</h2>
+    <label>
+      Fontes públicas em HTTPS, uma por linha (até 8)
+      <textarea
+        rows="3"
+        name="fontes"
+        maxlength="12008"
+        placeholder="https://…"
+      >{f.fontes.join('\n')}</textarea>
+    </label>
+    <label>
+      Canal oficial da entidade (opcional)
+      <input type="url" name="canal" value={f.canal} maxlength="1500" placeholder="https://…" />
+    </label>
+    <p class="fine muted">
+      Escolhe a página de apoio, o aviso da entidade ou uma página oficial de verificação. A ligação ao Have I
+      Been Pwned aparece sempre.
+    </p>
+  </div>
+  <div class="between">
+    <button class="btn primary">Guardar rascunho</button>
+    <a href={versao ? Astro.url.pathname : '/admin'}>Cancelar</a>
+  </div>
+</form>

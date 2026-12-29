@@ -1,0 +1,80 @@
+---
+import Layout from '../../components/Layout.astro'
+import Icon from '../../components/Icon.astro'
+import { base } from '../../server/db'
+import { painel } from '../../server/editorial'
+import { estados, instante } from '../../data/registro'
+import { normalizar } from '../../data/busqueda'
+if (!Astro.locals.sessao) return Astro.redirect('/admin/entrar')
+const todas = painel(base())
+const estado = Astro.url.searchParams.get('estado') || ''
+const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 100)
+const lista = todas.filter(
+  (r) =>
+    (!estado || estado === r.estado) &&
+    normalizar(r.trabalho.entidade + ' ' + r.trabalho.titulo).includes(normalizar(q)),
+)
+---
+
+<Layout title="Painel editorial">
+  <section class="subpage">
+    <div class="overline">
+      <Icon name="candado" /> Backoffice · {Astro.locals.sessao.conta}
+    </div>
+    <div class="between">
+      <h1>Notícias</h1>
+      <a class="btn primary" href="/admin/nova">
+        <Icon name="mais" />
+        Nova notícia
+      </a>
+    </div>
+    <form method="get" class="filters admin-filters">
+      <label class="search">
+        <Icon name="pesquisar" />
+        <input
+          aria-label="Pesquisar notícias"
+          type="search"
+          name="q"
+          value={q}
+          placeholder="Entidade ou título"
+          maxlength="100"
+        />
+      </label>
+      <select aria-label="Estado" name="estado">
+        <option value="">Todos os estados ({todas.length})</option>
+        {estados.map((e) => (
+          <option value={e} selected={e === estado}>
+            {e} ({todas.filter((f) => f.estado === e).length})
+          </option>
+        ))}
+      </select>
+      <button class="btn ink">Filtrar</button>
+    </form>
+    {(q || estado) && (
+      <a class="back" href="/admin">
+        Limpar filtros
+      </a>
+    )}
+    {lista.map((r) => (
+      <a class="case-link admin-item" href={'/admin/' + r.id}>
+        <span class="admin-title">
+          <b>{r.trabalho.entidade}</b>
+          {r.trabalho.titulo}
+        </span>
+        <span>
+          <span class="status">{r.estado}</span>
+          {r.publicada && r.estado !== 'Publicada' && <small>Versão anterior visível</small>}
+        </span>
+        <small>{instante(r.atualizada)}</small>
+        <Icon name="direita" />
+      </a>
+    ))}
+    {!lista.length && (
+      <div class="empty">
+        {todas.length
+          ? 'Não há resultados para estes filtros.'
+          : 'Ainda não há notícias. Cria o primeiro rascunho.'}
+      </div>
+    )}
+  </section>
+</Layout>

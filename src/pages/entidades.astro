@@ -1,0 +1,41 @@
+---
+import Layout from '../components/Layout.astro'
+import Entidade from '../components/Entidade.astro'
+import Icon from '../components/Icon.astro'
+import { base } from '../server/db'
+import { publicadas } from '../server/editorial'
+import { fecha, unica } from '../data/registro'
+const lista = publicadas(base())
+const nomes = unica(lista.map((f) => f.entidade))
+const grupos = Map.groupBy(lista, (f) => f.entidade)
+---
+
+<Layout title="Entidades">
+  <section class="subpage">
+    <div class="overline">Diretório</div>
+    <h1>Entidades</h1>
+    <p class="intro">Histórico por organização, com a divulgação mais recente em primeiro lugar.</p>
+    {nomes.length === 0 && <div class="empty">Ainda não há entidades publicadas.</div>}
+    <div class="directory">
+      {nomes.map((nome) => (
+        <section class="box">
+          <h3>
+            <Entidade nome={nome} />
+            {nome}
+          </h3>
+          {grupos.get(nome)!.map((f) => (
+            <a class="case-link" href={'/brecha/' + f.id}>
+              <span>
+                <small>
+                  {fecha(f.data, true)} · {f.setor}
+                </small>
+                {f.titulo}
+              </span>
+              <Icon name="direita" />
+            </a>
+          ))}
+        </section>
+      ))}
+    </div>
+  </section>
+</Layout>

@@ -1,0 +1,25 @@
+---
+import { identificador } from '../data/registro'
+const { nome } = Astro.props as { nome: string }
+const id = identificador(nome)
+const mapa: Record<string, string> = {
+  'dominios-pt': 'D.',
+  'universidade-da-madeira': 'UMa',
+  epal: 'EPAL',
+  worten: 'W',
+  ctt: 'ctt',
+  'tap-air-portugal': 'TAP',
+}
+const letras =
+  mapa[id] ||
+  nome
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p.charAt(0))
+    .join('')
+    .toUpperCase()
+---
+
+<span class={'ent-symbol e-' + id} aria-hidden="true">
+  {letras}
+</span>
