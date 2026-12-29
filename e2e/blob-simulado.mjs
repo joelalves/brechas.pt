@@ -17,9 +17,18 @@ export async function get(caminho, opcoes) {
   assert.equal(opcoes.useCache, false)
   if (falha === 'leitura') throw Error('Indisponível')
   if (!dados) return null
-  const etag = String(versao)
+  const etag = `"leitura-${versao}"`
+  if (falha === 'entre-leituras' && opcoes.ifNoneMatch) {
+    return { statusCode: 200, stream: new Response('outra edição').body, blob: { etag: 'outra' } }
+  }
   if (opcoes.ifNoneMatch === etag) return { statusCode: 304, stream: null, blob: { etag } }
   return { statusCode: 200, stream: new Response(dados).body, blob: { etag, size: dados.length } }
+}
+
+export async function head(caminho) {
+  assert.equal(caminho, 'brechas-pt/registo-v1.sqlite')
+  assert.ok(dados)
+  return { etag: String(versao) }
 }
 
 export async function put(caminho, buffer, opcoes) {
@@ -32,5 +41,6 @@ export async function put(caminho, buffer, opcoes) {
   if (falha === 'concorrencia') throw new BlobPreconditionFailedError()
   dados = Buffer.from(buffer)
   versao++
+  if (falha === 'resposta-perdida') throw new BlobPreconditionFailedError()
   return { etag: String(versao) }
 }

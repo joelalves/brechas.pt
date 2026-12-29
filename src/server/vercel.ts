@@ -1,4 +1,4 @@
-import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
+import { get, head, put, BlobPreconditionFailedError } from '@vercel/blob'
 import { abrir, type Base } from './db.ts'
 import { criar, publicadas } from './editorial.ts'
 import { sincronizarEditor } from './auth.ts'
@@ -59,11 +59,27 @@ export async function consultar(): Promise<Publicacao[]> {
   }
 }
 
-async function guardar(db: Base, etag?: string) {
-  const dados = db.serialize()
+type Leitura = { etag: string; dados: Uint8Array }
+
+// O ETag HTTP da descarga pode ter uma representação diferente da usada pela
+// API de escrita. Confirma a mesma versão antes de usar a condição de head().
+async function versaoDeEscrita(anterior: Leitura) {
+  const { etag } = await head(ficheiro)
+  if (!etag) throw new Indisponivel()
+  if (etag !== anterior.etag) {
+    const atual = await obter(anterior.etag)
+    if (!atual || (atual.statusCode !== 304 && !Buffer.from(atual.dados).equals(anterior.dados)))
+      throw new Conflito()
+  }
+  return etag
+}
+
+async function guardar(db: Base, anterior?: Leitura) {
+  const dados = Buffer.from(db.serialize())
   if (dados.byteLength > maximo) throw new Indisponivel()
   try {
-    await put(ficheiro, Buffer.from(dados), {
+    const etag = anterior && (await versaoDeEscrita(anterior))
+    await put(ficheiro, dados, {
       access: 'private',
       contentType: 'application/octet-stream',
       addRandomSuffix: false,
@@ -72,6 +88,14 @@ async function guardar(db: Base, etag?: string) {
     })
     cache = undefined
   } catch (e) {
+    if (e instanceof Conflito) throw e
+    // O SDK pode repetir um pedido cuja primeira resposta se perdeu. Só
+    // reconhece o sucesso se a imagem completa já estiver guardada.
+    const confirmado = await obter().catch(() => null)
+    if (confirmado?.statusCode === 200 && dados.equals(confirmado.dados)) {
+      cache = undefined
+      return
+    }
     if (e instanceof BlobPreconditionFailedError) throw new Conflito()
     throw new Indisponivel()
   }
@@ -92,7 +116,7 @@ export async function abrirEdicao(segredo: string) {
     return {
       db,
       async confirmar() {
-        if (alteracoes() !== inicio) await guardar(db, atual?.etag)
+        if (alteracoes() !== inicio) await guardar(db, atual ?? undefined)
       },
     }
   } catch (e) {

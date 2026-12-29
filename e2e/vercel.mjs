@@ -91,6 +91,8 @@ test('função Astro da Vercel', async (t) => {
   })
   await t.test('conflitos e falhas de persistência não são confirmados ao editor', async () => {
     const antes = revisao()
+    simular('entre-leituras')
+    assert.equal((await pedido(url, { acao: 'rever', versao: 1 })).status, 409)
     simular('concorrencia')
     assert.equal((await pedido(url, { acao: 'rever', versao: 1 })).status, 409)
     simular('escrita')
@@ -118,6 +120,18 @@ test('função Astro da Vercel', async (t) => {
     assert.equal(revisao(), antes)
     assert.equal((await pedido(url, { acao: 'retirar', versao: 4, motivo: 'Correção' })).status, 303)
     assert.equal((await pedido(publica)).status, 404)
+  })
+  await t.test('uma saída já gravada revoga a sessão mesmo que se perca a resposta da escrita', async () => {
+    const antes = revisao()
+    simular('resposta-perdida')
+    assert.equal((await pedido('/admin/sair', {})).status, 303)
+    simular('')
+    assert.equal(revisao(), antes + 1)
+    assert.equal((await pedido('/admin')).status, 302)
+    const resp = await entrar()
+    assert.equal(resp.status, 303)
+    cookie = resp.headers.get('set-cookie').split(';')[0]
+    assert.equal((await pedido('/admin')).status, 200)
   })
   await t.test(
     'a substituição da palavra-passe revoga sessões e a falta de configuração bloqueia a edição',
