@@ -40,8 +40,12 @@ export const POST: APIRoute = async ({ request, locals: { log } }) => {
   try {
     const r = await executarRecolha(log, hora)
     if (typeof r === 'string') return responder(200, { estado: r, publicadas: 0, atualizadas: 0 })
-    // O consumo de tokens fica nos registos e no histórico privado do painel.
-    return responder(r.fontes.every((f) => f.falhou) ? 503 : 200, r.ia ? { ...r, ia: resumoIA(r.ia) } : r)
+    // O consumo e os motivos das pendências ficam nos logs e no painel privado.
+    return responder(r.fontes.every((f) => f.falhou) ? 503 : 200, {
+      ...r,
+      ia: r.ia && resumoIA(r.ia),
+      triagemPistas: r.triagemPistas && { ...r.triagemPistas, motivos: undefined },
+    })
   } catch (e) {
     return responder(e instanceof Conflito ? 409 : 503, { erro: 'Não foi possível concluir a recolha.' })
   }

@@ -588,7 +588,9 @@ test('função Astro da Vercel', async (t) => {
           ? new Response(indices.get(url))
           : !enderecos.has(url)
             ? new Response(
-                '<article><p>Texto sem informação nova sobre um incidente de segurança ou empresa.</p></article>',
+                url === 'https://w3.cinel.pt/incidente-de-seguranca/'
+                  ? '<main><article><div class="entry-content"><p>O comunicado do CINEL não tem informação adicional sobre o incidente.</p></div></article></main>'
+                  : '<article><p>Texto sem informação nova sobre um incidente de segurança ou empresa.</p></article>',
               )
             : url.includes('hn.algolia.com')
               ? Response.json({ hits: [] })

@@ -132,6 +132,7 @@ test('o CNCS pode ter mais de 250 entradas antigas antes do comunicado relevante
 test('cada RTP usa o endereço atual. O mapa da IT Insight só admite notícias do editor', async (t) => {
   assert.equal(indice('F52'), 'https://madeira.rtp.pt/')
   assert.equal(indice('F53'), 'https://acores.rtp.pt/')
+  const mapa = { ...fonte('F51'), indice: 'https://www.itinsight.pt/sitemap-news.xml', formato: 'Sitemap' }
   const noticia = (u: string) =>
     '<url><loc>' +
     u +
@@ -140,7 +141,7 @@ test('cada RTP usa o endereço atual. O mapa da IT Insight só admite notícias 
     '</news:publication_date><news:title>Ciberataques em Portugal</news:title></news:news></url>'
   const artigo = 'https://www.itinsight.pt/news/artigo'
   const pedidos = rede(t, (u) => {
-    if (u === indice('F51'))
+    if (u === mapa.indice)
       return new Response(
         '<urlset>' + noticia(artigo) + noticia('https://outro.pt/news/artigo') + '</urlset>',
       )
@@ -151,7 +152,7 @@ test('cada RTP usa o endereço atual. O mapa da IT Insight só admite notícias 
       )
     return new Response('<a href="/noticias/artigo">Ciberataque em Portugal</a>')
   })
-  const r = await observar([], new Map(), agora, ['F51', 'F52', 'F53'].map(fonte))
+  const r = await observar([], new Map(), agora, [mapa, fonte('F52'), fonte('F53')])
   assert.equal(pedidos.length, 6)
   assert.ok(!pedidos.some((u) => u.includes('outro.pt')))
   assert.equal(r.resultados[0].incompletas, 1)

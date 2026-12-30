@@ -42,6 +42,8 @@ export interface Resultado {
   falhou: boolean
   falha?: Falha
   apenasVideos?: boolean
+  indicesDiario?: number
+  retomarEm?: number
   pistas?: Pista[]
   estrangeiras?: string[]
 }
@@ -57,6 +59,11 @@ const formatos = {
       link: 'link',
       comments: 'comments',
     },
+  },
+  ArtigosRSS: {
+    raiz: 'rss/channel',
+    item: 'item',
+    campos: { title: 'title', pubDate: 'pubDate', link: 'link', 'content:encoded': 'html' },
   },
   Sitemap: {
     raiz: 'urlset',
@@ -76,7 +83,7 @@ const formatos = {
   },
 } as const
 
-type Entrada = Item & { canal?: string; video?: string }
+type Entrada = Item & { canal?: string; video?: string; html?: string }
 export function lerXml(xml: string, formato: keyof typeof formatos, limite = 250) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error('XML com declaração externa')
   const { raiz, item, campos } = formatos[formato]
@@ -102,7 +109,8 @@ export function lerXml(xml: string, formato: keyof typeof formatos, limite = 250
     const nome = pilha.slice(nivel).join('/')
     if (!Object.hasOwn(campos, nome)) return
     const k = (campos as Record<string, keyof Entrada>)[nome]
-    atual[k] = ((atual[k] ?? '') + texto).slice(0, 4000)
+    const max = k === 'html' ? 65_536 : 4000
+    if ((atual[k]?.length ?? 0) < max) atual[k] = ((atual[k] ?? '') + texto).slice(0, max)
   }
   p.onclosetag = (nome) => {
     if (atual && nome === item && pilha.length === nivel) {

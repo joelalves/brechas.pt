@@ -34,11 +34,13 @@ type CanalPistas = (typeof canaisPistas)[number]
 export type GrupoPistas = CanalPistas['grupo']
 export type Pista = { id: string; titulo: string; data: string; fonte: string; artigo?: string }
 export type PistaPendente = Pista & { canal?: string }
+export type MotivoPendente = 'revisao_editorial' | 'aguarda_confirmacao' | 'fonte_indisponivel' | 'adiada'
 export type PlanoPistas = {
   emLeitura: Set<string>
   analisadas: Set<string>
   irrelevantes: Set<string>
   semNovidade: Map<string, { ficha: string; versao: number }>
+  motivos?: Map<string, MotivoPendente>
 }
 export type TriagemPistas = {
   analisadas: number
@@ -47,6 +49,7 @@ export type TriagemPistas = {
   associadas: number
   semNovidade: number
   irrelevantes: number
+  motivos?: Record<MotivoPendente, number>
 }
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32)
 export const idPublica = (url: string) => 'pt-' + hash(url)
@@ -208,7 +211,7 @@ export function filaPistas(db: Base) {
 // numa versão da ficha que tenha mudado enquanto o leitor consultava os canais.
 export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): TriagemPistas {
   const analisadas = new Set<string>()
-  const resumo = {
+  const resumo: TriagemPistas = {
     analisadas: 0,
     arquivadas: 0,
     pendentes: 0,
@@ -263,6 +266,19 @@ export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): Tri
             : undefined
     if (!motivo) {
       resumo.pendentes++
+      // Só contar as pistas que continuam abertas no fim da transação. As
+      // chaves e o conteúdo da fila privada nunca passam para o relatório.
+      if (plano.motivos) {
+        const motivos = (resumo.motivos ??= {
+          revisao_editorial: 0,
+          aguarda_confirmacao: 0,
+          fonte_indisponivel: 0,
+          adiada: 0,
+        })
+        const causa = plano.motivos.get(id)
+        if (causa && Object.hasOwn(motivos, causa)) motivos[causa]++
+        else motivos.revisao_editorial++
+      }
       continue
     }
     if (encerrar.run(id).changes) {

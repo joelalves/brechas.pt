@@ -384,7 +384,11 @@
       "configurada": false,
       "url": "https://www.tribunalconstitucional.pt/tc/acordaos/",
       "uso": "Verificar o alcance da decisão e se resolveu a questão de fundo.",
-      "teste": "Índice público de acórdãos. Verificar a acessibilidade a partir da produção.",
+      "teste": "Se a ligação ao tribunal falhar, consultar apenas os sumários dos acórdãos do TC publicados no Diário da República.",
+      "indicesReserva": [
+        "https://files.diariodarepublica.pt/rss/serie1-html.xml",
+        "https://files.diariodarepublica.pt/rss/serie2%26parte%3Dd-html.xml"
+      ],
       "ativa": true
     },
     {
@@ -623,13 +627,13 @@
       "nome": "IT Insight",
       "grupo": "Portugal",
       "tipo": "Imprensa",
-      "formato": "Sitemap",
+      "formato": "RSS",
       "configurada": false,
       "url": "https://www.itinsight.pt/",
       "uso": "Setor tecnológico, fornecedores e declarações empresariais. Se o índice escrito falhar, o canal oficial de vídeos só permite recolher pistas.",
-      "teste": "Mapa de notícias do editor com título e data de publicação.",
+      "teste": "RSS oficial com títulos, datas e sumários, com canal de vídeos em reserva.",
       "ativa": true,
-      "indice": "https://www.itinsight.pt/sitemap-news.xml",
+      "indice": "https://www.itinsight.pt/news/rss",
       "videos": "https://www.youtube.com/feeds/videos.xml?channel_id=UCQqsU8BAlLwhQp0qZZraWfg"
     },
     {

@@ -77,6 +77,18 @@ Se a leitura automática não identificar um seguimento, abre a ficha no backoff
 
 O painel mostra os dez últimos resultados e a base conserva trinta. Se todas as fontes falharem, o serviço guarda o relatório e devolve 503. Uma falha parcial fica visível no painel e nos logs. Verifica as decisões e os avisos em falta nas fontes originais. A coleção não é exaustiva.
 
+### Diagnóstico de fontes e de pistas
+
+No painel, abrir **Ligações por domínio** e anotar o identificador da ronda. Nos logs de produção da Vercel, filtrar por esse identificador e conferir o evento final `recolha` com `gravacao=confirmada`. Distinguir as falhas de cada pedido das fontes totalmente indisponíveis. Uma segunda tentativa pode ter recuperado o conteúdo. Os eventos `recolha.noticia` só são emitidos para alterações confirmadas.
+
+- F09 usa o conteúdo integral distribuído no RSS do editor. Nos dois seguimentos históricos de Metro Mondego e SMAS de Sintra, a consulta do arquivo por tema exige uma única correspondência exata com o endereço original. Não envia títulos ou pesquisas do painel ao editor.
+- F31 mantém o índice do tribunal como primeira escolha. Se falhar, as séries I e II-D do Diário da República complementam a consulta com sumários do Tribunal Constitucional. O número, o ano, a série e o endereço têm de coincidir. A cobertura continua parcial. Nenhum texto judicial é enviado ao modelo.
+- F51 usa o RSS de notícias da IT Insight. Se falhar, os vídeos apenas permitem sinalizar pistas. F66 admite uma segunda tentativa se a ligação for interrompida ou expirar. Os comunicados são lidos através do RSS do CNCS, sem abrir endereços indicados por pistas privadas.
+- F57 respeita o período de espera HTTP 429 em todas as rondas, inclusive nas manuais. Sem `Retry-After`, a espera desta fonte é de seis horas. O campo `retomar_apos` indica o fim da pausa em UTC. A retoma efetiva ocorre na primeira recolha posterior. Não simular disponibilidade enquanto o editor recusar os pedidos.
+- Os leitores do CINEL e do Jornal Económico isolam o bloco da notícia. O seguimento do Ministério Público do Porto usa uma correspondência fixa com o endereço canónico do comunicado, sem aceitar redirecionamentos arbitrários.
+
+O campo privado `triagemPistas.motivos` agrega apenas as pistas ainda pendentes. `revisao_editorial` requer conferência humana, `aguarda_confirmacao` indica prova ainda insuficiente, `fonte_indisponivel` indica falha de leitura e `adiada` indica trabalho a retomar. Uma decisão editorial em cache não conta como análise nova. Uma mudança no texto do comunicado permite repetir a análise. A ausência de provas de exposição não basta para publicar uma fuga de dados.
+
 ### Arquivo e estatísticas
 
 A primeira recolha inclui também o [arquivo histórico](../src/server/arquivo.ts). Se a base já tiver uma recolha, o servidor aplica a edição à cópia em memória para apresentar as mesmas fichas no portal e na área editorial. A leitura pública não grava no Blob. A próxima gravação editorial ou recolha confirma a edição com a verificação de versão habitual. A origem, a entidade e a data ajudam a identificar duplicados. Os identificadores das fichas históricas são estáveis e as retiradas e correções mantêm-se nas execuções seguintes.

@@ -1,4 +1,5 @@
 import type { Resultado } from './fontes.ts'
+import { urlSeguimento } from './seguimentos.ts'
 
 export type Falha =
   | 'rede'
@@ -29,6 +30,7 @@ export type Ligacao = {
   resposta_ms: number | null
   duracao_ms: number
   estado: 'ok' | 'inalterada' | 'falha'
+  entradas?: number
   motivo?: Falha
   aguardarMs?: number
 }
@@ -135,7 +137,8 @@ export async function consultar(
   }
   let leu = false
   try {
-    const corpo = await descarregar(destino, (status, aguardarMs) => {
+    const alvo = operacao === 'seguimento' ? { ...destino, url: urlSeguimento(destino.url) } : destino
+    const corpo = await descarregar(alvo, (status, aguardarMs) => {
       if (aguardarMs) ligacao.aguardarMs = aguardarMs
       ligacao.status = status
       ligacao.resposta_ms = decorrido()

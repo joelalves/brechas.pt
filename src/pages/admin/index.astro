@@ -35,7 +35,27 @@ const avisos = {
   limite_excedido: 'A imagem excede o limite de gravação.',
 }
 const triagem = ultima?.triagemPistas
+function cobertura(f: Relatorio['fontes'][number]) {
+  const acesso = f.id ? ultima?.acessos?.[f.id] : undefined
+  if (acesso?.retomarApos) return 'limite HTTP 429, retoma após ' + instante(acesso.retomarApos)
+  if (acesso?.indicesDiario)
+    return 'cobertura parcial pelo Diário da República · ' + quantidade(f.lidas, 'acórdão')
+  if (acesso?.apenasVideos) return 'apenas vídeos do canal oficial'
+  return 'indisponível'
+}
 const quantidade = (n: number, forma: string) => n + ' ' + forma + (n === 1 ? '' : 's')
+function motivosPendentes(t: Relatorio['triagemPistas']) {
+  if (!t?.motivos) return ''
+  const m = t.motivos
+  return [
+    m.revisao_editorial && m.revisao_editorial + ' para revisão manual',
+    m.aguarda_confirmacao && m.aguarda_confirmacao + ' à espera de confirmação',
+    m.fonte_indisponivel && m.fonte_indisponivel + ' sem acesso à fonte',
+    m.adiada && quantidade(m.adiada, 'adiada'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
 function consumo(ia: Relatorio['ia']) {
   if (!ia) return ''
   return (
@@ -107,6 +127,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
               {quantidade(triagem.arquivadas, 'arquivada')} · {quantidade(triagem.pendentes, 'pendente')}
             </p>
           )}
+          {triagem?.motivos && <p class="fine muted">Pistas pendentes · {motivosPendentes(triagem)}</p>}
           {ultima.ia && (
             <p class="fine muted">
               Análise editorial · {ultima.ia.modelo} · {ultima.ia.analisados} artigos analisados ·{' '}
@@ -117,10 +138,10 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
           )}
           {ultima.fontes.some((f) => f.falhou) && (
             <p role="status" class="erro">
-              Falha na consulta de{' '}
+              Fontes com limitações ·{' '}
               {ultima.fontes
                 .filter((f) => f.falhou)
-                .map((f) => f.nome)
+                .map((f) => f.nome + ' (' + cobertura(f) + ')')
                 .join(', ')}
               .
             </p>
@@ -141,7 +162,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
                   {f.inalterada
                     ? 'sem alterações'
                     : f.falhou
-                      ? 'indisponível'
+                      ? cobertura(f)
                       : f.lidas +
                         (f.lidas === 1 ? ' entrada, ' : ' entradas, ') +
                         (f.pistas !== undefined
@@ -155,13 +176,14 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
             {anteriores.map((r) => (
               <p>
                 {instante(r.quando)} · {r.iniciativa} · {r.publicadas} publicadas · {r.atualizadas ?? 0}{' '}
-                atualizadas · {r.fontes.filter((f) => f.falhou).length} fontes indisponíveis
+                atualizadas · {r.fontes.filter((f) => f.falhou).length} fontes com limitações
                 {consumo(r.ia)}
                 {r.triagemPistas &&
                   ' · ' +
                     (r.triagemPistas.arquivadas === 1
                       ? '1 pista arquivada'
                       : r.triagemPistas.arquivadas + ' pistas arquivadas')}
+                {r.triagemPistas?.motivos && ' · ' + motivosPendentes(r.triagemPistas)}
               </p>
             ))}
           </details>

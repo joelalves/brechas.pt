@@ -26,6 +26,8 @@ export interface Relatorio {
   hora?: string
   dominios?: Dominio[]
   medicoes?: MedicaoFonte[]
+  // Diagnóstico das alternativas e pausas disponível apenas no histórico editorial.
+  acessos?: Record<string, { indicesDiario?: number; apenasVideos?: boolean; retomarApos?: string }>
   ronda?: string
   atualizadas?: number
   pendentes?: number
@@ -438,7 +440,19 @@ export function integrar(
     Object.defineProperty(relatorio, 'alteracoes', { value: alteracoes })
     if (relatorio.fontes.every((f) => f.falhou)) delete relatorio.hora
     const medicoes = medirFontes(resultados)
-    db.prepare('INSERT INTO recolhas(relatorio) VALUES(?)').run(JSON.stringify({ ...relatorio, medicoes }))
+    const acessos: NonNullable<Relatorio['acessos']> = {}
+    for (const f of resultados) {
+      if (!f.id || (!f.indicesDiario && !f.apenasVideos && !f.retomarEm)) continue
+      const pausa = f.retomarEm ? new Date(f.retomarEm) : undefined
+      acessos[f.id] = {
+        indicesDiario: f.indicesDiario,
+        apenasVideos: f.apenasVideos,
+        retomarApos: pausa && Number.isFinite(pausa.getTime()) ? pausa.toISOString() : undefined,
+      }
+    }
+    db.prepare('INSERT INTO recolhas(relatorio) VALUES(?)').run(
+      JSON.stringify({ ...relatorio, medicoes, acessos: Object.keys(acessos).length ? acessos : undefined }),
+    )
     db.exec('DELETE FROM recolhas WHERE id NOT IN (SELECT id FROM recolhas ORDER BY id DESC LIMIT 30)')
     return relatorio
   })

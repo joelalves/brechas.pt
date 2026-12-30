@@ -4,14 +4,21 @@ import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { fonteHoraria } from '../data/pesquisa.ts'
 import { normalizar } from '../data/busqueda.ts'
 import { identificador } from '../data/registro.ts'
+import { reservasValidas, consultarReservasTC, repetirIndiceCNCS } from './alternativas-indices.ts'
+import { arquivoRSS, artigoRSS } from './rss-editorial.ts'
+import { paragrafoSeguimento } from './seguimentos.ts'
 import { consultar, FalhaResposta, semPedido } from './ligacoes.ts'
 import { analisar, canais, lerXml, type Resultado } from './fontes.ts'
 import { assunto, cruzar, pistaPublica, prova, resumo, type Prova } from './provas.ts'
 import { avaliar, confirmarCampos, type Candidato } from './inteligencia.ts'
-import { idPublica, type PistaPendente, type PlanoPistas } from './pistas.ts'
+import { idPublica, type MotivoPendente, type PistaPendente, type PlanoPistas } from './pistas.ts'
 import type { Registo } from './editorial.ts'
 
-export type Fonte = (typeof catalogo.fontes)[number]
+export type Fonte = Omit<(typeof catalogo.fontes)[number], 'indice' | 'indicesReserva' | 'videos'> & {
+  indice?: string
+  videos?: string
+  indicesReserva?: string[]
+}
 type Referencia = { url: string; titulo: string; data: string; fonte: Fonte; ficha?: string; corpo?: string }
 export type Espera = { canal: string; url: string; data: string; chave: string; desde: number }
 export type Leitura = {
@@ -50,13 +57,19 @@ export function fontesAtivas(todas: Fonte[] = catalogo.fontes) {
     if (
       !/^F\d{2,}$/.test(f.id) ||
       ids.has(f.id) ||
+      !reservasValidas(f) ||
       (f.videos !== undefined && (!['F51', 'F66'].includes(f.id) || !canalVideo(f.videos))) ||
       (f.formato === 'Atom' && !canalVideo(urlIndice(f))) ||
       !['RSS', 'API', 'Web', 'Manual', 'Atom', 'Sitemap'].includes(f.formato) ||
       (f.ativa !== undefined && typeof f.ativa !== 'boolean')
     )
       throw Error('Catálogo inválido')
-    for (const valor of new Set([f.url, urlIndice(f), ...(f.videos ? [f.videos] : [])])) {
+    for (const valor of new Set([
+      f.url,
+      urlIndice(f),
+      ...(f.indicesReserva ?? []),
+      ...(f.videos ? [f.videos] : []),
+    ])) {
       const u = new URL(valor)
       if (
         urls.has(u.href) ||
@@ -128,7 +141,7 @@ function dataMadeira(texto: string) {
     'jan fev mar abr mai jun jul ago set out nov dez'.split(' ').indexOf(partes[2].toLowerCase()) + 1
   return dataTexto([partes[3], String(mes).padStart(2, '0'), partes[1].padStart(2, '0')].join('-'))
 }
-function pagina(html: string, lista: boolean, id = '') {
+function pagina(html: string, lista: boolean, id = '', url = '') {
   if (!/<(?:html|article|main|body|section|div|a\s|p[ >])/i.test(html)) throw new FalhaResposta('formato')
   const raiz = parse(html)
   const links: { href: string; titulo: string }[] = []
@@ -158,6 +171,14 @@ function pagina(html: string, lista: boolean, id = '') {
     if (id === 'F52' && n.name === 'span' && !tempo) tempo = dataMadeira(limpar(conteudo(n)))
     if (n.name === 'time' && !tempo) tempo = dataTexto(n.attributes.datetime ?? conteudo(n))
     if (n.name === 'h1' && !titulo) titulo = limpar(conteudo(n)).slice(0, 240)
+    const incluir = paragrafoSeguimento(n, url)
+    if (incluir !== undefined) {
+      if (incluir && principais.length < 100) {
+        const t = limpar(conteudo(n))
+        if (t.length > 20) principais.push(t)
+      }
+      return
+    }
     if (n.name !== 'p' || paragrafos.length >= 100) return
     let principal = false
     for (let pai = n.parent; pai?.type === 1; pai = pai.parent) {
@@ -198,13 +219,16 @@ const sinal = (texto: string) =>
   /\b(?:cyber[ -]?attacks?|data breaches|data leaks|ciberataques|dados de utilizadores|expoe nomes|extracao de dados|roubo de dados)\b/.test(
     normalizar(texto),
   )
-function textoRss(s: string) {
-  return limpar(s.replace(/<[^>]*>/g, ' '))
+function textoRss(s: string, cncs = false) {
+  // Algumas entradas do CNCS contêm HTML previamente escapado dentro de CDATA.
+  // Descodificar apenas texto, nunca o endereço nem instruções vindas do artigo.
+  const valor = cncs ? decodeHTML(s) : s
+  return limpar(valor.replace(/<[^>]*>/g, ' '))
 }
 const maxArtigos = 96
-function selecionar(f: Fonte, texto: string, agora: number, r: Resultado) {
+function selecionar(f: Fonte, texto: string, agora: number, r: Resultado, retomas?: Set<string>) {
   const lista: Referencia[] = []
-  function adicionar(href: string, titulo: string, data: string) {
+  function adicionar(href: string, titulo: string, data: string, html?: string) {
     if (!titulo || titulo.includes('@') || !relevante(titulo)) return
     const url = endereco(href, f.url)
     if (!url) return
@@ -217,12 +241,17 @@ function selecionar(f: Fonte, texto: string, agora: number, r: Resultado) {
         data || new Date(agora).toISOString().slice(0, 10),
         'Verificar possível incidente em Portugal',
       )
-    } else lista.push({ url, titulo, data, fonte: f })
+    } else {
+      // Quando o editor publica o artigo completo, não repetir o pedido ao site.
+      const corpo = html && /<p[ >]/i.test(html) ? pagina(html, false, f.id, url).corpo : ''
+      lista.push({ url, titulo, data, fonte: f, ...(corpo.length >= 50 && { corpo }) })
+    }
   }
   if (f.formato === 'RSS' || f.formato === 'Sitemap' || f.formato === 'Atom') {
     // O CNCS intercala notícias recentes com um arquivo em ordem crescente.
     // O corpo do pedido está limitado antes de chegar ao analisador XML.
-    const itens = lerXml(texto, f.formato, f.id === 'F66' && f.formato === 'RSS' ? Infinity : 250)
+    const formato = f.id === 'F09' && f.formato === 'RSS' ? 'ArtigosRSS' : f.formato
+    const itens = lerXml(texto, formato, f.id === 'F66' && f.formato === 'RSS' ? Infinity : 250)
     const canal = f.formato === 'Atom' ? canalVideo(urlIndice(f)) : undefined
     if (f.formato === 'Atom' && (!canal || (itens.length && !itens.some((i) => i.canal === canal))))
       throw new FalhaResposta('formato')
@@ -233,15 +262,15 @@ function selecionar(f: Fonte, texto: string, agora: number, r: Resultado) {
       const semData = !i.pubDate.trim() && (f.id === 'F43' || f.id === 'F57')
       if (!semData && (!Number.isFinite(ms) || ms > agora || agora - ms > 30 * dia)) continue
       const data = semData ? hoje : local(ms)
-      const titulo = textoRss(i.title)
+      const titulo = textoRss(i.title, f.id === 'F66')
       if (!titulo || titulo.includes('@')) continue
       if (!f.indice || (!apenasIndice.has(f.id) && f.id !== 'F51')) {
-        adicionar(i.link.trim(), titulo, data)
+        adicionar(i.link.trim(), titulo, data, i.html)
         continue
       }
-      const corpo = textoRss(i.description)
+      const corpo = textoRss(i.description, f.id === 'F66')
       const total = titulo + ' ' + corpo
-      if (!sinal(total)) continue
+      if (!sinal(total) && !(f.id === 'F66' && retomas?.has(i.link.trim()))) continue
       if (f.formato === 'Atom') {
         // Só o Atom do canal oficial. Não seguimos os links nem abrimos os vídeos.
         if (i.canal === canal && /^[a-zA-Z0-9_-]{11}$/.test(i.video ?? ''))
@@ -374,8 +403,28 @@ export async function observar(
     const pausa = m.aguardarMs ?? (r.id === 'F57' ? 6 : 2) * 3600000
     m.aguardarMs = pausa
     const retomarEm = Math.max(agora + pausa, pausas.get(m.dominio)?.retomarEm ?? 0)
+    r.retomarEm = retomarEm
     pausas.set(m.dominio, { chave: chavePausa(m.dominio), dia: hoje, retomarEm, assinatura: '', indice: '' })
   }
+  // A F66 publica o texto no próprio RSS. Só retomar a pista através de uma
+  // entrada do mesmo canal, com URL canónico e identificador coincidentes.
+  const comunicados = new Set<string>()
+  const cncs = fontes.find(
+    (f) => f.id === 'F66' && fonteHoraria(f) && f.tipo === 'Oficial' && f.formato === 'RSS',
+  )
+  if (cncs)
+    for (const p of opcoes.pistas?.pendentes ?? []) {
+      if (
+        (!p.canal || p.canal === cncs.id) &&
+        p.id === idPublica(p.fonte) &&
+        p.data <= hoje &&
+        dataTexto(p.data) === p.data &&
+        p.data &&
+        endereco(p.fonte, cncs.url) === p.fonte &&
+        /^\/pt\/detalhe\/art\/\d+\/[^/]+\/?$/.test(new URL(p.fonte).pathname)
+      )
+        comunicados.add(p.fonte)
+    }
   const canaisLidos = await mapear(fontes, async (f) => {
     const r: Resultado = { id: f.id, nome: f.nome, lidas: 0, selecionadas: [], falhou: false }
     let links: Referencia[] = []
@@ -384,9 +433,12 @@ export async function observar(
     const chaveCanal = resumo('lista ' + f.id + ' ' + indiceUrl + ' ' + f.formato)
     const cache = anteriores.get(chaveCanal)
     if (emPausa(new URL(indiceUrl).hostname)) {
-      semPedido(r, indiceUrl, 'adiada')
+      // A pausa do índice não corresponde a um artigo em falta.
+      r.movimentos = [{ dominio: new URL(indiceUrl).hostname, estado: 'adiada' }]
       r.falhou = true
       r.falha = 'pausa_429'
+      const host = new URL(indiceUrl).hostname
+      r.retomarEm = (pausas.get(host) ?? anteriores.get(chavePausa(host)))?.retomarEm
       return { r, links }
     }
     const lerIndice = () =>
@@ -396,7 +448,7 @@ export async function observar(
         destino(
           indiceUrl,
           f.formato === 'Web' || f.id === 'F66' ? 3_000_000 : 1_500_000,
-          cache?.dia === hoje ? cache.etag : undefined,
+          cache?.dia === hoje && !(f.id === 'F66' && comunicados.size) ? cache.etag : undefined,
         ),
         (corpo) => {
           if (!corpo && cache) {
@@ -419,7 +471,7 @@ export async function observar(
               r.selecionadas = []
             }
           } else {
-            links = selecionar(f, corpo.texto, agora, r)
+            links = selecionar(f, corpo.texto, agora, r, comunicados)
             // Reutilizar 304 apenas se a lista anterior não deixou artigos por cruzar.
             if (!links.length && corpo.etag)
               leituras.push({ chave: chaveCanal, dia: hoje, etag: corpo.etag, assinatura: '', indice: '' })
@@ -428,13 +480,14 @@ export async function observar(
       )
     await lerIndice()
     // Um corte transitório do transporte não implica uma recusa HTTP.
-    if (f.id === 'F66' && r.falha === 'ligacao_interrompida' && !limite.aborted) {
+    if (repetirIndiceCNCS(f.id, r.falha) && !limite.aborted) {
       r.falhou = false
       delete r.falha
       await lerIndice()
     }
     verificarLimite(r)
     if (f.id === 'F31') {
+      await consultarReservasTC(f, r, agora, { limite, destino, emPausa, verificarLimite })
       // Ler no máximo quatro decisões por ronda, sem bloquear a fila por uma falha.
       links = links
         .filter((l) => {
@@ -479,7 +532,9 @@ export async function observar(
   const porId = new Map(resultados.map((r) => [r.id, r]))
   const candidatos = new Map<string, Referencia>()
   for (const c of canaisLidos) for (const l of c.links) if (!candidatos.has(l.url)) candidatos.set(l.url, l)
+  const motivos = new Map<string, MotivoPendente>()
   const triagem: PlanoPistas = {
+    motivos,
     emLeitura: new Set(),
     analisadas: new Set(),
     irrelevantes: new Set(),
@@ -503,8 +558,20 @@ export async function observar(
         : arquivo
     for (const p of pistas) {
       if (arquivadas.has(p.id)) continue
-      const l = retomarPista(p, fontes, hoje)
-      if (!l) continue
+      const comunicado = comunicados.has(p.fonte) && p.id === idPublica(p.fonte)
+      const l = comunicado ? candidatos.get(p.fonte) : retomarPista(p, fontes, hoje)
+      if (!l || (comunicado && (l.fonte.id !== 'F66' || !l.corpo))) {
+        const fonte = comunicado && porId.get('F66')
+        motivos.set(
+          p.id,
+          fonte && fonte.falhou
+            ? fonte.falha === 'pausa_429'
+              ? 'adiada'
+              : 'fonte_indisponivel'
+            : 'revisao_editorial',
+        )
+        continue
+      }
       triagem.emLeitura.add(p.id)
       filaEditorial.add(l.url)
       if (!candidatos.has(l.url)) candidatos.set(l.url, l)
@@ -656,6 +723,7 @@ export async function observar(
     fila.push(adiadas.get(id) ?? { canal: l.fonte.id, url: l.url, data: l.data, chave: id, desde: agora })
   }
   function adiar(l: Referencia) {
+    if (filaEditorial.has(l.url)) motivos.set(idPublica(l.url), 'adiada')
     semPedido(porId.get(l.fonte.id)!, l.url, 'adiada')
     guardar(l)
   }
@@ -670,15 +738,26 @@ export async function observar(
   })
   function reutilizarPista(l: Referencia, anterior: Leitura) {
     if (!filaEditorial.has(l.url) || !anterior.decisaoPista) return
-    triagem.analisadas.add(idPublica(l.url))
-    if (anterior.decisaoPista === 'irrelevante') triagem.irrelevantes.add(idPublica(l.url))
+    const id = idPublica(l.url)
+    if (anterior.decisaoPista === 'rever') {
+      motivos.set(id, 'revisao_editorial')
+      return
+    }
+    triagem.analisadas.add(id)
+    if (anterior.decisaoPista === 'irrelevante') triagem.irrelevantes.add(id)
   }
   async function ler(l: Referencia) {
     const r = porId.get(l.fonte.id)!
     const anterior = anteriores.get(chave(l))
     const operacao = l.ficha || ligacoesAtuais.has(l.url) ? 'seguimento' : 'artigo'
     const retomar = adiadas.has(origem(l)) || filaEditorial.has(l.url)
-    if (retomar && r.falhou) return adiar(l)
+    if (retomar && r.falhou) {
+      adiar(l)
+      if (filaEditorial.has(l.url) && r.falha !== 'pausa_429')
+        motivos.set(idPublica(l.url), 'fonte_indisponivel')
+      return
+    }
+    const rssArquivo = !l.corpo && arquivoRSS(l.fonte.id, urlIndice(l.fonte), l.url)
     const etag = anterior && reutilizavel(l, anterior) ? anterior.etag : undefined
     let concluido = false
     function processar(resposta: { texto: string; etag?: string } | null) {
@@ -691,9 +770,12 @@ export async function observar(
         return
       }
       if (!resposta) throw new FalhaResposta('formato')
+      const entrada = rssArquivo ? artigoRSS(resposta.texto, l.url, agora) : undefined
       const art = l.corpo
         ? { titulo: l.titulo, corpo: l.corpo, data: l.data, modificado: '' }
-        : pagina(resposta.texto, false, l.fonte.id)
+        : entrada
+          ? { ...pagina(entrada.html, false, l.fonte.id, l.url), titulo: entrada.titulo, data: entrada.data }
+          : pagina(resposta.texto, false, l.fonte.id, l.url)
       if (art.corpo.length < 50) throw new FalhaResposta('formato')
       const assinatura = resumo(art.corpo)
       const titulo = art.titulo || l.titulo
@@ -778,12 +860,13 @@ export async function observar(
       }
     }
     if (l.corpo) {
-      // O RSS do CNCS inclui o comunicado. Recorrer ao texto da própria fonte
+      // Os RSS do CNCS e do Cibersegurança.pt podem incluir o texto. Reutilizá-lo
       // evita uma segunda ligação e mantém as mesmas regras de prova.
       processar({ texto: l.corpo })
       return
     }
-    await consultar(r, operacao, destino(l.url, 1_500_000, etag), processar)
+    await consultar(r, operacao, destino(rssArquivo || l.url, 1_500_000, etag), processar)
+    if (!concluido && filaEditorial.has(l.url)) motivos.set(idPublica(l.url), 'fonte_indisponivel')
     if (!concluido && l.fonte.id === 'F51' && l.titulo && !l.ficha)
       pistaIndice(r, l.url, l.data, 'Conferir artigo indisponível')
     verificarLimite(r)
@@ -822,6 +905,7 @@ export async function observar(
     const { leitura, artigo, referencia, canal } = a
     const decisao = decisoes.get(a)
     if (!decisao) {
+      motivos.set(idPublica(artigo.url), 'adiada')
       leitura.triagem = 'pendente'
       leitura.alteracaoPendente = artigo.alterado
       leitura.primeiraPendente = artigo.primeiraLeitura
@@ -837,6 +921,7 @@ export async function observar(
       provas.push(p)
     } else if (decisao.decision !== 'irrelevant' || a.evidencia) {
       leitura.decisaoPista = 'rever'
+      motivos.set(id, 'revisao_editorial')
       canal.pistas ??= []
       canal.pistas.push(
         pistaPublica(artigo.url, artigo.data || hoje, 'Verificar associação ao registo · ' + artigo.nome),
@@ -854,6 +939,7 @@ export async function observar(
   for (const p of atuais) {
     const id = idPublica(p.url)
     triagem.analisadas.add(id)
+    motivos.set(id, 'aguarda_confirmacao')
     if (semNovidade.has(p.url) && p.id && p.versao)
       triagem.semNovidade.set(id, { ficha: p.id, versao: p.versao })
   }

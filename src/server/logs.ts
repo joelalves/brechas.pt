@@ -53,7 +53,14 @@ function contagensPistas(triagem: Relatorio['triagemPistas']) {
   if (!triagem) return
   const { analisadas, arquivadas, pendentes, associadas, semNovidade, irrelevantes } = triagem
   const totais = { analisadas, arquivadas, pendentes, associadas, semNovidade, irrelevantes }
-  if (Object.values(totais).every((n) => Number.isSafeInteger(n) && n >= 0)) return totais
+  const valido = (n: number) => Number.isSafeInteger(n) && n >= 0
+  if (!Object.values(totais).every(valido)) return
+  if (!triagem.motivos) return totais
+  const { revisao_editorial, aguarda_confirmacao, fonte_indisponivel, adiada } = triagem.motivos
+  const motivos = { revisao_editorial, aguarda_confirmacao, fonte_indisponivel, adiada }
+  const valores = Object.values(motivos)
+  if (!valores.every(valido) || valores.reduce((n, v) => n + v, 0) !== pendentes) return totais
+  return { ...totais, motivos }
 }
 
 function metricasBlob() {
@@ -198,7 +205,7 @@ export class LogPedido {
           operacao: m.operacao,
           estado: m.estado,
           status: m.status,
-          entradas: m.operacao === 'indice' && m.estado === 'ok' ? f.lidas : undefined,
+          entradas: m.operacao === 'indice' && m.estado === 'ok' ? (m.entradas ?? f.lidas) : undefined,
           aguardar_ms: m.aguardarMs,
           resposta_ms: m.resposta_ms,
           duracao_ms: m.duracao_ms,
@@ -213,6 +220,10 @@ export class LogPedido {
         id: f.id,
         nome: nomes.get(f.id ?? '') ?? 'outra',
         motivo: f.falha ?? 'indisponivel',
+        ...(f.retomarEm && Number.isFinite(new Date(f.retomarEm).getTime())
+          ? { retomar_apos: new Date(f.retomarEm).toISOString() }
+          : {}),
+        ...(f.indicesDiario ? { cobertura: 'sumarios_tc', indices_diario: f.indicesDiario } : {}),
         ...(f.apenasVideos ? { cobertura: 'apenas_videos' } : {}),
       }))
     this.fontes = {
