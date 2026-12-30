@@ -48,7 +48,7 @@ test('catálogo de produção, com IDs únicos e endereços públicos', () => {
     assert.ok(!u.username && !u.password && !u.port)
     assert.ok(!urls.has(u.href))
     urls.add(u.href)
-    assert.ok(['Web', 'RSS', 'API', 'Manual'].includes(f.formato))
+    assert.ok(['Web', 'RSS', 'API', 'Manual', 'Atom', 'Sitemap'].includes(f.formato))
     assert.ok(f.ativa === undefined || typeof f.ativa === 'boolean')
   }
 })

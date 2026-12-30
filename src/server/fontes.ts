@@ -45,39 +45,78 @@ export interface Resultado {
   estrangeiras?: string[]
 }
 
-export function rss(xml: string, limite = 250) {
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error('RSS com declaração externa')
+const formatos = {
+  RSS: {
+    raiz: 'rss/channel',
+    item: 'item',
+    campos: {
+      title: 'title',
+      description: 'description',
+      pubDate: 'pubDate',
+      link: 'link',
+      comments: 'comments',
+    },
+  },
+  Sitemap: {
+    raiz: 'urlset',
+    item: 'url',
+    campos: { loc: 'link', 'news:news/news:title': 'title', 'news:news/news:publication_date': 'pubDate' },
+  },
+  Atom: {
+    raiz: 'feed',
+    item: 'entry',
+    campos: {
+      title: 'title',
+      published: 'pubDate',
+      'media:group/media:description': 'description',
+      'yt:channelId': 'canal',
+      'yt:videoId': 'video',
+    },
+  },
+} as const
+
+type Entrada = Item & { canal?: string; video?: string }
+export function lerXml(xml: string, formato: keyof typeof formatos, limite = 250) {
+  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error('XML com declaração externa')
+  const { raiz, item, campos } = formatos[formato]
+  const caminho = raiz + '/' + item
   const p = sax.parser(true)
-  const lista: Item[] = []
+  const lista: Entrada[] = []
   const pilha: string[] = []
-  let atual: Item | undefined
+  let atual: Entrada | undefined
   let canal = false
+  let nivel = 0
   p.onopentag = (tag) => {
     pilha.push(tag.name)
-    if (pilha.length > 32) throw Error('RSS demasiado profundo')
-    if (pilha.join('/') === 'rss/channel') canal = true
-    if (pilha.join('/') === 'rss/channel/item')
+    if (pilha.length > 32) throw Error('XML demasiado profundo')
+    const posicao = pilha.join('/')
+    if (posicao === raiz) canal = true
+    if (posicao === caminho) {
+      nivel = pilha.length
       atual = { comments: '', title: '', link: '', description: '', pubDate: '' }
+    }
   }
   p.ontext = p.oncdata = (texto) => {
-    const k = pilha[3]
-    if (
-      atual &&
-      pilha.length === 4 &&
-      (k === 'title' || k === 'description' || k === 'pubDate' || k === 'link' || k === 'comments')
-    )
-      atual[k] = (atual[k] + texto).slice(0, 4000)
+    if (!atual) return
+    const nome = pilha.slice(nivel).join('/')
+    if (!Object.hasOwn(campos, nome)) return
+    const k = (campos as Record<string, keyof Entrada>)[nome]
+    atual[k] = ((atual[k] ?? '') + texto).slice(0, 4000)
   }
   p.onclosetag = (nome) => {
-    if (atual && nome === 'item' && pilha.length === 3) {
+    if (atual && nome === item && pilha.length === nivel) {
       if (lista.length < limite) lista.push(atual)
       atual = undefined
     }
     pilha.pop()
   }
   p.write(xml).close()
-  if (!canal) throw Error('Resposta sem RSS')
+  if (!canal) throw Error('Canal XML incompatível')
   return lista
+}
+
+export function rss(xml: string, limite = 250) {
+  return lerXml(xml, 'RSS', limite)
 }
 
 // O título tem de identificar a entidade. Marcas internacionais exigem um nexo local explícito.

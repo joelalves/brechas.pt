@@ -147,6 +147,8 @@ export class LogPedido {
           operacao: m.operacao,
           estado: m.estado,
           status: m.status,
+          entradas: m.operacao === 'indice' && m.estado === 'ok' ? f.lidas : undefined,
+          aguardar_ms: m.aguardarMs,
           resposta_ms: m.resposta_ms,
           duracao_ms: m.duracao_ms,
           motivo: m.motivo,

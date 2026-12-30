@@ -2,6 +2,7 @@ import type { Resultado } from './fontes.ts'
 
 export type Falha =
   | 'rede'
+  | 'pausa_429'
   | 'dns'
   | 'tls'
   | 'ligacao_recusada'
@@ -29,6 +30,7 @@ export type Ligacao = {
   duracao_ms: number
   estado: 'ok' | 'inalterada' | 'falha'
   motivo?: Falha
+  aguardarMs?: number
 }
 export type Movimento = Ligacao | { dominio: string; estado: 'cache' | 'adiada' }
 
@@ -56,7 +58,17 @@ function motivo(erro: unknown, leu: boolean): Falha {
   return 'rede'
 }
 
-async function descarregar({ url, max, signal, etag }: Destino, cabecalhos: (status: number) => void) {
+// Apenas o intervalo numérico pode chegar aos registos, nunca o cabeçalho original.
+function espera(valor: string | null) {
+  if (!valor) return
+  const ms = /^\d+$/.test(valor) ? Number(valor) * 1000 : Date.parse(valor) - Date.now()
+  if (Number.isSafeInteger(ms) && ms > 0) return ms
+}
+
+async function descarregar(
+  { url, max, signal, etag }: Destino,
+  cabecalhos: (status: number, aguardarMs?: number) => void,
+) {
   const resposta = await fetch(url, {
     headers: {
       'User-Agent': 'BrechasPT/1.0 (+https://brechas-pt.vercel.app/criterios)',
@@ -67,7 +79,10 @@ async function descarregar({ url, max, signal, etag }: Destino, cabecalhos: (sta
     redirect: 'manual',
     cache: 'no-store',
   })
-  cabecalhos(resposta.status)
+  cabecalhos(
+    resposta.status,
+    resposta.status === 429 ? espera(resposta.headers.get('retry-after')) : undefined,
+  )
   if (etag && resposta.status === 304) return null
   if (!resposta.ok) {
     await resposta.body?.cancel()
@@ -120,7 +135,8 @@ export async function consultar(
   }
   let leu = false
   try {
-    const corpo = await descarregar(destino, (status) => {
+    const corpo = await descarregar(destino, (status, aguardarMs) => {
+      if (aguardarMs) ligacao.aguardarMs = aguardarMs
       ligacao.status = status
       ligacao.resposta_ms = decorrido()
     })

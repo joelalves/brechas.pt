@@ -5,7 +5,9 @@ import { abrir } from '../src/server/db.ts'
 import { integrar } from '../src/server/recolha.ts'
 import { preparar, concluida } from '../src/server/ronda.ts'
 
+// O teste simula cinco índices de notícias genéricos. O TC exige uma tabela de decisões.
 const fontes = fontesAtivas()
+  .filter((f) => f.id !== 'F31')
   .filter((f) => f.formato === 'Web' && f.tipo === 'Oficial' && f.grupo !== 'Internacional')
   .filter((f, i, lista) => lista.findIndex((x) => new URL(x.url).hostname === new URL(f.url).hostname) === i)
   .slice(0, 5)
@@ -110,7 +112,11 @@ test('suspende o domínio que responde 429, sem interromper os restantes ou marc
   })
   const r = await observar([], new Map(), agora, [a, b])
   assert.equal(tentativas, 1)
-  assert.equal(r.leituras.length, 2)
+  assert.equal(r.leituras.filter((l) => !l.retomarEm).length, 2)
+  assert.deepEqual(
+    r.leituras.filter((l) => l.retomarEm).map((l) => l.retomarEm),
+    [agora + 2 * 3600000],
+  )
   assert.equal(r.fila.length, 2)
   assert.ok(r.fila.every((x) => x.canal === a.id))
 })

@@ -12,6 +12,8 @@ No GitHub, resolve `main` de `joelalves/brechas.pt` uma vez por ronda. Lê este 
 
 - Se `execucao_automatica` for falso ou a hora for anterior a `inicio`, termina sem consultar as fontes. Se faltar uma revisão verificável, o JSON for inválido ou o modo não for `SIMULACAO` ou `APLICAR`, suspende a ronda e assinala o bloqueio.
 - Verifica IDs únicos e endereços HTTPS públicos sem credenciais. Ignora entradas com `ativa: false` ou formato `Manual`. A ausência de `ativa` significa ativa nos restantes formatos. O campo `configurada` descreve apenas os leitores específicos do site.
+- Quando existir `indice`, usa-o na triagem e mantém `url` para a consulta editorial. No Público usa o RSS de Tecnologia. No JN usa apenas o Atom oficial de vídeos. No CNCS filtra pela data de cada item. No Tribunal Constitucional elimina decisões duplicadas. Na Europol e na Cyber Breaches exige ligação a Portugal e nunca confundas deteção com publicação.
+- Se o servidor indicar HTTP 429, respeita `Retry-After`. Sem indicação da Cyber Breaches, aguarda seis horas. Não contornes bloqueios nem registes uma consulta adiada como bem-sucedida.
 - Dá prioridade às fontes novas, reativadas ou com URL alterado. Aplica alterações mesmo que o número de versão não mude. Quando uma fonte sair, conserva o histórico. Nunca atribuas um ponto de leitura antigo a um URL novo.
 
 ### Pesquisa com consumo reduzido

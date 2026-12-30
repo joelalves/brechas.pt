@@ -1,10 +1,24 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { arquivo } from '../src/server/arquivo.ts'
-import { fontesAtivas } from '../src/server/observacao.ts'
+import { fontesAtivas, urlIndice } from '../src/server/observacao.ts'
 const ativos = fontesAtivas()
-const web = new Set(ativos.filter((f) => f.formato === 'Web').map((f) => f.url))
-const enderecos = new Set(ativos.map((f) => f.url))
+const enderecos = new Set(ativos.map(urlIndice))
+const indices = new Map(
+  ativos.flatMap((f) => {
+    const corpo =
+      f.id === 'F31'
+        ? '<a href="20200001.html" title="Acórdão de 01.01.2020">1/20</a>'
+        : f.formato === 'Web'
+          ? '<html><a href="/ajuda">Ajuda</a></html>'
+          : f.formato === 'Atom'
+            ? '<feed></feed>'
+            : f.formato === 'Sitemap'
+              ? '<urlset></urlset>'
+              : undefined
+    return corpo ? [[urlIndice(f), corpo]] : []
+  }),
+)
 import { gerar, cifrar, ler } from '../src/data/canal.ts'
 import { randomUUID } from 'node:crypto'
 import { registerHooks } from 'node:module'
@@ -235,7 +249,7 @@ test('função Astro da Vercel', async (t) => {
         if (url.includes('pplware')) return new Response('Indisponível', { status: 503 })
         if (url.includes('haveibeenpwned')) return new Response('[]')
         if (url.includes('hn.algolia.com')) return Response.json({ hits: [] })
-        if (web.has(url)) return new Response('<html><a href="/ajuda">Ajuda</a></html>')
+        if (indices.has(url)) return new Response(indices.get(url))
         if (!enderecos.has(url)) {
           if (url.endsWith('_n1111') || url.endsWith('nova-noticia/'))
             return new Response(
@@ -298,7 +312,7 @@ test('função Astro da Vercel', async (t) => {
           ),
         )
         const agregados = dominios(realizado)
-        assert.equal(agregados.length, new Set(ativos.map((f) => new URL(f.url).hostname)).size)
+        assert.equal(agregados.length, new Set(ativos.map((f) => new URL(urlIndice(f)).hostname)).size)
         assert.equal(
           agregados.reduce((n, d) => n + d.pedidos, 0),
           chamadas.length,
@@ -333,7 +347,7 @@ test('função Astro da Vercel', async (t) => {
         assert.equal(resumo.ligacoes.falhas, 2)
         assert.deepEqual(resumo.fontes, {
           total: ativos.length,
-          lidas: 2 + web.size,
+          lidas: 2 + ativos.filter((f) => f.formato === 'Web').length,
           selecionadas: 1,
           falhas: [
             { id: 'F04', nome: 'Pplware · Ciberataques', motivo: 'http_503' },
@@ -501,8 +515,8 @@ test('função Astro da Vercel', async (t) => {
     process.env.CRON_SECRET = token
     try {
       const verificarIA = simularAgente(async (url) =>
-        web.has(url)
-          ? new Response('<html><a href="/ajuda">Ajuda</a></html>')
+        indices.has(url)
+          ? new Response(indices.get(url))
           : !enderecos.has(url)
             ? new Response(
                 '<article><p>Texto sem informação nova sobre um incidente de segurança ou empresa.</p></article>',
@@ -819,7 +833,7 @@ test('função Astro da Vercel', async (t) => {
                 antes.data +
                 '. Os dados expostos incluem nome, email e telefone.</p></article>',
             )
-          if (web.has(url)) return new Response('<html><a href="/ajuda">Ajuda</a></html>')
+          if (indices.has(url)) return new Response(indices.get(url))
           if (!enderecos.has(url))
             return new Response(
               '<article><p>Texto sem informação nova sobre um incidente de segurança ou empresa.</p></article>',
