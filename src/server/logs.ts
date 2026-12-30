@@ -162,6 +162,7 @@ export class LogPedido {
         id: f.id,
         nome: nomes.get(f.id ?? '') ?? 'outra',
         motivo: f.falha ?? 'indisponivel',
+        ...(f.apenasVideos ? { cobertura: 'apenas_videos' } : {}),
       }))
     this.fontes = {
       total: lista.length,

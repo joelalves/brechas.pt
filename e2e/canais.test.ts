@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
 import { fontesAtivas, observar, urlIndice, type Leitura } from '../src/server/observacao.ts'
+import { abrir } from '../src/server/db.ts'
+import { guardarPistas, pistasPendentes } from '../src/server/pistas.ts'
 import { lerXml } from '../src/server/fontes.ts'
 
 const agora = Date.parse('2026-12-30T19:00:00Z')
@@ -219,4 +221,64 @@ test('o limite de um artigo aplica-se ao domínio e não afeta outros editores',
   assert.equal(b.resultados[1].falhou, false)
   assert.deepEqual(pedidos, [indice('F52'), indice('F52') + 'noticias/artigo', indice('F53')])
   assert.equal(b.fila.length, 1)
+})
+
+test('os vídeos de reserva são privados e não ocultam falhas dos canais escritos', async (t) => {
+  const db = abrir(':memory:')
+  t.after(() => db.close())
+  const pedidos = rede(t, (u) => {
+    if (u === indice('F51')) return new Response(null, { status: 403 })
+    if (u === indice('F66')) throw Object.assign(new Error('ligação'), { code: 'ECONNRESET' })
+    const canal = new URL(u).searchParams.get('channel_id')
+    const video = u === fonte('F51').videos ? 'V1234567890' : 'V1234567891'
+    return new Response(
+      '<feed><entry><title>Ciberataque em Portugal</title><published>2026-12-29</published><yt:channelId>' +
+        canal +
+        '</yt:channelId><yt:videoId>' +
+        video +
+        '</yt:videoId></entry></feed>',
+    )
+  })
+  const r = await observar([], new Map(), agora, ['F51', 'F66'].map(fonte))
+  assert.deepEqual(pedidos, [
+    indice('F51'),
+    indice('F66'),
+    indice('F66'),
+    fonte('F51').videos,
+    fonte('F66').videos,
+  ])
+  assert.deepEqual(
+    r.resultados.map((x) => x.falha),
+    ['http_403', 'ligacao_interrompida'],
+  )
+  assert.ok(r.resultados.every((x) => x.falhou && x.apenasVideos && x.lidas === 1))
+  assert.equal(r.revisoes.length, 0)
+  assert.equal(guardarPistas(db, r.resultados), 2)
+  assert.equal(guardarPistas(db, r.resultados), 0)
+  assert.ok(pistasPendentes(db).every((p) => p.fonte.startsWith('https://www.youtube.com/watch?v=')))
+})
+
+test('após um corte o CNCS repete uma vez, sem abrir os vídeos se o RSS recuperar', async (t) => {
+  let vez = 0
+  const pedidos = rede(t, () => {
+    if (!vez++) throw Object.assign(new Error('corte'), { code: 'ECONNRESET' })
+    return new Response(rss(''))
+  })
+  const r = await observar([], new Map(), agora, [fonte('F66')])
+  assert.deepEqual(pedidos, [indice('F66'), indice('F66')])
+  assert.equal(r.resultados[0].falhou, false)
+  assert.equal(r.resultados[0].falha, undefined)
+  assert.deepEqual(
+    r.resultados[0].movimentos?.map((m) => m.estado),
+    ['falha', 'ok'],
+  )
+})
+test('não usa vídeos em resposta a 429 nem aceita links de canais externos ao catálogo', async (t) => {
+  assert.throws(() =>
+    fontesAtivas([{ ...fonte('F66'), indice: indice('F66'), videos: 'https://outro.pt/feeds/videos.xml' }]),
+  )
+  const pedidos = rede(t, () => new Response(null, { status: 429 }))
+  const r = await observar([], new Map(), agora, [fonte('F66')])
+  assert.deepEqual(pedidos, [indice('F66')])
+  assert.equal(r.resultados[0].falha, 'http_429')
 })

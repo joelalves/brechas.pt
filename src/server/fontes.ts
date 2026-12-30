@@ -41,6 +41,7 @@ export interface Resultado {
   selecionadas: Ficha[]
   falhou: boolean
   falha?: Falha
+  apenasVideos?: boolean
   pistas?: Pista[]
   estrangeiras?: string[]
 }

@@ -350,7 +350,9 @@ export function integrar(
     }
     relatorio.pistas = guardarPistas(db, resultados, (r, p) => {
       // O agregador pode indicar um endereço que a aplicação nunca contactou.
-      const indice = r.movimentos?.find((m) => 'operacao' in m && m.operacao === 'indice')
+      const indice = r.movimentos?.find(
+        (m) => 'operacao' in m && m.operacao === 'indice' && m.estado === 'ok',
+      )
       const host = indice?.dominio ?? (URL.canParse(p.fonte) ? new URL(p.fonte).hostname : '')
       const d = dominios.get(host)
       if (d) d.alteracoes.pistas++

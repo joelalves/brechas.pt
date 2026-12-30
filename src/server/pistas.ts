@@ -160,8 +160,10 @@ export function guardarPistas(
   const inserir = db.prepare('INSERT OR IGNORE INTO pistas(id,titulo,data,fonte) VALUES(?,?,?,?)')
   let novas = 0
   for (const r of resultados) {
-    if (r.falhou) continue
+    if (r.falhou && !r.apenasVideos) continue
     for (const p of r.pistas ?? []) {
+      if (r.apenasVideos && !/^https:\/\/www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/.test(p.fonte))
+        continue
       if (ignorar.has(p.id)) continue
       if (p.id.startsWith('pt-')) {
         if (

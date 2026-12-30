@@ -626,10 +626,11 @@
       "formato": "Sitemap",
       "configurada": false,
       "url": "https://www.itinsight.pt/",
-      "uso": "Setor tecnológico, fornecedores e declarações empresariais.",
+      "uso": "Setor tecnológico, fornecedores e declarações empresariais. Se o índice escrito falhar, o canal oficial de vídeos só permite recolher pistas.",
       "teste": "Mapa de notícias do editor com título e data de publicação.",
       "ativa": true,
-      "indice": "https://www.itinsight.pt/sitemap-news.xml"
+      "indice": "https://www.itinsight.pt/sitemap-news.xml",
+      "videos": "https://www.youtube.com/feeds/videos.xml?channel_id=UCQqsU8BAlLwhQp0qZZraWfg"
     },
     {
       "id": "F52",
@@ -808,10 +809,11 @@
       "formato": "RSS",
       "configurada": false,
       "url": "https://dyn.cncs.gov.pt/pt/noticias/",
-      "uso": "Comunicados nacionais e informações sobre incidentes. Um alerta genérico não demonstra uma fuga.",
+      "uso": "Comunicados nacionais e informações sobre incidentes. Um alerta genérico não demonstra uma fuga. Se o índice escrito falhar, o canal oficial de vídeos só permite recolher pistas.",
       "teste": "RSS oficial com datas e texto dos comunicados. A ordem dos itens varia.",
       "ativa": true,
-      "indice": "https://www.cncs.gov.pt/docs/noticias/feed-rss/index.xml"
+      "indice": "https://www.cncs.gov.pt/docs/noticias/feed-rss/index.xml",
+      "videos": "https://www.youtube.com/feeds/videos.xml?channel_id=UCxWGbCv8YC8a0ImlYebUblg"
     }
   ]
 }

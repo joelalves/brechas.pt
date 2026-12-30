@@ -38,6 +38,8 @@ export function permitido(c = catalogo, agora = Date.now()) {
 export function urlIndice(f: Fonte) {
   return f.indice ?? f.url
 }
+const canalVideo = (url: string) =>
+  url.match(/^https:\/\/www\.youtube\.com\/feeds\/videos\.xml\?channel_id=(UC[a-zA-Z0-9_-]{22})$/)?.[1]
 export function fontesAtivas(todas: Fonte[] = catalogo.fontes) {
   const ids = new Set<string>(),
     urls = new Set<string>()
@@ -45,11 +47,13 @@ export function fontesAtivas(todas: Fonte[] = catalogo.fontes) {
     if (
       !/^F\d{2,}$/.test(f.id) ||
       ids.has(f.id) ||
+      (f.videos !== undefined && (!['F51', 'F66'].includes(f.id) || !canalVideo(f.videos))) ||
+      (f.formato === 'Atom' && !canalVideo(urlIndice(f))) ||
       !['RSS', 'API', 'Web', 'Manual', 'Atom', 'Sitemap'].includes(f.formato) ||
       (f.ativa !== undefined && typeof f.ativa !== 'boolean')
     )
       throw Error('Catálogo inválido')
-    for (const valor of new Set([f.url, urlIndice(f)])) {
+    for (const valor of new Set([f.url, urlIndice(f), ...(f.videos ? [f.videos] : [])])) {
       const u = new URL(valor)
       if (
         urls.has(u.href) ||
@@ -215,7 +219,10 @@ function selecionar(f: Fonte, texto: string, agora: number, r: Resultado) {
   if (f.formato === 'RSS' || f.formato === 'Sitemap' || f.formato === 'Atom') {
     // O CNCS intercala notícias recentes com um arquivo em ordem crescente.
     // O corpo do pedido está limitado antes de chegar ao analisador XML.
-    const itens = lerXml(texto, f.formato, f.id === 'F66' ? Infinity : 250)
+    const itens = lerXml(texto, f.formato, f.id === 'F66' && f.formato === 'RSS' ? Infinity : 250)
+    const canal = f.formato === 'Atom' ? canalVideo(urlIndice(f)) : undefined
+    if (f.formato === 'Atom' && (!canal || (itens.length && !itens.some((i) => i.canal === canal))))
+      throw new FalhaResposta('formato')
     r.lidas = itens.length
     const hoje = local(agora)
     for (const i of itens) {
@@ -232,9 +239,9 @@ function selecionar(f: Fonte, texto: string, agora: number, r: Resultado) {
       const corpo = textoRss(i.description)
       const total = titulo + ' ' + corpo
       if (!sinal(total)) continue
-      if (f.id === 'F48') {
+      if (f.formato === 'Atom') {
         // Só o Atom do canal oficial. Não seguimos os links nem abrimos os vídeos.
-        if (i.canal === 'UCC2GLQomQYmICHdIRxOK5hQ' && /^[a-zA-Z0-9_-]{11}$/.test(i.video ?? ''))
+        if (i.canal === canal && /^[a-zA-Z0-9_-]{11}$/.test(i.video ?? ''))
           pistaIndice(r, 'https://www.youtube.com/watch?v=' + i.video, data, 'Verificar vídeo')
         continue
       }
@@ -346,42 +353,50 @@ export async function observar(
       r.falha = 'pausa_429'
       return { r, links }
     }
-    await consultar(
-      r,
-      'indice',
-      destino(
-        indiceUrl,
-        f.formato === 'Web' || f.id === 'F66' ? 3_000_000 : 1_500_000,
-        cache?.dia === hoje ? cache.etag : undefined,
-      ),
-      (corpo) => {
-        if (!corpo && cache) {
-          r.inalterada = true
-          return
-        }
-        if (!corpo) throw new FalhaResposta('formato')
-        if (feed && ('grupo' in feed || !feed.prefixo)) {
-          const res = analisar(feed, corpo.texto, agora)
-          Object.assign(r, res)
-          // HIBP fornece metadados. O domínio .pt por si só não confirma o alcance nacional.
-          if (!('grupo' in feed)) {
-            r.pistas = res.selecionadas
-              .filter(
-                (c) =>
-                  !registos.some((b) => b.trabalho.fontes.includes(c.fontes[0])) &&
-                  agora - Date.parse(c.data) <= 8 * dia,
-              )
-              .map((c) => pistaPublica(c.fontes[0], c.data, 'Verificar âmbito em Portugal · ' + c.entidade))
-            r.selecionadas = []
+    const lerIndice = () =>
+      consultar(
+        r,
+        'indice',
+        destino(
+          indiceUrl,
+          f.formato === 'Web' || f.id === 'F66' ? 3_000_000 : 1_500_000,
+          cache?.dia === hoje ? cache.etag : undefined,
+        ),
+        (corpo) => {
+          if (!corpo && cache) {
+            r.inalterada = true
+            return
           }
-        } else {
-          links = selecionar(f, corpo.texto, agora, r)
-          // Reutilizar 304 apenas se a lista anterior não deixou artigos por cruzar.
-          if (!links.length && corpo.etag)
-            leituras.push({ chave: chaveCanal, dia: hoje, etag: corpo.etag, assinatura: '', indice: '' })
-        }
-      },
-    )
+          if (!corpo) throw new FalhaResposta('formato')
+          if (feed && ('grupo' in feed || !feed.prefixo)) {
+            const res = analisar(feed, corpo.texto, agora)
+            Object.assign(r, res)
+            // HIBP fornece metadados. O domínio .pt por si só não confirma o alcance nacional.
+            if (!('grupo' in feed)) {
+              r.pistas = res.selecionadas
+                .filter(
+                  (c) =>
+                    !registos.some((b) => b.trabalho.fontes.includes(c.fontes[0])) &&
+                    agora - Date.parse(c.data) <= 8 * dia,
+                )
+                .map((c) => pistaPublica(c.fontes[0], c.data, 'Verificar âmbito em Portugal · ' + c.entidade))
+              r.selecionadas = []
+            }
+          } else {
+            links = selecionar(f, corpo.texto, agora, r)
+            // Reutilizar 304 apenas se a lista anterior não deixou artigos por cruzar.
+            if (!links.length && corpo.etag)
+              leituras.push({ chave: chaveCanal, dia: hoje, etag: corpo.etag, assinatura: '', indice: '' })
+          }
+        },
+      )
+    await lerIndice()
+    // Um corte transitório do transporte não implica uma recusa HTTP.
+    if (f.id === 'F66' && r.falha === 'ligacao_interrompida' && !limite.aborted) {
+      r.falhou = false
+      delete r.falha
+      await lerIndice()
+    }
     verificarLimite(r)
     if (f.id === 'F31') {
       // Ler no máximo quatro decisões por ronda, sem bloquear a fila por uma falha.
@@ -397,6 +412,33 @@ export async function observar(
     }
     return { r, links }
   })
+  // Os canais de vídeo são parciais. Conservar a falha do índice principal
+  // e consultar cada alternativa uma única vez, em série, depois dos índices.
+  for (const [i, { r }] of canaisLidos.entries()) {
+    const f = fontes[i]
+    if (
+      !r.falhou ||
+      !f.videos ||
+      limite.aborted ||
+      r.falha === 'http_429' ||
+      r.falha === 'pausa_429' ||
+      emPausa('www.youtube.com')
+    )
+      continue
+    const video: Resultado = { id: f.id, nome: f.nome, lidas: 0, selecionadas: [], falhou: false }
+    const alternativa = { ...f, formato: 'Atom', indice: f.videos }
+    await consultar(video, 'indice', destino(f.videos, 500_000), (corpo) => {
+      if (!corpo) throw new FalhaResposta('formato')
+      selecionar(alternativa, corpo.texto, agora, video)
+    })
+    verificarLimite(video)
+    r.movimentos?.push(...(video.movimentos ?? []))
+    if (!video.falhou) {
+      r.apenasVideos = true
+      r.lidas = video.lidas
+      r.pistas = video.pistas
+    }
+  }
   const resultados = canaisLidos.map((c) => c.r)
   const porId = new Map(resultados.map((r) => [r.id, r]))
   const candidatos = new Map<string, Referencia>()
