@@ -1,4 +1,5 @@
 import { arquivo, edicao } from './arquivo.ts'
+import { aplicarRevisoes } from './atualizacao-20261230.ts'
 import { amostra } from '../../scripts/amostra.ts'
 import { identificador, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
@@ -53,11 +54,12 @@ function importarArquivo(db: Base) {
     if (!anterior) total++
     for (const url of urls) registar.run(url, id)
   }
+  aplicarRevisoes(db, edicao)
   return total
 }
 
 // Bases da versão anterior já passaram pela primeira recolha. Numa leitura da
-// Vercel a migração atua só na cópia em memória. O Blob nunca é escrito aqui.
+// Vercel a migração é preparada na cópia em memória. A edição pontual de 30/12 pode ser persistida com o ETag.
 export function atualizarArquivo(db: Base) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='origens'").get()) return 0
   return transacao(db, () => importarArquivo(db))

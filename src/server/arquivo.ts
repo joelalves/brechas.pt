@@ -2,7 +2,7 @@ import type { Ficha } from '../data/registro.ts'
 
 // Edição do arquivo, independente das datas das notícias e das revisões humanas.
 // Cada linha representa um caso e pode reunir várias fontes sobre a mesma ocorrência.
-export const edicao = '2026-12-29T18:31:30.000Z'
+export const edicao = '2026-12-30T09:15:01.944Z'
 export const arquivo: Ficha[] = [
   {
     entidade: 'Ministério da Administração Interna',
@@ -854,5 +854,33 @@ export const arquivo: Ficha[] = [
       'https://t.me/RansomFeedNews/18630',
       'https://cybermonit.com/en/ransomware/victims/ccdrc-61af5c60d98a',
     ],
+  },
+  {
+    "entidade": "Repsol Portugal",
+    "titulo": "Extração de dados de clientes de eletricidade e gás através de plataforma externa",
+    "data": "2026-12-28",
+    "incidente": "2026-12-07",
+    "setor": "Energia",
+    "tipo": "Empresa",
+    "fornecedor": "Prestador externo sem identificação pública",
+    "certeza": "Alcance em análise",
+    "risco": "Alto",
+    "dados": [
+      "Nome",
+      "Telefone",
+      "Email",
+      "NIF"
+    ],
+    "factos": "A Repsol confirmou à Lusa e ao Observador que, a 7 de dezembro de 2026, um acesso indevido a uma plataforma de um prestador de serviços resultou na extração de dados de clientes e potenciais clientes de eletricidade e gás. A situação foi divulgada a 28 de dezembro, com confirmação pública a 29.",
+    "impacto": "Foram afetados nomes, números de telefone, endereços de email e NIF. A empresa não identificou dados bancários entre os elementos comprometidos e não indicou o total de pessoas afetadas. A combinação de contactos e NIF pode facilitar fraude dirigida.",
+    "resposta": "A empresa informou que suspendeu preventivamente o serviço afetado, iniciou uma análise com o prestador, notificou a CNPD e o CNCS e comunicou com os titulares afetados.",
+    "empresa": "Restringir os acessos do prestador, controlar exportações de dados, rever o tratamento de contactos comerciais e testar a resposta a incidentes com terceiros.",
+    "utilizador": "Confirma os pedidos de pagamento por canais oficiais. Não partilhes códigos de verificação, palavras-passe nem dados bancários em resposta a contactos inesperados.",
+    "agora": "Se recebeste um aviso, confirma com a Repsol os dados que te dizem respeito. Guarda esse aviso e verifica a origem de pedidos de pagamento ou alterações contratuais.",
+    "canal": "https://www.repsol.pt/particulares/contacto/",
+    "fontes": [
+      "https://observador.pt/2026/12/28/incidente-de-seguranca-tera-exposto-dados-de-clientes-da-repsol/",
+      "https://www.rtp.pt/noticias/economia/repsol-confirma-acesso-nao-autorizado-a-dados-pessoais-de-clientes-de-eletricidade-e-gas_n1788394"
+    ]
   },
 ]
