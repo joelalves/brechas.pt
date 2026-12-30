@@ -98,7 +98,7 @@ const processar = defineMiddleware(async (ctx, next) => {
           if ((post && login) || (token && /^[a-f0-9]{64}$/.test(token))) {
             try {
               locals.log?.fase('leitura')
-              edicao = await abrirEdicao(segredoEditorial(process.env))
+              edicao = await abrirEdicao(segredoEditorial(process.env), locals.log)
             } catch {
               throw new Indisponivel()
             }

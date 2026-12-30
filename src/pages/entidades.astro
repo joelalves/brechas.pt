@@ -1,12 +1,20 @@
 ---
+import Paginas from '../components/Paginas.astro'
+import { normalizar } from '../data/busqueda'
+import { paginacao } from '../data/paginacao'
 import Coima from '../components/Coima.astro'
 import Layout from '../components/Layout.astro'
 import Entidade from '../components/Entidade.astro'
 import Icon from '../components/Icon.astro'
 import { fecha, unica, identificador, contexto } from '../data/registro'
 const lista = Astro.locals.publicacoes ?? []
-const nomes = unica(lista.map((f) => f.entidade))
 const grupos = Map.groupBy(lista, (f) => f.entidade)
+const tamanho = 50
+const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 100)
+const termo = q && normalizar(q)
+const nomes = unica([...grupos.keys()])
+const resultados = termo ? nomes.filter((n) => normalizar(n).includes(termo)) : nomes
+const pagina = paginacao(resultados.length, Astro.url.searchParams.get('pagina'), tamanho)
 ---
 
 <Layout title="Entidades">
@@ -20,12 +28,39 @@ const grupos = Map.groupBy(lista, (f) => f.entidade)
       <a href="/?repetidas=1#registo">Com vários casos</a>
       <a href="/minhas-empresas">As minhas empresas</a>
     </div>
-    {nomes.length === 0 && <div class="empty">Ainda não há entidades publicadas.</div>}
-    <div class="directory">
-      {nomes.map((nome) => (
+    {(nomes.length > tamanho || q) && (
+      <form class="between pesquisa-diretorio" method="get" action="/entidades">
+        <label class="search">
+          <Icon name="pesquisar" />
+          <input
+            type="search"
+            name="q"
+            value={q}
+            aria-label="Pesquisar entidades"
+            placeholder="Nome da entidade"
+            maxlength="100"
+          />
+        </label>
+        <button class="btn ink">Pesquisar</button>
+        {q && (
+          <a class="back" href="/entidades">
+            Limpar pesquisa
+          </a>
+        )}
+      </form>
+    )}
+    {!resultados.length && (
+      <div class="empty">
+        {nomes.length
+          ? 'Não encontrámos entidades para esta pesquisa.'
+          : 'Ainda não há entidades publicadas.'}
+      </div>
+    )}
+    <div class="directory" id="diretorio">
+      {resultados.slice(pagina.inicio, pagina.fim).map((nome, i) => (
         <section class="box">
           <h3>
-            <Entidade nome={nome} logo={grupos.get(nome)![0].logotipo} />
+            <Entidade nome={nome} logo={grupos.get(nome)![0].logotipo} diferir={i >= 4} />
             <a href={'/entidade/' + identificador(nome)}>{nome}</a>{' '}
             <small class="muted">{contexto(grupos.get(nome)![0]).tipo}</small>
           </h3>
@@ -44,5 +79,6 @@ const grupos = Map.groupBy(lista, (f) => f.entidade)
         </section>
       ))}
     </div>
+    <Paginas pagina={pagina} destino="diretorio" filtros={{ q }} rotulo="Páginas de entidades" />
   </section>
 </Layout>

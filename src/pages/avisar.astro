@@ -7,7 +7,7 @@ let ativa: ReturnType<typeof canal>
 if (!Astro.locals.semEdicao && !Astro.locals.dev) {
   if (import.meta.env.BRECHAS_VERCEL) {
     try {
-      const leitura = await abrirRecolha()
+      const leitura = await abrirRecolha(Astro.locals.log)
       try {
         ativa = canal(leitura.db)
       } finally {

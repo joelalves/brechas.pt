@@ -107,3 +107,24 @@ O projeto não aloja dados de fugas, não recebe denúncias confidenciais e não
 - Na Vercel, a cache em memória de cada instância contém apenas fichas públicas. A chave distingue ambiente, armazenamento, ficheiro e credencial. Os pedidos recebidos antes do envio do GET partilham a leitura. Os que chegam depois aguardam outra verificação do ETag, inclusive após alterações noutra instância. Não há prazo adicional de reutilização. Uma escrita local invalida a versão e uma falha de leitura devolve 503.
 - A página completa e `GET /api/pesquisa` usam `Resultados.astro`. O segundo devolve HTML parcial sem cache para atualizar `#vistas` e `#resultados`. O formulário GET continua a funcionar sem JavaScript e serve de alternativa se o pedido parcial falhar. O endereço partilhável continua a ser o da página completa.
 - Para testar localmente, usar `npm run check`, `npm test` e `npm run test:vercel` em sequência. O último comando usa um Blob em memória e simula leituras simultâneas, falhas e retiradas. No navegador, verificar a pesquisa com e sem JavaScript, o foco do teclado e a substituição rápida de uma pesquisa por outra. Num ecrã estreito, testar também a passagem de várias fichas para uma com latência elevada.
+
+## Desempenho do painel e da recolha
+
+O painel de administração aceita `q`, `estado` e `pagina`. Aplica os filtros antes de mostrar 25 fichas por página. Os totais ao lado de cada estado abrangem o arquivo inteiro. O agente, as exportações e a pesquisa pública mantêm os limites próprios. O diretório mostra até 50 organizações por página e mantém juntas todas as notícias da mesma entidade.
+
+A integração lê o índice de origens uma vez por transação e grava cada associação nova apenas uma vez. Uma edição ou retirada preserva as referências anteriores. Numa repetição por conflito de escrita, a nova transação reconstrói o índice a partir da versão atual da base.
+
+Quando existe uma operação de armazenamento medida, a linha final do pedido inclui `blob`.
+
+| Campo | Como interpretar |
+| --- | --- |
+| `tamanho_bytes` | Tamanho da última versão observada, incluindo uma versão reutilizada. |
+| `get_200`, `bytes_lidos` | Descargas completas e bytes de conteúdo lidos. |
+| `cache_304` | Revalidações da projeção pública sem nova descarga. |
+| `escrita_304` | Validações antes da gravação, separadas dos acertos da cache pública. |
+| `partilhadas` | Pedidos que aproveitaram a leitura iniciada por outro pedido. Só o primeiro contabiliza o GET. |
+| `gravacoes`, `bytes_escritos` | Gravações confirmadas e bytes do conteúdo confirmado. |
+
+Os contadores medem operações lógicas da aplicação e excluem cabeçalhos e tráfego interno do SDK. Para estimar a proporção de revalidações públicas que evitaram a descarga, considerar apenas pedidos de leitura pública que consultaram o Blob e dividir a soma de `cache_304` pela soma de `get_200` e `cache_304`. Excluir pedidos de edição e recolha. O bloco contém apenas números.
+
+Consultar o [ensaio local da fase 2](docs/DESEMPENHO-FASE-2.md) para os cenários, limites e testes de regressão.

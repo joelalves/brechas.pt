@@ -1,9 +1,10 @@
 ---
 import Pagina from '../components/Pagina.astro'
 import Casos from '../components/Casos.astro'
-import { identificador, unica } from '../data/registro'
+import Riesgo from '../components/Riesgo.astro'
+import { identificador, unica, riesgos } from '../data/registro'
 const lista = Astro.locals.publicacoes ?? []
-const nomes = unica(lista.map((f) => f.entidade))
+const nomes = unica(lista.map((f) => f.entidade)).map((nome) => ({ nome, id: identificador(nome) }))
 ---
 
 <Pagina
@@ -14,10 +15,10 @@ const nomes = unica(lista.map((f) => f.entidade))
   <noscript>Ativa o JavaScript para guardares a tua seleção neste dispositivo.</noscript>
   <section class="painel">
     <h2>Entidades a acompanhar</h2>
-    {nomes.map((n) => (
+    {nomes.map(({ nome, id }) => (
       <div class="entre">
-        <a href={'/entidade/' + identificador(n)}>{n}</a>
-        <button type="button" class="btn small" data-guardar={identificador(n)} hidden>
+        <a href={'/entidade/' + id}>{nome}</a>
+        <button type="button" class="btn small" data-guardar={id} hidden>
           Guardar entidade
         </button>
       </div>
@@ -31,16 +32,15 @@ const nomes = unica(lista.map((f) => f.entidade))
       Contactos, identificadores e referências de compras de diferentes notícias podem tornar uma mensagem
       fraudulenta mais credível. A coincidência de categorias não identifica uma pessoa.
     </p>
-    {lista.map((f) => (
-      <div
-        hidden
-        data-caso={identificador(f.entidade)}
-        data-risco={f.risco}
-        data-dados={JSON.stringify(f.dados)}
-      >
-        <Casos lista={[f]} />
-      </div>
-    ))}
+    <template id="casos-disponiveis">
+      {riesgos.map((nivel) => (
+        <template data-nivel={nivel}>
+          <Riesgo nivel={nivel} />
+        </template>
+      ))}
+      <Casos lista={lista} acompanhamento />
+    </template>
+    <div class="casos" id="casos-guardados"></div>
     <div class="botoes">
       <a href="/guias">Guias de proteção</a>
       <a href="/verificar">Verificar exposição</a>

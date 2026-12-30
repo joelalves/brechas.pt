@@ -55,6 +55,19 @@ function contagensPistas(triagem: Relatorio['triagemPistas']) {
   if (Object.values(totais).every((n) => Number.isSafeInteger(n) && n >= 0)) return totais
 }
 
+function metricasBlob() {
+  return {
+    tamanho_bytes: 0,
+    get_200: 0,
+    cache_304: 0,
+    escrita_304: 0,
+    partilhadas: 0,
+    gravacoes: 0,
+    bytes_lidos: 0,
+    bytes_escritos: 0,
+  }
+}
+
 // Uma instância por pedido, mesmo quando várias invocações partilham a função da Vercel.
 export class LogPedido {
   readonly id = randomUUID()
@@ -70,6 +83,7 @@ export class LogPedido {
   private etapa: Fase = 'acesso'
   private acao?: string
   private resultados?: number
+  private armazenamento?: ReturnType<typeof metricasBlob>
   private ficheiro?: string
   private iniciativa?: 'manual' | 'diaria' | 'horaria'
   private dominios?: Dominio[]
@@ -103,6 +117,22 @@ export class LogPedido {
 
   fase(etapa: Fase) {
     this.etapa = etapa
+  }
+
+  // Tamanho da última versão observada. Uma revalidação ou partilha não transfere o corpo.
+  blob(operacao: 'leitura' | 'cache' | 'validacao' | 'partilha' | 'gravacao', tamanho: number) {
+    if (!Number.isSafeInteger(tamanho) || tamanho <= 0) return
+    const m = (this.armazenamento ??= metricasBlob())
+    m.tamanho_bytes = tamanho
+    if (operacao === 'leitura') {
+      m.get_200++
+      m.bytes_lidos += tamanho
+    } else if (operacao === 'gravacao') {
+      m.gravacoes++
+      m.bytes_escritos += tamanho
+    } else if (operacao === 'cache') m.cache_304++
+    else if (operacao === 'validacao') m.escrita_304++
+    else if (operacao === 'partilha') m.partilhadas++
   }
 
   editorial(acao: string | null) {
@@ -298,6 +328,7 @@ export class LogPedido {
       ficheiro: this.ficheiro,
       acao: this.acao,
       resultados: this.resultados,
+      blob: this.armazenamento,
       iniciativa: this.iniciativa,
       fontes: this.fontes,
       ligacoes: this.dominios?.reduce(

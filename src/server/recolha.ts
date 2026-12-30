@@ -171,31 +171,49 @@ function resumoIA(ia: NonNullable<Relatorio['ia']>) {
 }
 
 function chave(link: string) {
+  const u = new URL(link)
+  const dominio = u.hostname.replace(/^www\./, '')
+  const id = u.hostname === 'www.rtp.pt' && u.pathname.match(/_([a-z]\d+)$/i)?.[1]
+  if (id) return dominio + '/' + id
+  const caminho = dominio + u.pathname.replace(/\/+$/, '')
+  // As referências externas e os identificadores de artigo requerem parâmetros.
+  if (!u.search) return caminho
   const externa = referencia(link)
   if (externa) return externa.id
-  const u = new URL(link)
-  const id = u.hostname === 'www.rtp.pt' && u.pathname.match(/_([a-z]\d+)$/i)?.[1]
   const parametros = new URLSearchParams(
     [...u.searchParams].filter(([k, v]) => /^(?:p|id|articleid)$/i.test(k) && /^\d+$/.test(v)),
   )
   parametros.sort()
-  return (
-    u.hostname.replace(/^www\./, '') +
-    (id ? '/' + id : u.pathname.replace(/\/+$/, '') + (parametros.size ? '?' + parametros.toString() : ''))
-  )
+  return caminho + (parametros.size ? '?' + parametros.toString() : '')
 }
 function proximas(a: Ficha, b: Ficha) {
   const nome = (f: Ficha) => identificador(f.entidade).replace(/-portugal$/, '')
   return nome(a) === nome(b) && Math.abs(Date.parse(a.data) - Date.parse(b.data)) <= 30 * 86400000
 }
 
+// O índice só vive dentro da transação. Conserva a primeira associação, mesmo se
+// uma edição retirar o URL, e torna as novas chaves visíveis na própria ronda.
+function indiceOrigens(db: Base) {
+  const consulta = db.prepare('SELECT chave,ficha FROM origens')
+  consulta.setReturnArrays(true)
+  const fichas = new Map(consulta.all() as unknown as [string, string][])
+  const inserir = db.prepare('INSERT INTO origens(chave,ficha) VALUES (?,?)')
+  return {
+    obter: (url: string) => fichas.get(url),
+    associar(url: string, id: string) {
+      if (fichas.has(url)) return
+      inserir.run(url, id)
+      fichas.set(url, id)
+    },
+  }
+}
+
 // Importação única por edição, sob a mesma transação da recolha ou da migração.
 // Uma correspondência também protege uma ficha já retirada, editada ou em preparação.
-function importarArquivo(db: Base) {
+function importarArquivo(db: Base, indice?: ReturnType<typeof indiceOrigens>) {
   db.exec('CREATE TABLE IF NOT EXISTS edicoes (edicao TEXT PRIMARY KEY) STRICT')
   if (!db.prepare('INSERT OR IGNORE INTO edicoes(edicao) VALUES (?)').run(edicao).changes) return 0
-  const registar = db.prepare('INSERT OR IGNORE INTO origens(chave,ficha) VALUES (?,?)')
-  const conhecida = db.prepare('SELECT ficha FROM origens WHERE chave=?')
+  const origens = indice ?? indiceOrigens(db)
   const existe = db.prepare(`SELECT id FROM fichas WHERE id = ?
     OR (json_extract(trabalho, '$.entidade') = ?
       AND abs(julianday(json_extract(trabalho, '$.data')) - julianday(?)) <= 30)
@@ -205,11 +223,11 @@ function importarArquivo(db: Base) {
   for (const f of arquivo) {
     const urls = f.fontes.map(chave)
     const anterior =
-      urls.map((url) => conhecida.get(url)?.ficha).find(Boolean) ??
+      urls.map(origens.obter).find(Boolean) ??
       existe.get(identificador(f.entidade) + '-' + f.data, f.entidade, f.data, JSON.stringify(f.fontes))?.id
-    const id = anterior ?? publicarAutomaticamente(db, f, undefined, edicao)!
+    const id = anterior ? String(anterior) : publicarAutomaticamente(db, f, undefined, edicao)!
     if (!anterior) total++
-    for (const url of urls) registar.run(url, id)
+    for (const url of urls) origens.associar(url, id)
   }
   aplicarRevisoes(db, edicao)
   return total
@@ -281,14 +299,12 @@ export function integrar(
       db.exec(
         'CREATE TABLE IF NOT EXISTS origens (chave TEXT PRIMARY KEY, ficha TEXT NOT NULL REFERENCES fichas(id)) STRICT',
       )
-      relatorio.historicas = importarArquivo(db)
+      const origens = indiceOrigens(db)
+      relatorio.historicas = importarArquivo(db, origens)
       relatorio.publicadas += relatorio.historicas
-      const inserir = db.prepare('INSERT OR IGNORE INTO origens(chave,ficha) VALUES (?,?)')
-      const fonte = db.prepare('SELECT ficha FROM origens WHERE chave=?')
       const existentes = painel(db)
-      const mapa = existentes.map((r) => ({ id: r.id, f: r.trabalho }))
       for (const r of existentes) {
-        for (const url of r.trabalho.fontes) inserir.run(chave(url), r.id)
+        for (const url of r.trabalho.fontes) origens.associar(chave(url), r.id)
         // Apenas as seis fichas fornecidas pelo projeto, com texto e autoria originais.
         if (
           r.versao === 1 &&
@@ -308,7 +324,7 @@ export function integrar(
           validar(f)
           const urls = f.fontes.map(chave)
           const conhecida =
-            urls.map((url) => fonte.get(url)?.ficha).find(Boolean) ?? mapa.find((a) => proximas(a.f, f))?.id
+            urls.map(origens.obter).find(Boolean) ?? existentes.find((a) => proximas(a.trabalho, f))?.id
           if (conhecida) {
             relatorio.repetidas++
             contar(dominios, 'repetidas', f.fontes)
@@ -317,7 +333,7 @@ export function integrar(
             if (plano) {
               for (const url of f.fontes)
                 (canal.pistas ??= []).push(pistaPublica(url, f.data, 'Verificar correspondência editorial'))
-            } else for (const url of urls) inserir.run(url, conhecida)
+            } else for (const url of urls) origens.associar(url, conhecida)
             continue
           }
           const conjunto = novas.find(
@@ -333,40 +349,38 @@ export function integrar(
       for (const f of novas) {
         const id = publicarAutomaticamente(db, f)!
         contar(dominios, 'publicadas', f.fontes)
-        for (const url of f.fontes) inserir.run(chave(url), id)
+        for (const url of f.fontes) origens.associar(chave(url), id)
         relatorio.publicadas++
       }
-    }
-    if (ronda) {
-      guardarLeituras(db, ronda)
-      for (const rev of ronda.revisoes) {
-        const associada = db.prepare('SELECT ficha FROM origens WHERE chave=?')
-        const conflito = rev.provas.some((p) => {
-          const anterior = associada.get(chave(p.url))?.ficha
-          return anterior && anterior !== rev.id
-        })
-        if (!conflito && !rev.provas.some((p) => cancelada(p.url)) && aplicar(db, rev, ronda)) {
-          relatorio.atualizadas!++
-          contar(
-            dominios,
-            'atualizadas',
-            rev.provas.map((p) => p.url),
-          )
-          for (const p of rev.provas)
-            db.prepare('INSERT OR IGNORE INTO origens(chave,ficha) VALUES (?,?)').run(chave(p.url), rev.id)
-        } else {
-          relatorio.pendentes!++
-          contar(
-            dominios,
-            'pendentes',
-            rev.provas.map((p) => p.url),
-          )
-          const p = rev.provas[0]
-          const canal = resultados.find((r) => r.id === p.canal)
-          if (canal)
-            (canal.pistas ??= []).push(
-              pistaPublica(p.url, p.data, 'Rever atualização pendente · ' + p.entidade),
+      if (ronda) {
+        guardarLeituras(db, ronda)
+        for (const rev of ronda.revisoes) {
+          const conflito = rev.provas.some((p) => {
+            const anterior = origens.obter(chave(p.url))
+            return anterior && anterior !== rev.id
+          })
+          if (!conflito && !rev.provas.some((p) => cancelada(p.url)) && aplicar(db, rev, ronda)) {
+            relatorio.atualizadas!++
+            contar(
+              dominios,
+              'atualizadas',
+              rev.provas.map((p) => p.url),
             )
+            for (const p of rev.provas) origens.associar(chave(p.url), rev.id)
+          } else {
+            relatorio.pendentes!++
+            contar(
+              dominios,
+              'pendentes',
+              rev.provas.map((p) => p.url),
+            )
+            const p = rev.provas[0]
+            const canal = resultados.find((r) => r.id === p.canal)
+            if (canal)
+              (canal.pistas ??= []).push(
+                pistaPublica(p.url, p.data, 'Rever atualização pendente · ' + p.entidade),
+              )
+          }
         }
       }
     }

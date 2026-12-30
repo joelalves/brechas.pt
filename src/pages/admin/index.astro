@@ -3,9 +3,9 @@ import Coima from '../../components/Coima.astro'
 import LigacoesRecolha from '../../components/LigacoesRecolha.astro'
 import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
-import { painel } from '../../server/editorial'
+import Paginas from '../../components/Paginas.astro'
+import { paginaPainel } from '../../server/editorial'
 import { estados, instante } from '../../data/registro'
-import { normalizar } from '../../data/busqueda'
 import { pistasPendentes } from '../../server/pistas'
 import { executarRecolha } from '../../server/execucao'
 import { permitido } from '../../server/observacao'
@@ -26,14 +26,7 @@ const [ultima, ...anteriores] = relatorios(Astro.locals.db!)
 const triagem = ultima?.triagemPistas
 const quantidade = (n: number, forma: string) => n + ' ' + forma + (n === 1 ? '' : 's')
 const pendentes = 'Por validar'
-const todas = painel(Astro.locals.db!)
-const estado = Astro.url.searchParams.get('estado') || ''
-const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 100)
-const lista = todas.filter(
-  (r) =>
-    (!estado || estado === r.estado) &&
-    normalizar(r.trabalho.entidade + ' ' + r.trabalho.titulo).includes(normalizar(q)),
-)
+const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals.db!, Astro.url.searchParams)
 ---
 
 <Layout title="Painel editorial">
@@ -149,7 +142,7 @@ const lista = todas.filter(
         </>
       )}
       <a class="textlink" href={'/admin?estado=' + encodeURIComponent(pendentes) + '#lista'}>
-        Por validar ({todas.filter((r) => r.estado === pendentes).length}) <Icon name="direita" size={16} />
+        Por validar ({contagens.get(pendentes) ?? 0}) <Icon name="direita" size={16} />
       </a>
     </section>
     <form method="get" id="lista" class="filters admin-filters">
@@ -165,10 +158,10 @@ const lista = todas.filter(
         />
       </label>
       <select aria-label="Estado" name="estado">
-        <option value="">Todos os estados ({todas.length})</option>
+        <option value="">Todos os estados ({total})</option>
         {estados.map((e) => (
           <option value={e} selected={e === estado}>
-            {e} ({todas.filter((f) => f.estado === e).length})
+            {e} ({contagens.get(e) ?? 0})
           </option>
         ))}
       </select>
@@ -197,11 +190,10 @@ const lista = todas.filter(
         <Icon name="direita" />
       </a>
     ))}
+    <Paginas pagina={pagina} destino="lista" filtros={{ q, estado }} rotulo="Páginas de notícias" />
     {!lista.length && (
       <div class="empty">
-        {todas.length
-          ? 'Não há resultados para estes filtros.'
-          : 'Ainda não há notícias. Cria o primeiro rascunho.'}
+        {total ? 'Não há resultados para estes filtros.' : 'Ainda não há notícias. Cria o primeiro rascunho.'}
       </div>
     )}
   </section>

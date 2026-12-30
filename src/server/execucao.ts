@@ -65,9 +65,9 @@ function verificar(db: Base, relatorio: Relatorio) {
   }
 }
 
-async function ler<T>(local: Base | undefined, acao: (db: Base) => Promise<T> | T) {
+async function ler<T>(local: Base | undefined, acao: (db: Base) => Promise<T> | T, log?: LogPedido) {
   if (local) return acao(local)
-  const leitura = await abrirRecolha()
+  const leitura = await abrirRecolha(log)
   try {
     return await acao(leitura.db)
   } finally {
@@ -77,14 +77,14 @@ async function ler<T>(local: Base | undefined, acao: (db: Base) => Promise<T> | 
 
 // Repetir apenas a operação sobre a imagem privada em memória em caso de conflito de ETag.
 // A consulta das fontes é executada uma única vez, fora deste ciclo.
-async function imagem<T>(local: Base | undefined, acao: (db: Base) => T, log?: LogPedido) {
+async function imagem<T>(local: Base | undefined, acao: (db: Base) => T, log?: LogPedido, limpeza = false) {
   if (local) return acao(local)
   for (let tentativa = 0; ; tentativa++) {
-    log?.fase('leitura')
-    const edicao = await abrirRecolha()
+    if (!limpeza) log?.fase('leitura')
+    const edicao = await abrirRecolha(log)
     try {
       const resultado = acao(edicao.db)
-      log?.fase('escrita')
+      if (!limpeza) log?.fase('escrita')
       await edicao.confirmar()
       return resultado
     } catch (e) {
@@ -117,11 +117,15 @@ export async function executarRecolha(log?: LogPedido, hora?: string, local?: Ba
   let gravada = false
   try {
     log?.fase('leitura')
-    const ronda = await ler(local, (db) => {
-      exigirReserva(db, id)
-      log?.iniciarRecolha(iniciativa)
-      return preparar(db, id, hora, identidade())
-    })
+    const ronda = await ler(
+      local,
+      (db) => {
+        exigirReserva(db, id)
+        log?.iniciarRecolha(iniciativa)
+        return preparar(db, id, hora, identidade())
+      },
+      log,
+    )
     log?.contarFontes(ronda.resultados)
     const relatorio = await imagem(
       local,
@@ -138,12 +142,13 @@ export async function executarRecolha(log?: LogPedido, hora?: string, local?: Ba
       log,
     )
     gravada = true
-    await ler(local, (db) => verificar(db, relatorio))
+    await ler(local, (db) => verificar(db, relatorio), log)
     log?.integracao(relatorio)
     if (relatorio.fontes.every((f) => f.falhou)) log?.fase('fontes')
     return relatorio
   } finally {
+    // Contabilizar também a limpeza sem substituir a fase da falha original.
     // Se o armazenamento falhar também na limpeza, o prazo limita o bloqueio.
-    if (!gravada) await imagem(local, (db) => libertar(db, id)).catch(() => {})
+    if (!gravada) await imagem(local, (db) => libertar(db, id), log, true).catch(() => {})
   }
 }

@@ -118,6 +118,16 @@ try {
   const valores = JSON.parse(localStorage.getItem(favoritos) || '[]')
   if (Array.isArray(valores)) guardadas = new Set(valores.filter((v) => typeof v === 'string'))
 } catch {}
+// As fichas no template não carregam logótipos nem entram na página até serem selecionadas.
+const modelo = document.querySelector<HTMLTemplateElement>('#casos-disponiveis')?.content
+const casos = modelo ? [...modelo.querySelectorAll<HTMLElement>('[data-caso]')] : []
+const selecao = document.getElementById('casos-guardados')
+const niveis = new Map(
+  [...(modelo?.querySelectorAll<HTMLTemplateElement>('template[data-nivel]') ?? [])].map((t) => [
+    t.dataset.nivel,
+    t.content,
+  ]),
+)
 function atualizar() {
   for (const btn of botoes) {
     const marca = guardadas.has(btn.dataset.guardar!)
@@ -126,14 +136,14 @@ function atualizar() {
     btn.textContent = marca ? 'Remover da lista' : '+ Guardar entidade'
   }
   const resumo = document.getElementById('acompanhamento')
-  if (!resumo) return
+  if (!resumo || !selecao) return
+  const visiveis = casos.filter((caso) => guardadas.has(caso.dataset.caso!))
   const dados = new Map<string, Set<string>>()
-  let n = 0,
-    riscos = 0
-  for (const caso of document.querySelectorAll<HTMLElement>('[data-caso]')) {
-    caso.hidden = !guardadas.has(caso.dataset.caso!)
-    if (caso.hidden) continue
-    n++
+  const n = visiveis.length
+  let riscos = 0
+  for (const caso of visiveis) {
+    const nivel = niveis.get(caso.dataset.risco)
+    if (nivel && !caso.querySelector('.risk')) caso.append(nivel.cloneNode(true))
     if (['Muito alto', 'Alto'].includes(caso.dataset.risco!)) riscos++
     for (const valor of JSON.parse(caso.dataset.dados!)) {
       const grupo = dados.get(valor) ?? new Set<string>()
@@ -141,6 +151,7 @@ function atualizar() {
       dados.set(valor, grupo)
     }
   }
+  selecao.replaceChildren(...visiveis)
   const repetidos = [...dados].filter(([d, g]) => g.size > 1 && d !== 'Dados por especificar').map(([d]) => d)
   resumo.textContent = n
     ? n +

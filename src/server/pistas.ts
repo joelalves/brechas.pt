@@ -312,6 +312,7 @@ export function pistasPendentes(db: Base): Pista[] {
   const rows = db
     .prepare('SELECT id,titulo,data,fonte FROM pistas WHERE arquivada=0 ORDER BY data DESC, id DESC')
     .all()
+  if (!rows.length) return []
   const conhecidas = identificadas(db)
   return rows
     .filter((r) => !conhecidas.has(String(r.id)))

@@ -239,13 +239,55 @@ test('HTTP em produção com base temporária', async (t) => {
     assert.equal((await agir(10, 'publicar')).status, 303)
     assert.match(await (await get(publica)).text(), /Atualização do aviso/)
   })
-  await t.test('retirada fundamentada e fim da sessão', async () => {
+  await t.test('retirada fundamentada', async () => {
     assert.equal((await agir(11, 'retirar')).status, 422)
     assert.equal((await agir(11, 'retirar', { motivo: 'Informação revista' })).status, 303)
     assert.equal((await get(publica)).status, 404)
     assert.doesNotMatch(await (await get('/entidades')).text(), /Dominios.pt/)
     assert.equal((await get('/entidade/dominios-pt')).status, 404)
     await verificarCanais(false)
+  })
+  await t.test('a paginação conserva os filtros e separa o trabalho da versão pública', async () => {
+    const db = abrir(process.env.BRECHAS_DB!)
+    try {
+      const inserir = db.prepare(`INSERT INTO fichas(id,estado,versao,atualizada,publicada,trabalho,visivel)
+        VALUES(?,'Por validar',1,?,?,?,?)`)
+      const quando = '2026-03-01T10:00:00Z'
+      for (let i = 0; i < 56; i++) {
+        const entidade = 'Évora ' + String(Math.min(i, 54)).padStart(2, '0')
+        const trabalho = JSON.stringify({ ...f, entidade, titulo: 'Título privado ' + i })
+        const visivel = JSON.stringify({ ...f, entidade, titulo: 'Artigo público ' + i })
+        inserir.run('evora-' + i, quando, quando, trabalho, visivel)
+      }
+    } finally {
+      db.close()
+    }
+    const url = '/admin?q=evora&estado=Por+validar&pagina=2'
+    assert.equal((await get(url)).headers.get('location'), login)
+    const resposta = await get(url, true)
+    assert.match(resposta.headers.get('cache-control')!, /no-store/)
+    const html = await resposta.text()
+    assert.equal(html.match(/case-link admin-item/g)?.length, 25)
+    assert.match(html, /26–50 de 56/)
+    assert.match(html, /Por validar \(56\)/)
+    assert.ok(html.replaceAll('&amp;', '&').includes('/admin?q=evora&estado=Por+validar&pagina=3#lista'))
+    assert.match(html, /Título privado 30/)
+    const primeira = await (await get('/entidades')).text()
+    assert.match(primeira, /1–50 de 55/)
+    assert.doesNotMatch(primeira, /Évora 54|Título privado/)
+    const segunda = await (await get('/entidades?pagina=2')).text()
+    assert.match(segunda, /Artigo público 54/)
+    assert.match(segunda, /Artigo público 55/)
+    assert.doesNotMatch(segunda, /Título privado/)
+    const unica = await (await get('/entidades?q=evora+54')).text()
+    assert.match(unica, /Artigo público 55/)
+    assert.doesNotMatch(unica, /Artigo público 53/)
+    const guardadas = await (await get('/minhas-empresas')).text()
+    assert.match(guardadas, /<template id="casos-disponiveis">[\s\S]*data-caso="evora-54"[\s\S]*<\/template>/)
+    assert.doesNotMatch(guardadas, /Título privado/)
+    assert.equal((await (await get('/dados/registo.json')).json()).length, 56)
+  })
+  await t.test('fim da sessão', async () => {
     assert.equal((await post('/admin/sair', {})).status, 303)
     assert.equal((await get('/admin', true)).headers.get('location'), login)
   })

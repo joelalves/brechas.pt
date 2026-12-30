@@ -10,7 +10,7 @@ export async function lerRegisto(locals: App.Locals) {
     ? publicadas(base())
     : locals.demonstracao
       ? exemplos
-      : await consultar().catch(() => {
+      : await consultar(locals.log).catch(() => {
           throw new Indisponivel()
         })
   locals.log?.fase('aplicacao')

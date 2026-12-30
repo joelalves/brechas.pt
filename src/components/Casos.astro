@@ -1,23 +1,29 @@
 ---
 import Coima from './Coima.astro'
-import { fecha, type Publicacao } from '../data/registro'
+import { fecha, identificador, type Publicacao } from '../data/registro'
 import Entidade from './Entidade.astro'
 import Riesgo from './Riesgo.astro'
-const { lista } = Astro.props as { lista: Publicacao[] }
+const { lista, acompanhamento } = Astro.props as { lista: Publicacao[]; acompanhamento?: boolean }
 ---
 
 <div class="casos">
   {lista.map((f) => (
-    <a href={'/brecha/' + f.id} class="case-link">
+    <a
+      href={'/brecha/' + f.id}
+      class="case-link"
+      data-caso={acompanhamento ? identificador(f.entidade) : undefined}
+      data-risco={acompanhamento ? f.risco : undefined}
+      data-dados={acompanhamento ? JSON.stringify(f.dados) : undefined}
+    >
       <Entidade nome={f.entidade} logo={f.logotipo} />
       <span>
         <small>
           {f.entidade} · {fecha(f.data, true)} {f.automatica && <b class="auto">Por validar</b>}
         </small>
         {f.titulo}
-        <Coima sancao={f.sancao} />
+        {f.sancao && <Coima sancao={f.sancao} />}
       </span>
-      <Riesgo nivel={f.risco} />
+      {!acompanhamento && <Riesgo nivel={f.risco} />}
     </a>
   ))}
 </div>

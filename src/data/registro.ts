@@ -100,12 +100,15 @@ const longo = formato('long'),
   curto = formato('short')
 export const fecha = (iso: string, curta = false) =>
   (curta ? curto : longo).format(new Date(iso)).replaceAll(' de ', curta ? ' ' : ' de ')
-export const instante = (iso: string) =>
-  new Date(iso).toLocaleString('pt-PT', {
-    timeZone: 'Europe/Lisbon',
-    dateStyle: 'short',
-    timeStyle: 'short',
-  })
+const horaLisboa = new Intl.DateTimeFormat('pt-PT', {
+  timeZone: 'Europe/Lisbon',
+  dateStyle: 'short',
+  timeStyle: 'short',
+})
+export const instante = (iso: string) => {
+  const ms = Date.parse(iso)
+  return Number.isNaN(ms) ? 'Invalid Date' : horaLisboa.format(ms)
+}
 export const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
 export const dominio = (url: string) => new URL(url).hostname.replace(/^www\./, '')
 export const unica = (xs: string[]) => [...new Set(xs)].sort((a, b) => a.localeCompare(b, 'pt-PT'))

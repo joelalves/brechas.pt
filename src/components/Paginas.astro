@@ -1,0 +1,43 @@
+---
+import type { paginacao } from '../data/paginacao'
+interface Props {
+  pagina: ReturnType<typeof paginacao>
+  destino: string
+  filtros: Record<string, string>
+  rotulo: string
+}
+const {
+  pagina: { atual, paginas, total, inicio, fim },
+  destino,
+  filtros,
+  rotulo,
+} = Astro.props
+function endereco(numero: number) {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(filtros)) if (v) p.set(k, v)
+  if (numero > 1) p.set('pagina', String(numero))
+  return Astro.url.pathname + (p.size ? '?' + p : '') + '#' + destino
+}
+---
+
+{paginas > 1 && (
+  <nav class="between pages" aria-label={rotulo}>
+    {atual > 1 ? (
+      <a rel="prev" href={endereco(atual - 1)}>
+        Anterior
+      </a>
+    ) : (
+      <span />
+    )}
+    <span class="fine">
+      {inicio + 1}–{fim} de {total}
+    </span>
+    {atual < paginas ? (
+      <a rel="next" href={endereco(atual + 1)}>
+        Seguinte
+      </a>
+    ) : (
+      <span />
+    )}
+  </nav>
+)}

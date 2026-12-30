@@ -26,7 +26,7 @@ export const POST: APIRoute = async ({ request, locals, url }) => {
   try {
     if (!cloud) return resp(receber(base(), v))
     locals.log?.fase('leitura')
-    const edicao = await abrirRecolha()
+    const edicao = await abrirRecolha(locals.log)
     try {
       locals.log?.fase('aplicacao')
       const estado = receber(edicao.db, v)

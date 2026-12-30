@@ -493,6 +493,13 @@ summary::-webkit-details-marker {
 .secao .intro {
   max-width: 780px;
 }
+.pesquisa-diretorio {
+  margin: 20px 0;
+  gap: 10px;
+}
+.pesquisa-diretorio .search {
+  flex: 1 1 220px;
+}
 .botoes {
   display: flex;
   flex-wrap: wrap;

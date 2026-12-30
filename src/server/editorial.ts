@@ -1,3 +1,5 @@
+import { normalizar } from '../data/busqueda.ts'
+import { paginacao } from '../data/paginacao.ts'
 import { comDecisao } from './decisoes.ts'
 import { chaveProcesso } from '../data/sancoes.ts'
 import { randomUUID } from 'node:crypto'
@@ -32,8 +34,46 @@ export function obter(db: Base, id: string) {
   const r = db.prepare(`SELECT ${campos} FROM fichas WHERE id = ?`).get(id)
   return r ? ler(r) : null
 }
+const tamanho = 25
+const ordem = 'ORDER BY atualizada DESC, rowid DESC'
 export function painel(db: Base) {
-  return db.prepare(`SELECT ${campos} FROM fichas ORDER BY atualizada DESC,rowid DESC`).all().map(ler)
+  return db.prepare(`SELECT ${campos} FROM fichas ${ordem}`).all().map(ler)
+}
+
+// O agente precisa do painel completo. A vista paginada só abre as fichas apresentadas.
+export function paginaPainel(db: Base, params: URLSearchParams) {
+  const estado = params.get('estado') || ''
+  const q = (params.get('q') || '').trim().slice(0, 100)
+  const termo = q && normalizar(q)
+  const contagens = new Map<string, number>()
+  let total = 0
+  for (const r of db.prepare('SELECT estado, count(*) AS n FROM fichas GROUP BY estado').all()) {
+    contagens.set(String(r.estado), Number(r.n))
+    total += Number(r.n)
+  }
+  const onde = estado ? 'WHERE estado = ?' : ''
+  const valores = estado ? [estado] : []
+  const chaves: number[] = []
+  if (termo) {
+    // Com texto, ler apenas as chaves e os dois campos pesquisáveis antes de paginar.
+    // A correspondência é literal, incluindo % e _, e ignora acentos.
+    const texto = "json_extract(trabalho, '$.entidade') || ' ' || json_extract(trabalho, '$.titulo')"
+    const consulta = db.prepare(`SELECT rowid, ${texto} AS texto FROM fichas ${onde} ${ordem}`)
+    for (const r of consulta.iterate(...valores)) {
+      if (normalizar(String(r.texto)).includes(termo)) chaves.push(Number(r.rowid))
+    }
+  }
+  const encontrados = termo ? chaves.length : estado ? (contagens.get(estado) ?? 0) : total
+  const pagina = paginacao(encontrados, params.get('pagina'), tamanho)
+  const { inicio, fim } = pagina
+  const linhas = termo
+    ? db
+        .prepare(`SELECT ${campos} FROM fichas WHERE rowid IN (SELECT value FROM json_each(?)) ${ordem}`)
+        .all(JSON.stringify(chaves.slice(inicio, fim)))
+    : db
+        .prepare(`SELECT ${campos} FROM fichas ${onde} ${ordem} LIMIT ? OFFSET ?`)
+        .all(...valores, tamanho, inicio)
+  return { q, estado, total, contagens, pagina, lista: linhas.map(ler) }
 }
 export function historico(db: Base, id: string) {
   return db

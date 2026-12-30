@@ -142,6 +142,7 @@ test('função Astro da Vercel', async (t) => {
     assert.equal(config.runtime, 'nodejs24.x')
     const home = await pedido('/')
     assert.equal(home.status, 200)
+    assert.ok(!('blob' in ultimo(home)))
     assert.match(home.html, /Demonstração de leitura/)
     assert.doesNotMatch(home.html, /<vercel-analytics/)
     assert.match(home.html, /Worten/)
@@ -173,6 +174,9 @@ test('função Astro da Vercel', async (t) => {
     const resp = await entrar()
     assert.equal(resp.status, 303)
     assert.ok(tamanho() > 0)
+    assert.equal(ultimo(resp).blob.gravacoes, 1)
+    assert.equal(ultimo(resp).blob.bytes_escritos, tamanho())
+    assert.equal(ultimo(resp).blob.tamanho_bytes, tamanho())
     const header = resp.headers.get('set-cookie')
     assert.ok(header?.includes('Secure') && header.includes('HttpOnly'))
     cookie = header.split(';')[0]
@@ -192,7 +196,10 @@ test('função Astro da Vercel', async (t) => {
     simular('concorrencia')
     assert.equal((await pedido(url, { acao: 'rever', versao: 1 })).status, 409)
     simular('escrita')
-    assert.equal((await pedido(url, { acao: 'rever', versao: 1 })).status, 503)
+    const falha = await pedido(url, { acao: 'rever', versao: 1 })
+    assert.equal(falha.status, 503)
+    assert.equal(ultimo(falha).blob.gravacoes, 0)
+    assert.equal(ultimo(falha).blob.bytes_escritos, 0)
     simular('leitura')
     const home = await pedido('/')
     assert.equal(home.status, 503)
@@ -228,7 +235,14 @@ test('função Astro da Vercel', async (t) => {
   await t.test('uma saída já gravada revoga a sessão mesmo que se perca a resposta da escrita', async () => {
     const antes = revisao()
     simular('resposta-perdida')
-    assert.equal((await pedido('/admin/sair', {})).status, 303)
+    const saida = await pedido('/admin/sair', {})
+    assert.equal(saida.status, 303)
+    const blob = ultimo(saida).blob
+    assert.equal(blob.get_200, 2) // leitura inicial e confirmação da escrita
+    assert.equal(blob.escrita_304, 1)
+    assert.equal(blob.cache_304, 0)
+    assert.equal(blob.gravacoes, 1)
+    assert.equal(blob.bytes_escritos, tamanho())
     simular('')
     assert.equal(revisao(), antes + 1)
     assert.equal((await pedido('/admin')).status, 302)
@@ -358,6 +372,11 @@ test('função Astro da Vercel', async (t) => {
         )
         const resumo = ultimo(realizado)
         assert.equal(resumo.iniciativa, 'horaria')
+        assert.equal(resumo.blob.get_200, 4) // reserva, preparação, integração, confirmação
+        assert.equal(resumo.blob.gravacoes, 2)
+        assert.equal(resumo.blob.escrita_304, 2)
+        assert.equal(resumo.blob.cache_304, 0)
+        assert.equal(resumo.blob.tamanho_bytes, tamanho())
         assert.equal(resumo.nivel, 'warning')
         assert.equal(resumo.status, 200)
         assert.equal(resumo.publicadas, relatorio.publicadas)
@@ -694,6 +713,23 @@ test('função Astro da Vercel', async (t) => {
     'partilha a descarga entre leitores simultâneos e revalida o ETag no lote seguinte',
     async () => {
       const grupo = () => Promise.all(Array.from({ length: 8 }, () => pedido('/dados/registo.json')))
+      const verificarLote = (respostas, cache) => {
+        const metricas = respostas.map((r) => ultimo(r).blob)
+        assert.equal(metricas.filter((m) => m.partilhadas === 1).length, respostas.length - 1)
+        for (const m of metricas) {
+          const descarga = !m.partilhadas && !cache
+          assert.deepEqual(m, {
+            tamanho_bytes: tamanho(),
+            get_200: Number(descarga),
+            cache_304: Number(!m.partilhadas && cache),
+            escrita_304: 0,
+            partilhadas: Number(!!m.partilhadas),
+            gravacoes: 0,
+            bytes_lidos: descarga ? tamanho() : 0,
+            bytes_escritos: 0,
+          })
+        }
+      }
       // A mudança de armazenamento deve invalidar até uma coincidência de ETag.
       const original = process.env.BLOB_STORE_ID
       process.env.BLOB_STORE_ID = 'store_teste_2'
@@ -702,10 +738,14 @@ test('função Astro da Vercel', async (t) => {
         const corpos = descargas()
         const respostas = await grupo()
         assert.ok(respostas.every((r) => r.status === 200 && r.html === respostas[0].html))
+        verificarLote(respostas, false)
         assert.equal(leituras(), inicio + 1)
         assert.equal(descargas(), corpos + 1)
         const quentes = await grupo()
         assert.ok(quentes.every((r) => r.html === respostas[0].html))
+        verificarLote(quentes, true)
+        for (const privado of ['store_teste_2', 'registo-v1.sqlite', 'leitura-' + revisao()])
+          verificarAusencia(privado)
         assert.equal(leituras(), inicio + 2)
         assert.equal(descargas(), corpos + 1)
         simular('leitura')
