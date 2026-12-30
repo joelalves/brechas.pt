@@ -2,7 +2,7 @@
 
 ## Comparar a versão de desenvolvimento
 
-A branch `dev` integra o histórico do original até [914ae67](https://github.com/midudev/brechas.es/commit/914ae67642166f456995cd994ee1c5011eb3a358). Os nove commits desde `9068234` trazem a cronologia, melhorias de leitura e oito logótipos. As duas otimizações do gerador de imagens para redes sociais são específicas do build espanhol. Em Portugal mantemos o build Astro para Vercel, os conteúdos em português e a base SQLite em Blob. O [guia de DEV](docs/VERCEL.md#replica-dev) explica o isolamento da base e como obter uma nova cópia.
+A branch `dev` integra o histórico do original até [737a4b7](https://github.com/midudev/brechas.es/commit/737a4b7d3b9f32b126ce1c3a88ad9d8922f2dfd8). A sincronização adapta a pesquisa ao vocabulário português e incorpora mais seis logótipos. As ligações a outros registos continuam fora do rodapé português. As duas otimizações do gerador de imagens para redes sociais são específicas do build espanhol. Em Portugal mantemos o build Astro para Vercel, os conteúdos em português e a base SQLite em Blob. O [guia de DEV](docs/VERCEL.md#replica-dev) explica o isolamento da base e como obter uma nova cópia.
 
 | Área | O que comparar com a produção |
 | --- | --- |

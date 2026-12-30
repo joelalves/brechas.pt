@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { contiene, palabras } from '../src/data/busqueda.ts'
 import { amostra } from '../scripts/amostra.ts'
 import { abrir } from '../src/server/db.ts'
 import { canal, receber, gerir, caixa } from '../src/server/avisos.ts'
@@ -92,4 +93,19 @@ test('a caixa confidencial aceita apenas mensagens cifradas e mantém os dados f
   assert.equal(receber(db, { ...pacote, marca }), 409)
   assert.equal(gerir(db, new URLSearchParams({ acao: 'apagar', id: entrada.id, confirmar: 'sim' })), true)
   assert.equal(caixa(db).length, 0)
+})
+
+test('as expressões portuguesas conservam os equivalentes em pedidos seguidos', () => {
+  for (const [q, texto] of [
+    ['número de identificação fiscal', 'identificacao fiscal'],
+    ['contas bancárias', 'iban'],
+    ['finanças', 'autoridade tributaria'],
+    ['telemóveis', 'telefone'],
+    ['palavras passe', 'senha'],
+  ]) {
+    const termo = contiene(palabras(q))
+    assert.ok(termo(texto), q)
+    assert.ok(!termo('informacao diferente'))
+    assert.ok(termo(texto))
+  }
 })

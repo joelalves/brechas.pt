@@ -38,12 +38,17 @@ const equivalentes = [
   ['financas', 'autoridade tributaria'],
 ]
 const formas = (p: string) => [p, p + 's', p.replace(/s$/, '')]
-function variantes(p: string) {
+function compilar(p: string) {
   if (!/^[a-z-]{3,}$/.test(p)) return undefined
   const proprias = formas(p)
   const grupo = equivalentes.find((g) => g.some((e) => proprias.includes(e))) ?? []
   return new RegExp(`\\b(${[...new Set([...proprias, ...grupo.flatMap(formas)])].join('|')})\\b`)
 }
+
+// Compilar uma vez os termos conhecidos, incluindo as expressões com várias palavras.
+// As pesquisas livres nunca ficam guardadas entre pedidos.
+const conhecidos = new Map([...new Set(equivalentes.flat().flatMap(formas))].map((p) => [p, compilar(p)]))
+const variantes = (p: string) => conhecidos.get(p) ?? compilar(p)
 
 /** O texto normalizado deve conter todos os termos, em qualquer ordem. */
 export function contiene(buscadas: string[]) {
