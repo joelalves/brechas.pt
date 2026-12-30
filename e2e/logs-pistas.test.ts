@@ -29,7 +29,9 @@ test('o resumo da recolha só regista contagens de pistas confirmadas, uma vez e
     analisadas: 5,
     arquivadas: 4,
     pendentes: 1,
-    associadas: 2,
+    associadas: 1,
+    semEvidencia: 1,
+    reabertas: 1,
     semNovidade: 1,
     irrelevantes: 1,
   }

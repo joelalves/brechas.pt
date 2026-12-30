@@ -1,0 +1,58 @@
+# Logótipos das entidades no Brechas.pt
+
+A correspondência é exata e usa o identificador do nome. O campo local escolhido no editor tem prioridade. Para adicionar uma marca, guardar um PNG em `public/logos/`, atualizar `src/data/logotipos.ts` e esta tabela. O build cria as variantes WebP sem perdas. Na ausência de uma associação, o portal apresenta as iniciais. Nenhum navegador precisa de contactar o site da organização para obter a marca.
+
+Os logótipos e símbolos pertencem aos respetivos titulares e servem para identificar as entidades mencionadas. Para serviços como o SPIN, o Automóvel Online e o SINAVE, usa-se o símbolo da instituição responsável. Os dois ministérios partilham a marca da República Portuguesa. A identidade do ACES foi recolhida na primeira página do relatório de atividades de 2022. A marca da EPAL consta do mapa da Águas de Portugal. A imagem da Market Moveis vem do catálogo público do [Have I Been Pwned](https://haveibeenpwned.com/Breach/MarketMoveis).
+
+As imagens foram extraídas de elementos de marca, ícones oficiais ou ficheiros do projeto de origem. O tratamento para a apresentação em tamanho reduzido limita-se à seleção do símbolo, recorte, redimensionamento proporcional e conversão de formato.
+
+| Entidade | Ficheiro local | Origem da imagem |
+| --- | --- | --- |
+| ACES Entre Douro e Vouga II · Aveiro Norte | [`aces-aveiro-norte.png`](../public/logos/aces-aveiro-norte.png) | [bicsp.min-saude.pt](https://bicsp.min-saude.pt/pt/biufs/1/813/10032/2011595/QUEM%20SOMOS/Relat%C3%B3rio%20de%20Atividades%202022.pdf) |
+| ADENE | [`adene.png`](../public/logos/adene.png) | [www.adene.pt](https://www.adene.pt/wp-content/uploads/2026/01/cropped-icon_ADENE-192x192.png) |
+| Altice Portugal | [`altice-portugal.png`](../public/logos/altice-portugal.png) | [static.s-sfr.fr](https://static.s-sfr.fr/AlticeFrance/images/big-icon.png) |
+| CCDR Centro | [`ccdr-centro.png`](../public/logos/ccdr-centro.png) | [gateway2.digital.gov.pt](https://gateway2.digital.gov.pt/pdun/minio/ces/sioe-org-083410000) |
+| CINEL | [`cinel.png`](../public/logos/cinel.png) | [w3.cinel.pt](https://w3.cinel.pt/wp-content/uploads/2025/04/cropped-Logo_Simple-transparent-270x270.png) |
+| Credibom | [`credibom.png`](../public/logos/credibom.png) | [www.credibom.pt](https://www.credibom.pt/#logo-mark) |
+| CTT | [`ctt.png`](../public/logos/ctt.png) | [www.ctt.pt](https://www.ctt.pt/application/themes/images/logo-ctt.svg) |
+| Direção-Geral da Saúde · SINAVE | [`dgs.png`](../public/logos/dgs.png) | [www.dgs.pt](https://www.dgs.pt/upload/DGSv9/imagens/i038120.png) |
+| Dominios.pt | [`dominios-pt.png`](../public/logos/dominios-pt.png) | [www.dominios.pt](https://www.dominios.pt/wp-content/uploads/2026/03/logo-dominios-white-byteamblue.svg) |
+| El Corte Inglés | [`el-corte-ingles.png`](../public/logos/el-corte-ingles.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/737a4b7d3b9f32b126ce1c3a88ad9d8922f2dfd8/public/logos/elcorteingles.png) |
+| EPAL | [`epal.png`](../public/logos/epal.png) | [www.adp.pt](https://www.adp.pt/build/assets/mapa_portugal_adp-dSaBwndl.webp) |
+| Facebook | [`facebook.png`](../public/logos/facebook.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/737a4b7d3b9f32b126ce1c3a88ad9d8922f2dfd8/public/logos/facebook.png) |
+| Fidelidade | [`fidelidade.png`](../public/logos/fidelidade.png) | [24278696.fs1.hubspotusercontent-na1.net](https://24278696.fs1.hubspotusercontent-na1.net/hubfs/24278696/Fidelidade-Dev/fidelidade-logo.svg) |
+| GoFit | [`gofit.png`](../public/logos/gofit.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/737a4b7d3b9f32b126ce1c3a88ad9d8922f2dfd8/public/logos/gofit.png) |
+| IKEA | [`ikea.png`](../public/logos/ikea.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/737a4b7d3b9f32b126ce1c3a88ad9d8922f2dfd8/public/logos/ikea.png) |
+| Impresa | [`impresa.png`](../public/logos/impresa.png) | [statics.impresa.pt](https://statics.impresa.pt/php-assets/impresa/active/assets/gfx/icon.png) |
+| Impress | [`impress.png`](../public/logos/impress.png) | [smile2impress.com](https://smile2impress.com/pt) |
+| Infraestruturas de Portugal | [`infraestruturas-de-portugal.png`](../public/logos/infraestruturas-de-portugal.png) | [www.infraestruturasdeportugal.pt](https://www.infraestruturasdeportugal.pt/themes/ip_corporativo_theme/images/logo-cor.png) |
+| IRN · Automóvel Online | [`irn.png`](../public/logos/irn.png) | [gateway2.digital.gov.pt](https://gateway2.digital.gov.pt/pdun/minio/ces/sioe-org-152600000) |
+| Jogos Santa Casa | [`jogos-santa-casa.png`](../public/logos/jogos-santa-casa.png) | [www.jogossantacasa.pt](https://www.jogossantacasa.pt/html/images/logo-jogos-santa-casa.png) |
+| Louis Vuitton | [`louis-vuitton.png`](../public/logos/louis-vuitton.png) | [www.louisvuitton.com](https://www.louisvuitton.com/static_lvfront/apple-touch-icon.png) |
+| Market Moveis | [`market-moveis.png`](../public/logos/market-moveis.png) | [Have I Been Pwned](https://logos.haveibeenpwned.com/MarketMoveis.png) |
+| Metro Mondego | [`metro-mondego.png`](../public/logos/metro-mondego.png) | [www.metromondego.pt](https://www.metromondego.pt/apple-touch-icon.png) |
+| Ministério da Administração Interna | [`republica-portuguesa.png`](../public/logos/republica-portuguesa.png) | [portugal.gov.pt](https://portugal.gov.pt/api/media/edge/Project/Portal-do-Governo/Portal-do-Governo/gc25/Logo.svg) |
+| Ministério da Saúde | [`republica-portuguesa.png`](../public/logos/republica-portuguesa.png) | [portugal.gov.pt](https://portugal.gov.pt/api/media/edge/Project/Portal-do-Governo/Portal-do-Governo/gc25/Logo.svg) |
+| Município de Gondomar | [`municipio-de-gondomar.png`](../public/logos/municipio-de-gondomar.png) | [www.cm-gondomar.pt](https://www.cm-gondomar.pt/wp-content/themes/gsk-portal-institucional/favicon/android-icon-192x192.png?v=2) |
+| Município de Lisboa | [`municipio-de-lisboa.png`](../public/logos/municipio-de-lisboa.png) | [www.lisboa.pt](https://www.lisboa.pt/_assets/fbd086277289c830376535e37e006784/Images/brasao_logo.svg) |
+| Município de Nelas | [`municipio-de-nelas.png`](../public/logos/municipio-de-nelas.png) | [www.cm-nelas.pt](https://www.cm-nelas.pt/wp-content/uploads/2022/04/municipio-nelas-coracaodao-150x.png) |
+| Município de Setúbal | [`municipio-de-setubal.png`](../public/logos/municipio-de-setubal.png) | [www.mun-setubal.pt](https://www.mun-setubal.pt/wp-content/uploads/2026/02/Favicon_ID_CMS-cores.svg) |
+| myPOS | [`mypos.png`](../public/logos/mypos.png) | [static.mypos.com](https://static.mypos.com/public/info/images/fav/apple-touch-icon.png) |
+| Portal BASE | [`portal-base.png`](../public/logos/portal-base.png) | [www.impic.pt](https://www.impic.pt/impic/assets/misc/img/footer/base.png) |
+| Repsol Portugal | [`repsol-portugal.png`](../public/logos/repsol-portugal.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/737a4b7d3b9f32b126ce1c3a88ad9d8922f2dfd8/public/logos/repsol.png) |
+| Segurança Social | [`seguranca-social.png`](../public/logos/seguranca-social.png) | [gateway2.digital.gov.pt](https://gateway2.digital.gov.pt/pdun/minio/ces/sioe-org-090310000) |
+| Serviço Nacional de Saúde | [`sns.png`](../public/logos/sns.png) | [www.sns.gov.pt](https://www.sns.gov.pt/favicon.svg) |
+| Serviços Partilhados do Ministério da Saúde | [`spms.png`](../public/logos/spms.png) | [www.spms.min-saude.pt](https://www.spms.min-saude.pt/wp-content/uploads/2018/11/cropped-logo_spms_esfera_600x600-192x192.png) |
+| SESARAM | [`sesaram.png`](../public/logos/sesaram.png) | [www.sesaram.pt](https://www.sesaram.pt/portal/images/apple-touch-icon.png) |
+| SMAS de Sintra | [`smas-de-sintra.png`](../public/logos/smas-de-sintra.png) | [www.smas-sintra.pt](https://www.smas-sintra.pt/wp-content/themes/smas-portal/public/favicon/apple-touch-icon.png) |
+| SPIN · Banco de Portugal | [`banco-de-portugal.png`](../public/logos/banco-de-portugal.png) | [www.bportugal.pt](https://www.bportugal.pt/themes/custom/bportugal/apple-touch-icon.png) |
+| TAP Air Portugal | [`tap-air-portugal.png`](../public/logos/tap-air-portugal.png) | [www.flytap.com](https://www.flytap.com/favicon/favicon.svg) |
+| Trezor | [`trezor.png`](../public/logos/trezor.png) | [trezor.io](https://trezor.io/favicon/apple-touch-icon.png) |
+| Trivalor | [`trivalor.png`](../public/logos/trivalor.png) | [links.trivalor.pt](https://links.trivalor.pt/Imagens/logo_tvl.png) |
+| Universidade Católica Portuguesa · Porto | [`ucp-porto.png`](../public/logos/ucp-porto.png) | [porto.ucp.pt](https://porto.ucp.pt/sites/default/files/styles/original/public/2026-03/logo-ucpcrp-black-v26-v2.png?itok=qCYrm3m0) |
+| Universidade da Madeira | [`universidade-da-madeira.png`](../public/logos/universidade-da-madeira.png) | [www.uma.pt](https://www.uma.pt/favicon-uma.png) |
+| Universidade de Aveiro | [`universidade-de-aveiro.png`](../public/logos/universidade-de-aveiro.png) | [www.ua.pt](https://www.ua.pt/favicon/apple-touch-icon.png?v=kP34eA3ype) |
+| Vila Galé | [`vila-gale.png`](../public/logos/vila-gale.png) | [d2h50f2ee3zau3.cloudfront.net](https://d2h50f2ee3zau3.cloudfront.net/app/uploads/2026/04/11152341/cropped-vg-192x192.png) |
+| Vimágua | [`vimagua.png`](../public/logos/vimagua.png) | [www.vimagua.pt](https://www.vimagua.pt/imgs/favicon/apple-touch-icon.png) |
+| Vorwerk Portugal | [`vorwerk-portugal.png`](../public/logos/vorwerk-portugal.png) | [www.vorwerk.com](https://www.vorwerk.com/etc.clientlibs/vorwerk/base/clientlibs/clientlib-resources/resources/images/brand/logo.svg) |
+| Worten | [`worten.png`](../public/logos/worten.png) | [www.worten.es](https://www.worten.es/favicon.svg) |

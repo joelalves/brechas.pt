@@ -9,7 +9,7 @@ import { arquivoRSS, artigoRSS } from './rss-editorial.ts'
 import { paragrafoSeguimento } from './seguimentos.ts'
 import { consultar, FalhaResposta, semPedido } from './ligacoes.ts'
 import { analisar, canais, lerXml, type Resultado } from './fontes.ts'
-import { assunto, cruzar, pistaPublica, prova, resumo, type Prova } from './provas.ts'
+import { assunto, cruzar, pistaPublica, prova, resumo, semEvidencia, type Prova } from './provas.ts'
 import { avaliar, confirmarCampos, type Candidato } from './inteligencia.ts'
 import { idPublica, type MotivoPendente, type PistaPendente, type PlanoPistas } from './pistas.ts'
 import type { Registo } from './editorial.ts'
@@ -30,7 +30,8 @@ export type Leitura = {
   indice: string
   evidencia?: Prova
   triagem?: 'pendente' | 'concluida'
-  decisaoPista?: 'prova' | 'rever' | 'irrelevante'
+  decisaoPista?: 'prova' | 'rever' | 'irrelevante' | 'semEvidencia'
+  verificouNegativa?: boolean
   metadados?: string
   alteracaoPendente?: boolean
   primeiraPendente?: boolean
@@ -376,7 +377,11 @@ export async function observar(
     manual?: boolean
     fila?: Espera[]
     ia?: { token?: string }
-    pistas?: { pendentes: PistaPendente[]; arquivadas: Set<string> | ((ids: string[]) => Set<string>) }
+    pistas?: {
+      pendentes: PistaPendente[]
+      acompanhadas?: PistaPendente[]
+      arquivadas: Set<string> | ((ids: string[]) => Set<string>)
+    }
   } = {},
 ) {
   const inicio = performance.now()
@@ -409,11 +414,13 @@ export async function observar(
   // A F66 publica o texto no próprio RSS. Só retomar a pista através de uma
   // entrada do mesmo canal, com URL canónico e identificador coincidentes.
   const comunicados = new Set<string>()
+  const acompanhamento = new Set(opcoes.pistas?.acompanhadas?.map((p) => p.id))
+  const anterioresPistas = [...(opcoes.pistas?.pendentes ?? []), ...(opcoes.pistas?.acompanhadas ?? [])]
   const cncs = fontes.find(
     (f) => f.id === 'F66' && fonteHoraria(f) && f.tipo === 'Oficial' && f.formato === 'RSS',
   )
   if (cncs)
-    for (const p of opcoes.pistas?.pendentes ?? []) {
+    for (const p of anterioresPistas) {
       if (
         (!p.canal || p.canal === cncs.id) &&
         p.id === idPublica(p.fonte) &&
@@ -533,8 +540,12 @@ export async function observar(
   const candidatos = new Map<string, Referencia>()
   for (const c of canaisLidos) for (const l of c.links) if (!candidatos.has(l.url)) candidatos.set(l.url, l)
   const motivos = new Map<string, MotivoPendente>()
+  const negativas = new Set<string>()
+  const reabrir = new Set<string>()
   const triagem: PlanoPistas = {
     motivos,
+    semEvidencia: negativas,
+    reabrir,
     emLeitura: new Set(),
     analisadas: new Set(),
     irrelevantes: new Set(),
@@ -546,7 +557,7 @@ export async function observar(
     // O mesmo URL pode estar no índice, no backoffice e na fila de retoma.
     // Preferir os metadados atuais e fazer no máximo uma leitura por URL.
     const novas = resultados.flatMap((r) => (r.pistas ?? []).map((p) => ({ ...p, canal: r.id })))
-    const pistas = [...opcoes.pistas.pendentes, ...novas]
+    const pistas = [...anterioresPistas, ...novas]
     const arquivo = opcoes.pistas.arquivadas
     arquivadas =
       typeof arquivo === 'function'
@@ -557,7 +568,7 @@ export async function observar(
           ])
         : arquivo
     for (const p of pistas) {
-      if (arquivadas.has(p.id)) continue
+      if (arquivadas.has(p.id) && !acompanhamento.has(p.id)) continue
       const comunicado = comunicados.has(p.fonte) && p.id === idPublica(p.fonte)
       const l = comunicado ? candidatos.get(p.fonte) : retomarPista(p, fontes, hoje)
       if (!l || (comunicado && (l.fonte.id !== 'F66' || !l.corpo))) {
@@ -660,6 +671,13 @@ export async function observar(
     const p = anterior.evidencia
     return (
       (!opcoes.ia || anterior.triagem === 'concluida') &&
+      // Reavaliar uma única vez as pendências guardadas com a regra antiga.
+      !(
+        opcoes.ia &&
+        filaEditorial.has(l.url) &&
+        anterior.decisaoPista === 'rever' &&
+        !anterior.verificouNegativa
+      ) &&
       (anterior.indice === indice(l) || (!l.titulo && filaEditorial.has(l.url))) &&
       (!filaEditorial.has(l.url) || !!anterior.decisaoPista) &&
       (!p ||
@@ -671,10 +689,17 @@ export async function observar(
   for (const l of candidatos.values()) {
     // Uma pista arquivada à mão não volta pela fila de retoma. As fontes
     // das notícias públicas continuam elegíveis para correções posteriores.
-    if (arquivadas?.has(idPublica(l.url)) && !ligacoesAtuais.has(l.url)) continue
+    const id = idPublica(l.url)
+    if (
+      arquivadas?.has(id) &&
+      !ligacoesAtuais.has(l.url) &&
+      !(acompanhamento.has(id) && filaEditorial.has(l.url))
+    )
+      continue
     const anterior = anteriores.get(chave(l))
     if (
       anterior?.dia === hoje &&
+      !(acompanhamento.has(id) && !l.corpo) &&
       reutilizavel(l, anterior) &&
       !((opcoes.manual || opcoes.ia) && ligacoesAtuais.has(l.url))
     ) {
@@ -739,6 +764,7 @@ export async function observar(
   function reutilizarPista(l: Referencia, anterior: Leitura) {
     if (!filaEditorial.has(l.url) || !anterior.decisaoPista) return
     const id = idPublica(l.url)
+    if (anterior.decisaoPista === 'semEvidencia') return
     if (anterior.decisaoPista === 'rever') {
       motivos.set(id, 'revisao_editorial')
       return
@@ -813,6 +839,7 @@ export async function observar(
       if (anterior && !alterado && mesmosMetadados && reutilizavel(l, anterior)) {
         leitura.evidencia = anterior.evidencia
         leitura.decisaoPista = anterior.decisaoPista
+        leitura.verificouNegativa = anterior.verificouNegativa
         reutilizarPista(l, anterior)
         if (anterior.evidencia) provas.push(anterior.evidencia)
         return
@@ -915,12 +942,25 @@ export async function observar(
     const p = confirmarCampos(a.evidencia, decisao)
     const id = idPublica(artigo.url)
     triagem.analisadas.add(id)
+    if (!a.evidencia && semEvidencia(artigo, registos)) {
+      leitura.decisaoPista = 'semEvidencia'
+      negativas.add(id)
+      if (!acompanhamento.has(id)) {
+        canal.pistas ??= []
+        canal.pistas.push(
+          pistaPublica(artigo.url, artigo.data || hoje, 'Acompanhar comunicado · ' + artigo.nome),
+        )
+      }
+      continue
+    }
+    if (acompanhamento.has(id)) reabrir.add(id)
     if (p) {
       leitura.decisaoPista = 'prova'
       leitura.evidencia = p
       provas.push(p)
     } else if (decisao.decision !== 'irrelevant' || a.evidencia) {
       leitura.decisaoPista = 'rever'
+      leitura.verificouNegativa = true
       motivos.set(id, 'revisao_editorial')
       canal.pistas ??= []
       canal.pistas.push(

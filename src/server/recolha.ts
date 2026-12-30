@@ -8,7 +8,14 @@ import { identificador, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
 import { comDecisao } from './decisoes.ts'
 import { publicarAutomaticamente } from './editorial.ts'
-import { concluirPistas, guardarPistas, idPublica, referencia, type TriagemPistas } from './pistas.ts'
+import {
+  concluirPistas,
+  guardarPistas,
+  idPublica,
+  reabrirPistas,
+  referencia,
+  type TriagemPistas,
+} from './pistas.ts'
 import { consumoSeguro } from './inteligencia.ts'
 import { aplicar, guardarLeituras, type Ronda } from './ronda.ts'
 import { pistaPublica } from './provas.ts'
@@ -313,6 +320,7 @@ export function integrar(
   return transacao(db, () => {
     // O editor pode ter arquivado uma pista enquanto o agente lia as fontes.
     const plano = ronda?.triagem
+    const reabertas = reabrirPistas(db, plano?.reabrir)
     const arquivadas = new Set<string>()
     if (plano?.emLeitura.size && db.prepare("SELECT 1 FROM sqlite_master WHERE name='pistas'").get()) {
       for (const p of db
@@ -430,7 +438,10 @@ export function integrar(
       },
       plano,
     )
-    if (plano && ronda) relatorio.triagemPistas = concluirPistas(db, plano, ronda.id)
+    if (plano && ronda) {
+      relatorio.triagemPistas = concluirPistas(db, plano, ronda.id)
+      if (reabertas) relatorio.triagemPistas.reabertas = reabertas
+    }
     const alteracoes = relerAlteracoes(db, seq, resultados, ronda)
     const publicadas = alteracoes.filter((a) => a.acao === 'criada').length
     const atualizadas = alteracoes.length - publicadas

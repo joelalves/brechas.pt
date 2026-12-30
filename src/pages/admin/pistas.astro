@@ -60,8 +60,10 @@ const recente = relatorios(db).find((r) =>
     <h2>Agente de pesquisa</h2>
     <p>
       Das 07h às 23h de Lisboa, a cada duas horas, o agente cruza as pistas com o registo e publica novidades
-      fundamentadas como «Por validar». Arquiva as pistas associadas, repetidas ou fora do âmbito. Se a
-      leitura falhar ou as provas forem insuficientes, a pista fica pendente.
+      fundamentadas como «Por validar». Arquiva as pistas associadas, repetidas ou fora do âmbito. Se uma
+      fonte indicar expressamente que não encontrou indícios de exposição, o agente arquiva a pista e
+      acompanha a fonte durante os 30 dias após a publicação. Pode reabri-la se surgirem novos dados. Falhas
+      de leitura, versões contraditórias e casos inconclusivos ficam pendentes.
     </p>
     <p>
       {catalogo.execucao_automatica

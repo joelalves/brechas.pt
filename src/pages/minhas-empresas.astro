@@ -1,10 +1,13 @@
 ---
 import Favoritos from '../components/Favoritos.astro'
+import Entidade from '../components/Entidade.astro'
 import Pagina from '../components/Pagina.astro'
 import Casos from '../components/Casos.astro'
 import Riesgo from '../components/Riesgo.astro'
 import { identificador, unica, riesgos } from '../data/registro'
 const lista = Astro.locals.publicacoes ?? []
+const marcas = new Map<string, string>()
+for (const f of lista) if (f.logotipo && !marcas.has(f.entidade)) marcas.set(f.entidade, f.logotipo)
 const nomes = unica(lista.map((f) => f.entidade)).map((nome) => ({ nome, id: identificador(nome) }))
 ---
 
@@ -17,8 +20,11 @@ const nomes = unica(lista.map((f) => f.entidade)).map((nome) => ({ nome, id: ide
   <section class="painel">
     <h2>Entidades a acompanhar</h2>
     {nomes.map(({ nome, id }) => (
-      <div class="entre">
-        <a href={'/entidade/' + id}>{nome}</a>
+      <div class="entre seguir-entidade">
+        <a href={'/entidade/' + id}>
+          <Entidade {nome} logo={marcas.get(nome)} diferir />
+          {nome}
+        </a>
         <button type="button" class="btn small" data-guardar={id} hidden>
           Guardar entidade
         </button>

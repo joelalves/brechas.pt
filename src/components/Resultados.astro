@@ -56,6 +56,9 @@ const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1'
   {atual === 1 &&
     emAnalise.map((f) => (
       <a class="aviso-auto alerta-editorial" href={'/brecha/' + f.id}>
+        <div class="marca-alerta">
+          <Entidade nome={f.entidade} logo={f.logotipo} />
+        </div>
         <span>
           <b>Em investigação</b> · {fecha(f.data, true)} · Fora das estatísticas
         </span>
@@ -161,14 +164,20 @@ const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1'
   }
   .alerta-editorial {
     display: grid;
-    gap: 0.25rem;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0.25rem 0.8rem;
     margin: 0.9rem 0;
     padding: 0.9rem 1rem;
     text-decoration: none;
     line-height: 1.55;
     overflow-wrap: anywhere;
   }
-  .alerta-editorial span {
+  .marca-alerta {
+    grid-row: span 2;
+    display: flex;
+    align-items: center;
+  }
+  .alerta-editorial > span {
     font-size: 0.81rem;
   }
   .alerta-editorial strong {

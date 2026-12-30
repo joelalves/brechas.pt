@@ -243,6 +243,26 @@ function dataDetecao(frases: string[], divulgacao: string, r?: Registo) {
 export function pistaPublica(url: string, data: string, titulo: string): Pista {
   return { id: 'pt-' + resumo(url).slice(0, 32), fonte: url, data, titulo }
 }
+// O silêncio da fonte não é uma conclusão negativa. Só aceitar uma afirmação
+// explícita sobre os dados pessoais, sem alegações ou sinais em sentido contrário.
+const negativa =
+  /\b(?:nao (?:identificou|detetou|encontrou|ha|existem|foram (?:identificad[oa]s|detetad[oa]s|encontrad[oa]s))|sem) (?:quaisquer )?(?:evidencias?|indicios?|provas?) de (?:acessos? (?:indevidos?|nao autorizados?) (?:a|aos)|(?:fuga|exposicao|extracao|divulgacao|violacao) de) dados pessoais\b/
+export function semEvidencia(a: Artigo, registos: Registo[]) {
+  if (a.ficha || !['Oficial', 'Imprensa'].includes(a.tipo) || a.titulo.includes('?')) return false
+  const corpo = limpa(a.corpo)
+  if (!negativa.test(corpo)) return false
+  const resto = limpa(a.titulo + ' . ' + corpo.replace(negativa, ' '))
+  if (
+    positivo.test(resto) ||
+    duvida.test(resto) ||
+    /\b(?:mas|porem|contudo|todavia|apesar|contrari\w*|alegacao|alegacoes|extorsao|reivindic\w*|ameac\w*|coima\w*|sancao|investigacao em curso|nao exclui|nao descarta|exfiltr\w*|vazamento|dados pessoais|fuga de dados|expost[oa]s?|roubad[oa]s?|extraid[oa]s?|publicaram|leak\w*|ransomware)\b/.test(
+      resto,
+    )
+  )
+    return false
+  // Uma retificação ou desmentido sobre um caso conhecido requer revisão.
+  return !registos.some((r) => r.trabalho.fontes.includes(a.url) || menciona(resto, r.trabalho.entidade))
+}
 export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | undefined {
   const texto = limpa(a.titulo + ' . ' + a.corpo)
   if (

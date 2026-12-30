@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { compactarPistas } from './arquivo-pistas.ts'
+import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { paginacao } from '../data/paginacao.ts'
 import { normalizar } from '../data/busqueda.ts'
 import type { Base } from './db.ts'
@@ -39,6 +40,8 @@ export type PlanoPistas = {
   emLeitura: Set<string>
   analisadas: Set<string>
   irrelevantes: Set<string>
+  semEvidencia?: Set<string>
+  reabrir?: Set<string>
   semNovidade: Map<string, { ficha: string; versao: number }>
   motivos?: Map<string, MotivoPendente>
 }
@@ -49,6 +52,8 @@ export type TriagemPistas = {
   associadas: number
   semNovidade: number
   irrelevantes: number
+  semEvidencia?: number
+  reabertas?: number
   motivos?: Record<MotivoPendente, number>
 }
 const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32)
@@ -180,12 +185,10 @@ function existe(db: Base) {
 
 // O contexto é privado. Só o leitor do catálogo pode voltar a abrir uma referência.
 // As filas anteriores à migração podem não ter o identificador do canal.
-export function filaPistas(db: Base) {
+export function filaPistas(db: Base, agora = Date.now()) {
   const pendentes: PistaPendente[] = pistasPendentes(db)
-  if (
-    pendentes.length &&
-    db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='triagem_pistas'").get()
-  ) {
+  const triagem = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='triagem_pistas'").get()
+  if (pendentes.length && triagem) {
     const canais = new Map(
       db
         .prepare(
@@ -204,7 +207,33 @@ export function filaPistas(db: Base) {
       .all(JSON.stringify(ids))
     return new Set(linhas.map((r) => String(r.id)))
   }
-  return { pendentes, arquivadas }
+  // Manter as negativas recentes fora da caixa de entrada. O leitor volta a
+  // validar o canal e a origem, tal como faz com as pistas abertas.
+  const desde = new Date(agora - catalogo.dias_recentes * 86400000).toISOString().slice(0, 10)
+  const acompanhadas: PistaPendente[] = triagem
+    ? db
+        .prepare(
+          "SELECT id, titulo, data, fonte, canal FROM triagem_pistas JOIN pistas USING(id) WHERE motivo='semEvidencia' AND arquivada=1 AND data >= ? AND fonte<>''",
+        )
+        .all(desde)
+        .map((r) => ({ ...lerPista(r), canal: r.canal ? String(r.canal) : undefined }))
+    : []
+  return { pendentes, arquivadas, acompanhadas }
+}
+
+// Executar dentro da transação da ronda, antes de aplicar novas provas.
+// Uma decisão manual ou uma pista já associada nunca são reabertas.
+export function reabrirPistas(db: Base, ids?: Set<string>) {
+  if (!ids?.size) return 0
+  const alterar = db.prepare(
+    "UPDATE pistas SET arquivada=0 WHERE arquivada=1 AND id IN (SELECT id FROM triagem_pistas WHERE motivo='semEvidencia' AND id IN (SELECT value FROM json_each(?))) RETURNING id",
+  )
+  const abertas = alterar.all(JSON.stringify([...ids])).map((r) => String(r.id))
+  if (abertas.length)
+    db.prepare(
+      'UPDATE triagem_pistas SET motivo=NULL, ronda=NULL WHERE id IN (SELECT value FROM json_each(?))',
+    ).run(JSON.stringify(abertas))
+  return abertas.length
 }
 
 // Resolver só após as escritas editoriais e na mesma transação. Não confiar
@@ -261,9 +290,11 @@ export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): Tri
         ? 'associadas'
         : ref && versoes.get(ref.ficha) === ref.versao
           ? 'semNovidade'
-          : plano.irrelevantes.has(id)
-            ? 'irrelevantes'
-            : undefined
+          : plano.semEvidencia?.has(id) && plano.analisadas.has(id)
+            ? 'semEvidencia'
+            : plano.irrelevantes.has(id)
+              ? 'irrelevantes'
+              : undefined
     if (!motivo) {
       resumo.pendentes++
       // Só contar as pistas que continuam abertas no fim da transação. As
@@ -285,7 +316,7 @@ export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): Tri
       registar.run(id, ronda, motivo)
       analisadas.add(id)
       resumo.arquivadas++
-      resumo[motivo]++
+      resumo[motivo] = (resumo[motivo] ?? 0) + 1
     }
   }
   compactarPistas(db)
@@ -337,7 +368,13 @@ export function guardarPistas(
       const nova = inserir.run(p.id, p.titulo, p.data, p.fonte).changes
       if ((nova && r.id) || p.artigo) contexto.run(p.id, r.id ?? null, p.artigo ?? null)
       if (nova) {
-        if (associadas.has(p.id) || plano?.irrelevantes.has(p.id) || plano?.semNovidade.has(p.id)) continue
+        if (
+          associadas.has(p.id) ||
+          plano?.irrelevantes.has(p.id) ||
+          plano?.semNovidade.has(p.id) ||
+          plano?.semEvidencia?.has(p.id)
+        )
+          continue
         novas++
         aoGuardar?.(r, p)
       }

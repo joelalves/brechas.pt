@@ -1,5 +1,6 @@
 ---
 import Favoritos from '../../components/Favoritos.astro'
+import Entidade from '../../components/Entidade.astro'
 import Pagina from '../../components/Pagina.astro'
 import Casos from '../../components/Casos.astro'
 import Direitos from '../../components/Direitos.astro'
@@ -21,6 +22,7 @@ const certificados = lista.filter((x) => x.certificacao && x.fonteCertificado)
       : lista.length + ' incidentes publicados no registo.'
   }
 >
+  <Entidade slot="marca" nome={f.entidade} logo={f.logotipo} />
   <div class="botoes">
     <button type="button" data-guardar={Astro.params.id} hidden>
       Guardar entidade

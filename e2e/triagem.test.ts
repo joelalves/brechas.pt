@@ -248,6 +248,38 @@ test('falhas, revisão ambígua e crédito insuficiente nunca resolvem a pista, 
   assert.equal(chamadas.filter((u) => u === extra).length, 1)
 })
 
+test('um comunicado arquivado sem evidência é acompanhado fora do índice e pode originar uma notícia', async (t) => {
+  const { db, pendente, paginas, ler, aplicar, ia } = iniciar(t)
+  pendente(cnpd)
+  const noticia = html(
+    'A análise realizada não identificou evidências de acessos indevidos a dados pessoais dos cidadãos.',
+    'Comunicado sobre incidente de segurança',
+  )
+  paginas.set(cnpd, noticia)
+  const inicial = aplicar(await ler())
+  assert.equal(inicial.triagemPistas?.semEvidencia, 1)
+  assert.equal(inicial.triagemPistas?.pendentes, 0)
+  assert.equal(ia.pedidos, 1)
+  const igual = aplicar(await ler())
+  assert.equal(igual.triagemPistas?.pendentes, 0)
+  assert.equal(ia.pedidos, 1)
+  paginas.set(cnpd, 503)
+  assert.equal(aplicar(await ler()).triagemPistas?.reabertas, undefined)
+  assert.equal(filaPistas(db).acompanhadas.length, 1)
+  paginas.set(cnpd, html())
+  ia.estado = 503
+  assert.equal(aplicar(await ler()).triagemPistas?.reabertas, undefined)
+  assert.equal(filaPistas(db).acompanhadas.length, 1)
+  ia.estado = 200
+  const nova = aplicar(await ler())
+  assert.equal(nova.triagemPistas?.reabertas, 1)
+  assert.equal(nova.triagemPistas?.associadas, 1)
+  assert.equal(nova.publicadas, 1)
+  assert.equal(painel(db).find((r) => r.trabalho.fontes.includes(cnpd))?.estado, 'Por validar')
+  assert.equal(filaPistas(db).acompanhadas.length, 0)
+  assert.equal(aplicar(await ler()).publicadas, 0)
+})
+
 test('uma decisão humana durante a leitura prevalece e um rascunho nunca é publicado', async (t) => {
   const { db, pendente, ler, aplicar, paginas } = iniciar(t)
   pendente(cnpd)

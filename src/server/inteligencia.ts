@@ -13,6 +13,9 @@ Return one value per key.
 - "irrelevant" closes a lead. Only for clearly unrelated material, general advice, foreign events
 explicitly excluding Portugal or outages with no sign of personal data exposure or follow-up.
 A Portuguese publisher alone does not establish impact in Portugal.
+- For an explicit finding of no evidence of personal data exposure, return "review".
+The server checks the wording, keeps the lead private and monitors it for later changes.
+Silence or an incomplete investigation is not a negative finding.
 - "review" for uncertainty, insufficient or paywalled text, allegations, disputes, unclear matches
 or scope, corrections, retractions or important facts missing from the proposed fields.
 Repetition of a claim is not proof.

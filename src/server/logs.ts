@@ -52,7 +52,16 @@ function emitir(nivel: Nivel, dados: object) {
 function contagensPistas(triagem: Relatorio['triagemPistas']) {
   if (!triagem) return
   const { analisadas, arquivadas, pendentes, associadas, semNovidade, irrelevantes } = triagem
-  const totais = { analisadas, arquivadas, pendentes, associadas, semNovidade, irrelevantes }
+  const totais = {
+    analisadas,
+    arquivadas,
+    pendentes,
+    associadas,
+    semNovidade,
+    irrelevantes,
+    ...(triagem.semEvidencia !== undefined && { semEvidencia: triagem.semEvidencia }),
+    ...(triagem.reabertas !== undefined && { reabertas: triagem.reabertas }),
+  }
   const valido = (n: number) => Number.isSafeInteger(n) && n >= 0
   if (!Object.values(totais).every(valido)) return
   if (!triagem.motivos) return totais

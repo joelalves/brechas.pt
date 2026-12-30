@@ -125,6 +125,8 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
             <p class="fine muted">
               Triagem de pistas · {quantidade(triagem.analisadas, 'analisada')} ·{' '}
               {quantidade(triagem.arquivadas, 'arquivada')} · {quantidade(triagem.pendentes, 'pendente')}
+              {triagem.semEvidencia && ' · ' + triagem.semEvidencia + ' sem indícios de exposição'}
+              {triagem.reabertas && ' · ' + quantidade(triagem.reabertas, 'reaberta')}
             </p>
           )}
           {triagem?.motivos && <p class="fine muted">Pistas pendentes · {motivosPendentes(triagem)}</p>}
@@ -153,6 +155,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
               <p>
                 Motivos de arquivo · {quantidade(triagem.associadas, 'associada')} a notícias ·{' '}
                 {triagem.semNovidade} sem novidades · {triagem.irrelevantes} fora do âmbito
+                {triagem.semEvidencia && ' · ' + triagem.semEvidencia + ' sem indícios de exposição'}
               </p>
             )}
             <ul>

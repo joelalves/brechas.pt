@@ -1,11 +1,11 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { fontesAtivas, observar, urlIndice, type Leitura } from '../src/server/observacao.ts'
-import { pistaPublica } from '../src/server/provas.ts'
+import { pistaPublica, semEvidencia } from '../src/server/provas.ts'
 import { arquivoRSS, artigoRSS } from '../src/server/rss-editorial.ts'
 import { abrir } from '../src/server/db.ts'
 import { integrar, relatorios } from '../src/server/recolha.ts'
-import { filaPistas, guardarPistas } from '../src/server/pistas.ts'
+import { arquivarPista, filaPistas, guardarPistas } from '../src/server/pistas.ts'
 
 const agora = Date.parse('2026-12-30T23:15:00Z')
 const dia = '2026-12-19'
@@ -62,7 +62,7 @@ test('retoma a pista do CNCS pelo RSS, distingue a decisão em cache e volta a a
   async function correr(id: string) {
     const ronda = await observar([], cache, agora, [cncs], {
       manual: true,
-      pistas: filaPistas(db),
+      pistas: filaPistas(db, agora),
       ia: { token: 'simulado' },
     })
     cache = guardar(ronda.leituras)
@@ -75,19 +75,95 @@ test('retoma a pista do CNCS pelo RSS, distingue a decisão em cache e volta a a
   }
   const primeira = await correr('primeira')
   assert.equal(primeira.triagemPistas?.analisadas, 1)
-  assert.equal(primeira.triagemPistas?.motivos?.revisao_editorial, 1)
+  assert.equal(primeira.triagemPistas?.semEvidencia, 1)
+  assert.equal(primeira.triagemPistas?.arquivadas, 1)
+  assert.equal(primeira.triagemPistas?.pendentes, 0)
+  assert.equal(filaPistas(db, agora).pendentes.length, 0)
+  assert.equal(filaPistas(db, agora).acompanhadas[0].id, sinal.id)
+  assert.equal(filaPistas(db, agora + 31 * 86400000).acompanhadas.length, 0)
   assert.equal(primeira.publicadas, 0)
   assert.match(mensagens[0], /não identificou evidências de acesso indevido/)
   assert.doesNotMatch(mensagens[0], /privado|&amp;|&lt;|<p>/)
   const segunda = await correr('segunda')
   assert.equal(mensagens.length, 1)
   assert.equal(segunda.triagemPistas?.analisadas, 0)
-  assert.equal(segunda.triagemPistas?.motivos?.revisao_editorial, 1)
-  respostas.set(indice, rss(item(url, texto + ' Nova informação publicada pela instituição.')))
-  assert.equal((await correr('terceira')).triagemPistas?.analisadas, 1)
+  assert.equal(segunda.triagemPistas?.arquivadas, 0)
+  assert.equal(segunda.triagemPistas?.pendentes, 0)
+  respostas.set(
+    indice,
+    rss(item(url, texto + ' Contudo, um novo relatório indica que foram expostos dados pessoais.')),
+  )
+  const terceira = await correr('terceira')
+  assert.equal(terceira.triagemPistas?.analisadas, 1)
+  assert.equal(terceira.triagemPistas?.reabertas, 1)
+  assert.equal(terceira.triagemPistas?.motivos?.revisao_editorial, 1)
+  assert.equal(filaPistas(db, agora).pendentes[0].id, sinal.id)
+  assert.equal(filaPistas(db, agora).acompanhadas.length, 0)
+  assert.equal(terceira.publicadas, 0)
   assert.equal(mensagens.length, 2)
   assert.deepEqual(pedidos, [indice, indice, indice])
   assert.doesNotMatch(JSON.stringify(relatorios(db)), /privado|nota-de-seguranca|não identificou/)
+})
+
+test('uma decisão antiga é revista uma vez, uma falha da IA não arquiva e o arquivo manual prevalece', async (t) => {
+  const db = abrir(':memory:')
+  t.after(() => db.close())
+  integrar(db, [], 'manual')
+  guardarPistas(db, [
+    { id: cncs.id, nome: cncs.nome, lidas: 1, falhou: false, selecionadas: [], pistas: [sinal] },
+  ])
+  const indice = urlIndice(cncs)
+  const respostas = new Map([[indice, rss(item(url, texto))]])
+  const { mensagens } = simular(t, respostas)
+  const ler = (cache: Map<string, Leitura>, token?: string) =>
+    observar([], cache, agora, [cncs], { pistas: filaPistas(db, agora), ia: { token } })
+  const falha = await ler(new Map())
+  assert.equal(falha.ia?.estado, 'sem_acesso')
+  assert.equal(falha.triagem?.semEvidencia?.size, 0)
+  const antiga = await ler(new Map(), 'simulado')
+  const linha = antiga.leituras.find((l) => l.decisaoPista === 'semEvidencia')!
+  linha.decisaoPista = 'rever'
+  delete linha.verificouNegativa
+  const nova = await ler(guardar(antiga.leituras), 'simulado')
+  assert.equal(mensagens.length, 2)
+  assert.ok(nova.triagem?.semEvidencia?.has(sinal.id))
+  assert.ok(arquivarPista(db, sinal.id))
+  integrar(db, nova.resultados, 'manual', false, {
+    ...nova,
+    id: 'manual',
+    inicio: new Date(agora).toISOString(),
+  })
+  assert.equal(filaPistas(db, agora).acompanhadas.length, 0)
+  respostas.set(
+    indice,
+    rss(item(url, 'Foi confirmado um incidente de segurança com fuga de dados pessoais em Portugal.')),
+  )
+  await ler(new Map(), 'simulado')
+  assert.equal(mensagens.length, 2)
+  assert.equal(filaPistas(db, agora).pendentes.length, 0)
+})
+
+test('o silêncio, um desmentido parcial ou uma correção não bastam para arquivar', () => {
+  const artigo = {
+    canal: cncs.id,
+    nome: cncs.nome,
+    tipo: 'Oficial',
+    url,
+    titulo: 'Comunicado de segurança',
+    data: dia,
+    corpo: 'Não há indícios de fuga de dados pessoais.',
+  }
+  assert.ok(semEvidencia(artigo, []))
+  assert.equal(semEvidencia({ ...artigo, ficha: 'caso-anterior' }, []), false)
+  assert.equal(semEvidencia({ ...artigo, tipo: 'Pista' }, []), false)
+  for (const corpo of [
+    'A equipa corrigiu o incidente sem divulgar pormenores.',
+    'Não há indícios de acesso indevido a palavras-passe.',
+    artigo.corpo + ' Foram expostos endereços de email.',
+    artigo.corpo + ' Há uma alegação de roubo de contactos.',
+    artigo.corpo + ' A investigação em curso vai apurar a extensão do ataque.',
+  ])
+    assert.equal(semEvidencia({ ...artigo, corpo }, []), false, corpo)
 })
 
 test('índice indisponível ou sem o comunicado nunca autoriza visitar a referência da fila', async (t) => {

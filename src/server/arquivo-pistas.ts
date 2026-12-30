@@ -1,4 +1,5 @@
 import { deflateSync, inflateSync } from 'node:zlib'
+import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { transacao, type Base } from './db.ts'
 
 // Compactar, no máximo, um lote por ronda. Só migram os títulos e as referências.
@@ -13,8 +14,19 @@ export function compactarPistas(db: Base) {
 }
 
 function guardarLote(db: Base) {
-  const filtro = "arquivada=1 AND fonte<>''"
-  if (!db.prepare(`SELECT 1 FROM pistas WHERE ${filtro} LIMIT 1 OFFSET ?`).get(tamanho - 1)) return
+  // O arquivo comprimido não precisa de ser desfeito a cada ronda para
+  // acompanhar as referências recentes que ainda podem ser reabertas.
+  const triagem = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='triagem_pistas'").get()
+  const filtro =
+    "arquivada=1 AND fonte<>''" +
+    (triagem
+      ? " AND (data < ? OR id NOT IN (SELECT id FROM triagem_pistas WHERE motivo='semEvidencia'))"
+      : '')
+  const parametros = triagem
+    ? [new Date(Date.now() - catalogo.dias_recentes * 86400000).toISOString().slice(0, 10)]
+    : []
+  if (!db.prepare(`SELECT 1 FROM pistas WHERE ${filtro} LIMIT 1 OFFSET ?`).get(...parametros, tamanho - 1))
+    return
   const campos = db
     .prepare('PRAGMA table_info(pistas)')
     .all()
@@ -22,7 +34,9 @@ function guardarLote(db: Base) {
     .join(',')
   const original = 'id,titulo,data,fonte,arquivada'
   if (campos !== original && campos !== original + ',lote') return
-  const linhas = db.prepare(`SELECT id,titulo,fonte FROM pistas WHERE ${filtro} LIMIT ?`).all(tamanho)
+  const linhas = db
+    .prepare(`SELECT id,titulo,fonte FROM pistas WHERE ${filtro} LIMIT ?`)
+    .all(...parametros, tamanho)
   if (linhas.length !== tamanho) return
   const texto = Buffer.from(JSON.stringify(linhas))
   if (texto.length > limite) return
