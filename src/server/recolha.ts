@@ -161,7 +161,7 @@ function resumoIA(ia: NonNullable<Relatorio['ia']>) {
     falhas: contador(ia.falhas),
     pendentes: contador(ia.pendentes),
     estado:
-      /^(sem_novidades|concluida|parcial|sem_acesso|sem_creditos|erro|limite|timeout|http_\d{3}|resposta_invalida)$/.test(
+      /^(sem_novidades|concluida|parcial|sem_acesso|sem_creditos|erro|limite|timeout|http_\d{3}|resposta_invalida|formato_gateway|recusada|incompleta|rede_ia)$/.test(
         ia.estado,
       )
         ? ia.estado

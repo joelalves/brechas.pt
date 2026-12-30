@@ -91,14 +91,18 @@ test('função Astro da Vercel', async (t) => {
       if (headers.get('authorization') !== 'Bearer ' + oidc) erros.push('Identidade incorreta no gateway.')
       if (options.method !== 'POST' || body.model !== 'openai/gpt-5.4-nano')
         erros.push('Pedido de revisão inválido.')
-      const results = JSON.parse(body.messages[1].content).map((article, i) => ({
-        id: i,
-        decision: 'supported',
-        fields: article.fields.map((_, n) => n),
-      }))
+      const articles = JSON.parse(body.messages[1].content)
+      const schema = body.response_format.json_schema.schema
+      if (schema.required.length !== articles.length) erros.push('Número errado de artigos.')
+      const results = Object.fromEntries(
+        articles.map(({ id, fields }) => {
+          if (!Object.hasOwn(schema.properties, id)) erros.push('Falta uma chave do lote.')
+          return [id, fields.length ? fields.map((_, n) => n) : 'review']
+        }),
+      )
       chamadas++
       return Response.json({
-        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ results }) } }],
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(results) } }],
       })
     }
     // A aplicação recupera de erros de rede. As verificações decorrem fora de fetch.
