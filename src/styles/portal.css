@@ -222,6 +222,10 @@ summary::-webkit-details-marker {
   padding: 15px clamp(16px, 1.8vw, 32px);
   border-radius: 20px;
 }
+/* Conter a margem do aviso «Em investigação» dentro da lista quando o filtro muda. */
+#resultados {
+  display: flow-root;
+}
 .comandos,
 .tabs,
 .tabs a,
@@ -587,6 +591,9 @@ summary::-webkit-details-marker {
   }
 }
 @media (max-width: 985px) {
+  .registo #resultados {
+    min-block-size: min(var(--altura-visivel, 0px), 100svh);
+  }
   .capa {
     display: block;
     padding-top: 30px;

@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { parse, renderSync } from 'ultrahtml'
+import { querySelector } from 'ultrahtml/selector'
 import { arquivo } from '../src/server/arquivo.ts'
 import { fontesAtivas } from '../src/server/observacao.ts'
 const ativos = fontesAtivas()
@@ -11,7 +13,16 @@ import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { abrir } from '../src/server/db.ts'
 import { publicarAutomaticamente } from '../src/server/editorial.ts'
-import { prepararDev, revisao, tamanho, simular } from './blob-simulado.mjs'
+import {
+  descargas,
+  leituras,
+  prepararDev,
+  revisao,
+  tamanho,
+  simular,
+  substituirExternamente,
+  suspenderProximaLeitura,
+} from './blob-simulado.mjs'
 
 const noRegisto = arquivo.filter((f) => !f.emInvestigacao).length
 let host = 'brechas-test.example.org'
@@ -148,7 +159,15 @@ test('função Astro da Vercel', async (t) => {
       assert.doesNotMatch(r.html, /Dominios.pt|Histórico editorial|Rascunho/)
     }
     assert.equal(revisao(), antes)
-    assert.equal((await pedido(url, { acao: 'retirar', versao: 4, motivo: 'Correção' })).status, 303)
+    const pausa = suspenderProximaLeitura()
+    const leitura = pedido(publica)
+    await pausa.iniciada
+    try {
+      assert.equal((await pedido(url, { acao: 'retirar', versao: 4, motivo: 'Correção' })).status, 303)
+    } finally {
+      pausa.retomar()
+    }
+    assert.equal((await leitura).status, 404)
     assert.equal((await pedido(publica)).status, 404)
   })
   await t.test('uma saída já gravada revoga a sessão mesmo que se perca a resposta da escrita', async () => {
@@ -349,6 +368,34 @@ test('função Astro da Vercel', async (t) => {
     assert.match(fontes.html, /RansomFeedNews/)
     assert.match(fontes.html, /Fontes para consulta manual/)
   })
+  await t.test('a pesquisa parcial preserva os filtros, a paginação e os limites de publicação', async () => {
+    for (const consulta of [
+      'q=repsol',
+      'q=CCDRC',
+      'vista=instituicoes&ano=2026',
+      'vista=empresas&coima=com&ordem=coima',
+      'pagina=2',
+      'q=sem-correspondencia%3Cscript%3E',
+    ]) {
+      const pagina = await pedido('/?' + consulta)
+      const parte = await pedido('/api/pesquisa?' + consulta)
+      assert.equal(parte.status, 200)
+      assert.match(parte.headers.get('cache-control'), /no-store/)
+      assert.match(parte.headers.get('x-robots-tag'), /noindex/)
+      assert.doesNotMatch(parte.html, /<html|<form|<script|<vercel-analytics|Histórico editorial|Rascunho/i)
+      assert.equal(ultimo(parte).resultados, ultimo(pagina).resultados)
+      if (consulta.includes('q=')) assert.equal(ultimo(parte).evento, 'pesquisa')
+      const completa = parse(pagina.html)
+      const parcial = parse(parte.html)
+      for (const seletor of ['#vistas', '#resultados']) {
+        const bloco = querySelector(parcial, seletor)
+        assert.ok(bloco)
+        assert.equal(renderSync(bloco), renderSync(querySelector(completa, seletor)), consulta)
+      }
+    }
+    verificarAusencia('sem-correspondencia')
+    assert.equal((await pedido('/api/pesquisa', {})).status, 405)
+  })
   await t.test('consulta de pistas é privada, seletiva e não publica notícias', async () => {
     const rota = '/admin/pistas'
     const original = globalThis.fetch
@@ -533,6 +580,122 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(lista.filter((f) => f.estado === 'Por validar').length, 5 + noRegisto)
     },
   )
+  await t.test(
+    'partilha a descarga entre leitores simultâneos e revalida o ETag no lote seguinte',
+    async () => {
+      const grupo = () => Promise.all(Array.from({ length: 8 }, () => pedido('/dados/registo.json')))
+      // A mudança de armazenamento deve invalidar até uma coincidência de ETag.
+      const original = process.env.BLOB_STORE_ID
+      process.env.BLOB_STORE_ID = 'store_teste_2'
+      try {
+        const inicio = leituras()
+        const corpos = descargas()
+        const respostas = await grupo()
+        assert.ok(respostas.every((r) => r.status === 200 && r.html === respostas[0].html))
+        assert.equal(leituras(), inicio + 1)
+        assert.equal(descargas(), corpos + 1)
+        const quentes = await grupo()
+        assert.ok(quentes.every((r) => r.html === respostas[0].html))
+        assert.equal(leituras(), inicio + 2)
+        assert.equal(descargas(), corpos + 1)
+        simular('leitura')
+        assert.ok((await grupo()).every((r) => r.status === 503))
+        assert.equal(leituras(), inicio + 3)
+        simular('')
+        assert.equal((await pedido('/dados/registo.json')).html, respostas[0].html)
+      } finally {
+        process.env.BLOB_STORE_ID = original
+        simular('')
+      }
+    },
+  )
+  await t.test('uma mudança de armazenamento durante a leitura impede a reutilização da versão', async () => {
+    const original = process.env.BLOB_STORE_ID
+    const pausa = suspenderProximaLeitura()
+    const pendente = pedido('/dados/registo.json')
+    await pausa.iniciada
+    try {
+      process.env.BLOB_STORE_ID = 'store_novo'
+      pausa.retomar()
+      assert.equal((await pendente).status, 503)
+      const antes = descargas()
+      assert.equal((await pedido('/dados/registo.json')).status, 200)
+      assert.equal(descargas(), antes + 1)
+    } finally {
+      pausa.retomar()
+      process.env.BLOB_STORE_ID = original
+    }
+  })
+  await t.test('um pedido após uma retirada externa não reutiliza a leitura já enviada', async () => {
+    const db = abrir(':memory:')
+    const vazia = Buffer.from(db.serialize())
+    db.close()
+    const pausa = suspenderProximaLeitura()
+    const antiga = pedido('/dados/registo.json')
+    await pausa.iniciada
+    const repor = substituirExternamente(vazia)
+    try {
+      const posteriores = Promise.all([pedido('/dados/registo.json'), pedido('/dados/acompanhamento.json')])
+      await new Promise((ok) => setImmediate(ok))
+      pausa.retomar()
+      assert.ok(JSON.parse((await antiga).html).length)
+      for (const r of await posteriores) assert.equal(r.html, '[]')
+    } finally {
+      pausa.retomar()
+      repor()
+    }
+    assert.ok(JSON.parse((await pedido('/dados/registo.json')).html).length)
+  })
+  await t.test('só pesquisas e exportações com dados dinâmicos consultam o Blob', async () => {
+    const mcp = (payload, extra = {}) =>
+      app.fetch(
+        new Request(origem + '/mcp', {
+          method: 'POST',
+          headers: { host, 'x-forwarded-proto': 'https', 'content-type': 'application/json', ...extra },
+          body: JSON.stringify(payload),
+        }),
+      )
+    const rpc = (method, params = {}) => ({ jsonrpc: '2.0', id: 1, method, params })
+    const busca = rpc('tools/call', { name: 'pesquisar_brechas', arguments: { q: 'repsol' } })
+    const antes = leituras()
+    simular('leitura')
+    try {
+      for (const ext of ['csv', 'json']) {
+        const r = await pedido('/dados/indicadores.' + ext)
+        assert.equal(r.status, 200)
+        assert.match(r.html, /CNPD/)
+        assert.match(r.headers.get('cache-control'), /no-store/)
+      }
+      assert.equal((await pedido('/dados/invalido.json')).status, 404)
+      assert.equal((await pedido('/mcp')).status, 405)
+      for (const method of ['initialize', 'ping', 'tools/list'])
+        assert.ok((await (await mcp(rpc(method))).json()).result)
+      const meta = {
+        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+        'io.modelcontextprotocol/clientCapabilities': {},
+      }
+      const atual = await mcp(rpc('server/discover', { _meta: meta }), {
+        'Mcp-Method': 'server/discover',
+        'MCP-Protocol-Version': '2026-07-28',
+      })
+      assert.ok((await atual.json()).result.supportedVersions)
+      assert.equal((await mcp(busca, { origin: 'https://outro.example.org' })).status, 403)
+      const invalida = rpc('tools/call', { name: 'pesquisar_brechas', arguments: { limite: 31 } })
+      assert.ok((await (await mcp(invalida)).json()).result.isError)
+      assert.equal(leituras(), antes)
+      assert.equal((await mcp(busca)).status, 503)
+      assert.equal((await pedido('/dados/registo.json')).status, 503)
+      assert.equal((await pedido('/api/pesquisa?q=repsol')).status, 503)
+    } finally {
+      simular('')
+    }
+    const inicio = leituras()
+    const lote = await mcp([busca, { ...busca, id: 2 }, { ...rpc('ping'), id: 3 }])
+    const [a, b] = await lote.json()
+    assert.ok(a.result.structuredContent.total > 0)
+    assert.deepEqual(a.result, b.result)
+    assert.equal(leituras(), inicio + 1)
+  })
   await t.test('coimas, ligações legais e modelos em produção só usam a versão pública', async () => {
     const antes = revisao()
     const sancoes = await pedido('/sancoes')

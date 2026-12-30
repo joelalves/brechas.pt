@@ -68,6 +68,7 @@ test('HTTP em produção com base temporária', async (t) => {
     for (const url of [
       '/dados/registo.csv',
       '/dados/registo.json',
+      '/api/pesquisa?q=evora',
       '/rss.xml',
       '/sitemap.xml',
       '/entidades',

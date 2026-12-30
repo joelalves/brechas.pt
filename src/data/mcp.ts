@@ -3,7 +3,7 @@ import { filtrar, type Publicacao } from './registro.ts'
 import { linhaPublica } from './publico.ts'
 export interface Catalogo {
   base: string
-  fichas: Publicacao[]
+  fichas: () => Promise<Publicacao[]>
 }
 export class ArgumentoInvalido extends Error {}
 export const herramienta = {
@@ -25,7 +25,7 @@ export const herramienta = {
   },
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }
-export function buscar(args: Record<string, unknown>, site: Catalogo) {
+export async function buscar(args: Record<string, unknown>, site: Catalogo) {
   const limite = args.limite ?? 10
   if (typeof limite !== 'number' || !Number.isInteger(limite) || limite < 1 || limite > 30)
     throw new ArgumentoInvalido('Indica um limite entre 1 e 30.')
@@ -42,6 +42,6 @@ export function buscar(args: Record<string, unknown>, site: Catalogo) {
       throw new ArgumentoInvalido('Filtro inválido.')
     p.set(k, v)
   }
-  const lista = filtrar(site.fichas, p)
+  const lista = filtrar(await site.fichas(), p)
   return { total: lista.length, resultados: lista.slice(0, limite).map((f) => linhaPublica(f, site.base)) }
 }

@@ -1,4 +1,6 @@
 import { get, head, put, BlobPreconditionFailedError } from '@vercel/blob'
+import { createHash } from 'node:crypto'
+import { setImmediate } from 'node:timers/promises'
 import { armazenamentoDev, emDev, dominioDev } from './ambiente.ts'
 import { atualizarArquivo } from './recolha.ts'
 import { abrir, type Base } from './db.ts'
@@ -44,8 +46,25 @@ export const exemplos: Publicacao[] = amostra.map((f) => ({
   publicada: f.data,
 }))
 
-// A cache contém apenas o que já é público. Valida sempre a revisão no armazenamento.
-let cache: { ficheiro: string; etag: string; fichas: Publicacao[] } | undefined
+// Uma única entrada por instância. Só guarda a projeção pública, nunca a base ou a credencial.
+type CachePublica = {
+  chave: string
+  versao?: { etag: string; fichas: Publicacao[] }
+  ativa?: Promise<Publicacao[]>
+  lote?: Promise<Publicacao[] | undefined>
+}
+let cache: CachePublica | undefined
+function chavePublica() {
+  const { ficheiro, opcoes } = destino()
+  const token = process.env.BLOB_READ_WRITE_TOKEN
+  return JSON.stringify([
+    process.env.VERCEL_ENV,
+    opcoes.storeId ?? process.env.BLOB_STORE_ID,
+    ficheiro,
+    token && createHash('sha256').update(token).digest('hex'),
+  ])
+}
+
 async function obter(etag?: string) {
   const { ficheiro, opcoes } = destino()
   const item = await get(ficheiro, { ...opcoes, access: 'private', useCache: false, ifNoneMatch: etag })
@@ -57,11 +76,15 @@ async function obter(etag?: string) {
   return { statusCode: 200 as const, etag: item.blob.etag, dados }
 }
 
-export async function consultar(): Promise<Publicacao[]> {
-  const { ficheiro } = destino()
-  const anterior = cache?.ficheiro === ficheiro ? cache : undefined
+async function lerVersao(estado: CachePublica): Promise<Publicacao[]> {
+  const anterior = estado.versao
+  if (estado.chave !== chavePublica()) throw new Indisponivel()
   const atual = await obter(anterior?.etag)
-  if (!atual) return []
+  if (estado.chave !== chavePublica()) throw new Indisponivel()
+  if (!atual) {
+    estado.versao = undefined
+    return []
+  }
   if (atual.statusCode === 304) {
     if (!anterior) throw new Indisponivel()
     return anterior.fichas
@@ -73,11 +96,41 @@ export async function consultar(): Promise<Publicacao[]> {
     if (!emDev(process.env)) atualizarArquivo(db)
     db.exec('PRAGMA query_only=ON')
     const fichas = publicadas(db)
-    cache = { ficheiro, etag: atual.etag, fichas }
+    estado.versao = { etag: atual.etag, fichas }
     return fichas
   } finally {
     db.close()
   }
+}
+
+async function lerLote(estado: CachePublica) {
+  // Juntar os pedidos que chegaram antes do GET. Se este já partiu, o lote
+  // seguinte revalida o ETag para detetar escritas feitas noutra instância.
+  try {
+    await (estado.ativa ?? setImmediate())
+  } finally {
+    estado.lote = undefined
+  }
+  if (cache !== estado) return
+  try {
+    estado.ativa = lerVersao(estado)
+    return await estado.ativa
+  } finally {
+    estado.ativa = undefined
+  }
+}
+
+export async function consultar(): Promise<Publicacao[]> {
+  const chave = chavePublica()
+  for (let tentativa = 0; tentativa < 2; tentativa++) {
+    if (cache?.chave !== chave) cache = { chave }
+    const estado = cache
+    const fichas = await (estado.lote ??= lerLote(estado))
+    if (cache === estado && fichas) return fichas
+    // Uma escrita local invalidou esta leitura. Nunca repor a versão antiga.
+    if (chavePublica() !== chave) throw new Indisponivel()
+  }
+  throw new Indisponivel()
 }
 
 type Leitura = { etag: string; dados: Uint8Array }

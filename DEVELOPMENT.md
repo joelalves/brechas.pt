@@ -92,3 +92,10 @@ Para restaurar, para o serviço, preserva a base atual e os seus ficheiros auxil
 - `e2e/` usa a infraestrutura de testes do Node.js. Os testes usam bases em memória ou ficheiros temporários, com credenciais aleatórias. Não consultam serviços externos.
 
 O projeto não aloja dados de fugas, não recebe denúncias confidenciais e não envia emails. A verificação de exposição é externa e não requer uma chave de API.
+
+## Leituras públicas e pesquisa
+
+- As exportações validam o nome antes de abrir o registo. Os indicadores fixos em JSON e CSV e as mensagens de configuração do MCP dispensam a base. As pesquisas válidas de um lote MCP partilham a mesma leitura.
+- Na Vercel, a cache em memória de cada instância contém apenas fichas públicas. A chave distingue ambiente, armazenamento, ficheiro e credencial. Os pedidos recebidos antes do envio do GET partilham a leitura. Os que chegam depois aguardam outra verificação do ETag, inclusive após alterações noutra instância. Não há prazo adicional de reutilização. Uma escrita local invalida a versão e uma falha de leitura devolve 503.
+- A página completa e `GET /api/pesquisa` usam `Resultados.astro`. O segundo devolve HTML parcial sem cache para atualizar `#vistas` e `#resultados`. O formulário GET continua a funcionar sem JavaScript e serve de alternativa se o pedido parcial falhar. O endereço partilhável continua a ser o da página completa.
+- Para testar localmente, usar `npm run check`, `npm test` e `npm run test:vercel` em sequência. O último comando usa um Blob em memória e simula leituras simultâneas, falhas e retiradas. No navegador, verificar a pesquisa com e sem JavaScript, o foco do teclado e a substituição rápida de uma pesquisa por outra. Num ecrã estreito, testar também a passagem de várias fichas para uma com latência elevada.

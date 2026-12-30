@@ -288,25 +288,37 @@ export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
   const termos = palabras((p.get('q') ?? '').slice(0, 100)).slice(0, 12)
   const coincide = contiene(termos)
   const obter = (chave: string) => p.get(chave) || ''
-  const grupos = Map.groupBy(fichas, (f) => f.entidade)
-  const lista = fichas.filter(
-    (f) =>
-      (obter('repetidas') !== '1' || grupos.get(f.entidade)!.length > 1) &&
-      correspondeCoima(f.sancao, obter('coima')) &&
-      (!obter('regiao') || contexto(f).regiao === obter('regiao')) &&
-      (!obter('tipo') || contexto(f).tipo === obter('tipo')) &&
-      (!obter('mes') || f.data.slice(5, 7) === obter('mes')) &&
-      (!obter('estado') || (f.automatica ? 'pendente' : 'revista') === obter('estado')) &&
-      (!obter('ano') || f.data.slice(0, 4) === obter('ano')) &&
-      (!obter('risco') || f.risco === obter('risco')) &&
-      (!obter('setor') || f.setor === obter('setor')) &&
-      (!obter('dados') || dadosParaFiltro(f.dados).includes(obter('dados'))) &&
-      coincide(
-        normalizar(
-          [f.entidade, f.titulo, f.setor, contexto(f).fornecedor, ...dadosParaFiltro(f.dados)].join(' '),
-        ),
-      ),
-  )
+  const grupos = obter('repetidas') === '1' ? Map.groupBy(fichas, (f) => f.entidade) : undefined
+  const coima = obter('coima')
+  const regiao = obter('regiao')
+  const tipo = obter('tipo')
+  const mes = obter('mes')
+  const estado = obter('estado')
+  const ano = obter('ano')
+  const risco = obter('risco')
+  const setor = obter('setor')
+  const dado = obter('dados')
+  const lista = fichas.filter((f) => {
+    if (
+      (grupos && grupos.get(f.entidade)!.length < 2) ||
+      (mes && f.data.slice(5, 7) !== mes) ||
+      (estado && (f.automatica ? 'pendente' : 'revista') !== estado) ||
+      (ano && f.data.slice(0, 4) !== ano) ||
+      (risco && f.risco !== risco) ||
+      (setor && f.setor !== setor) ||
+      !correspondeCoima(f.sancao, coima)
+    )
+      return false
+    const info = regiao || tipo || termos.length ? contexto(f) : undefined
+    if ((regiao && info?.regiao !== regiao) || (tipo && info?.tipo !== tipo)) return false
+    if (!dado && !termos.length) return true
+    const dados = dadosParaFiltro(f.dados)
+    if (dado && !dados.includes(dado)) return false
+    return (
+      !termos.length ||
+      coincide(normalizar([f.entidade, f.titulo, f.setor, info?.fornecedor, ...dados].join(' ')))
+    )
+  })
   if (obter('ordem') === 'coima')
     return lista.sort((a, b) => (valorAtual(b.sancao) ?? -1) - (valorAtual(a.sancao) ?? -1))
   if (obter('ordem') === 'nome') return lista.sort((a, b) => a.entidade.localeCompare(b.entidade, 'pt-PT'))

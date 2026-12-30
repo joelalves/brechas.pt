@@ -1,0 +1,10 @@
+---
+import Resultados from '../../components/Resultados.astro'
+import { prepararResultados } from '../../server/resultados'
+
+export const partial = true
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+const pesquisa = prepararResultados(Astro.locals, Astro.url.searchParams)
+---
+
+<Resultados {pesquisa} />

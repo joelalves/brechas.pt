@@ -14,6 +14,29 @@ function verificarDestino(caminho, opcoes) {
 }
 let dados
 let versao = 0
+let consultas = 0
+export const leituras = () => consultas
+let transferencias = 0
+export const descargas = () => transferencias
+let atrasar
+export function suspenderProximaLeitura() {
+  const inicio = Promise.withResolvers()
+  const fim = Promise.withResolvers()
+  atrasar = () => {
+    inicio.resolve()
+    return fim.promise
+  }
+  return { iniciada: inicio.promise, retomar: fim.resolve }
+}
+export function substituirExternamente(base) {
+  const anterior = dados
+  dados = base
+  versao++
+  return () => {
+    dados = anterior
+    versao++
+  }
+}
 let falha = ''
 export const simular = (modo) => {
   falha = modo
@@ -23,6 +46,7 @@ export const tamanho = () => dados?.length ?? 0
 export class BlobPreconditionFailedError extends Error {}
 
 export async function get(caminho, opcoes) {
+  consultas++
   verificarDestino(caminho, opcoes)
   assert.equal(opcoes.access, 'private')
   assert.equal(opcoes.useCache, false)
@@ -32,8 +56,17 @@ export async function get(caminho, opcoes) {
   if (falha === 'entre-leituras' && opcoes.ifNoneMatch) {
     return { statusCode: 200, stream: new Response('outra edição').body, blob: { etag: 'outra' } }
   }
-  if (opcoes.ifNoneMatch === etag) return { statusCode: 304, stream: null, blob: { etag } }
-  return { statusCode: 200, stream: new Response(dados).body, blob: { etag, size: dados.length } }
+  const inalterado = opcoes.ifNoneMatch === etag
+  if (!inalterado) transferencias++
+  const resposta = inalterado
+    ? { statusCode: 304, stream: null, blob: { etag } }
+    : { statusCode: 200, stream: new Response(dados).body, blob: { etag, size: dados.length } }
+  if (atrasar) {
+    const esperar = atrasar
+    atrasar = undefined
+    await esperar()
+  }
+  return resposta
 }
 
 export async function head(caminho, opcoes) {

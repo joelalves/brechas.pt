@@ -38,7 +38,10 @@ export const categorias = [
   },
 ] as const
 
-export const categoriaDe = (dado: string) => categorias.find((c) => c.padrao.test(normalizar(dado)))
+export function categoriaDe(dado: string) {
+  const texto = normalizar(dado)
+  return categorias.find((c) => c.padrao.test(texto))
+}
 export function dadosParaFiltro(dados: string[]) {
   return [...new Set(dados.flatMap((d) => [d, categoriaDe(d)?.nome ?? d]))]
 }

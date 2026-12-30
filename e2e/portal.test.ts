@@ -44,6 +44,20 @@ test('metadados opcionais, grupos e filtros compostos', () => {
   assert.equal(guiaDe('NIF')?.id, 'documentos')
   assert.equal(guiaDe('Dados por especificar'), undefined)
 })
+test('a pesquisa distingue categorias, texto e ordenação sem modificar a lista original', () => {
+  const lista = amostra.slice(0, 2).map((f, i) => ({
+    ...f,
+    id: String(i),
+    publicada: f.data,
+    dados: i ? ['Endereços IP'] : ['Correspondência eletrónica'],
+  }))
+  const procurar = (filtros: string) => filtrar(lista, new URLSearchParams(filtros)).map((f) => f.id)
+  assert.deepEqual(procurar('ordem=antigas'), ['1', '0'])
+  assert.deepEqual(procurar(''), ['0', '1'])
+  assert.deepEqual(procurar('dados=IP+ou+localização'), ['1'])
+  assert.deepEqual(procurar('dados=Correspondência+eletrónica&q=mensagens+privadas'), ['0'])
+  assert.deepEqual(procurar('dados=Mensagens+privadas&q=localizacao'), [])
+})
 test('exportações protegem fórmulas e caracteres especiais', () => {
   const texto = csv([{ titulo: ' =SUM(2)', nome: '"X", Y' }], ['titulo', 'nome'])
   assert.ok(texto.includes("' =SUM(2)"))

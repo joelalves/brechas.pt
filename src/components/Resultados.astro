@@ -1,0 +1,181 @@
+---
+import { dadosEmDestaque, categoriaDe } from '../data/categorias'
+import Icon from './Icon.astro'
+import Entidade from './Entidade.astro'
+import Riesgo from './Riesgo.astro'
+import { fecha, identificador } from '../data/registro'
+import Coima from './Coima.astro'
+import { parecidos } from '../data/parecidos'
+import { caminho } from '../data/rotas'
+import type { prepararResultados } from '../server/resultados'
+
+interface Props {
+  pesquisa: ReturnType<typeof prepararResultados>
+}
+const { params, q, vista, ativas, grupos, modos, resultado, emAnalise, encontrados } = Astro.props.pesquisa
+const sugestoes =
+  resultado.length || !q
+    ? []
+    : parecidos(
+        q,
+        [...grupos.keys()].map((nombre) => ({ nombre, id: identificador(nombre) })),
+      )
+const query = (chave: string, valor: string) => {
+  const p = new URLSearchParams(params)
+  p.delete('pagina')
+  p.set(chave, valor)
+  return caminho(p) + '#registo'
+}
+const destaques = (dados: string[]) => dadosEmDestaque(dados, params.get('dados'))
+const iconeFiltro = categoriaDe(params.get('dados') || '')?.id
+const paginas = Math.max(1, Math.ceil(resultado.length / 15))
+const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1') || 1))
+---
+
+<div class="comandos">
+  <div class="tabs" id="vistas">
+    {modos.map((m) => (
+      <a href={query('vista', m.id)} aria-current={m.id === vista ? 'page' : undefined}>
+        {m.label} <span>{m.lista.length}</span>
+      </a>
+    ))}
+  </div>
+  <slot />
+</div>
+<div id="resultados" aria-live="polite" data-vista={vista}>
+  {(ativas || q) && (
+    <div class="between active">
+      <span>
+        {emAnalise.length && !resultado.length
+          ? emAnalise.length + ' em investigação'
+          : encontrados + (encontrados === 1 ? ' resultado' : ' resultados')}
+      </span>
+      <a href={'/?vista=' + vista + '#registo'}>Limpar pesquisa e filtros</a>
+    </div>
+  )}
+  {atual === 1 &&
+    emAnalise.map((f) => (
+      <a class="aviso-auto alerta-editorial" href={'/brecha/' + f.id}>
+        <span>
+          <b>Em investigação</b> · {fecha(f.data, true)} · Fora das estatísticas
+        </span>
+        <strong>
+          {f.entidade} · {f.titulo}
+        </strong>
+      </a>
+    ))}
+  {resultado.length > 0 ? (
+    <>
+      <div class="linha cabeca">
+        <a href={query('ordem', params.get('ordem') === 'antigas' ? 'recentes' : 'antigas')}>
+          Data <Icon name="ordem" size={13} />
+        </a>
+        <a href={query('ordem', 'nome')}>
+          Entidade <Icon name="ordem" size={13} />
+        </a>
+        <span>{vista === 'brechas' ? 'Dados em causa' : 'Setor'}</span>
+        {vista === 'brechas' ? (
+          <>
+            <a href={query('ordem', 'risco')}>
+              Risco <Icon name="ordem" size={13} />
+            </a>
+            <a href={query('ordem', 'coima')} title="Ordenar pelo valor da coima, da maior para a menor">
+              Coima <Icon name="ordem" size={13} />
+            </a>
+          </>
+        ) : (
+          <span>Casos</span>
+        )}
+      </div>
+      {resultado.slice((atual - 1) * 15, atual * 15).map((f) => (
+        <a
+          class="linha entry"
+          href={vista === 'brechas' ? '/brecha/' + f.id : '/entidade/' + identificador(f.entidade)}
+          data-publicada={f.publicada}
+          title={vista === 'brechas' ? f.titulo : 'Ver histórico de ' + f.entidade}
+        >
+          <time datetime={f.data}>{fecha(f.data, true)}</time>
+          <div class="entity">
+            <Entidade nome={f.entidade} logo={f.logotipo} />
+            <div>
+              <strong>
+                {f.entidade}{' '}
+                <b class="novo" hidden>
+                  Novo
+                </b>
+              </strong>
+              {f.automatica && vista === 'brechas' && <small class="auto">Por validar</small>}
+              {vista !== 'brechas' && grupos.get(f.entidade)!.length === 1 && <Coima sancao={f.sancao} />}
+              {vista === 'brechas' && <span class="so-leitura">{f.titulo}</span>}
+            </div>
+          </div>
+          <div class="resumo">
+            {vista === 'brechas' ? (
+              <>
+                {iconeFiltro && <Icon name={iconeFiltro} size={15} />}{' '}
+                {destaques(f.dados).slice(0, 2).join(', ')}{' '}
+                {f.dados.length > 2 && (
+                  <small title={destaques(f.dados).slice(2).join(', ')}>+{f.dados.length - 2}</small>
+                )}
+              </>
+            ) : (
+              f.setor
+            )}
+          </div>
+          {vista === 'brechas' ? (
+            <>
+              <Riesgo nivel={f.risco} />
+              <Coima coluna sancao={f.sancao} />
+            </>
+          ) : (
+            <b class="n-casos">{grupos.get(f.entidade)!.length}</b>
+          )}
+          <Icon name="direita" size={17} />
+        </a>
+      ))}
+      {paginas > 1 && (
+        <div class="between pages">
+          {atual > 1 ? <a href={query('pagina', String(atual - 1))}>Anterior</a> : <span />}
+          <span>
+            {atual} / {paginas}
+          </span>
+          {atual < paginas ? <a href={query('pagina', String(atual + 1))}>Seguinte</a> : <span />}
+        </div>
+      )}
+    </>
+  ) : emAnalise.length ? null : (
+    <div class="empty">
+      <h3>Não encontrámos resultados para esta pesquisa.</h3>
+      {sugestoes.map((e) => (
+        <a href={'/?q=' + encodeURIComponent(e.nombre) + '#registo'}>Procuravas {e.nombre}?</a>
+      ))}
+      <a href="/#registo">Mostrar todos os incidentes</a>
+    </div>
+  )}
+</div>
+<style>
+  .resumo :global(svg) {
+    color: var(--green);
+    vertical-align: -2px;
+    margin-right: 2px;
+  }
+  .alerta-editorial {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0.9rem 0;
+    padding: 0.9rem 1rem;
+    text-decoration: none;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+  .alerta-editorial span {
+    font-size: 0.81rem;
+  }
+  .alerta-editorial strong {
+    font-size: 0.94rem;
+  }
+  .alerta-editorial:hover strong,
+  .alerta-editorial:focus-visible strong {
+    text-decoration: underline;
+  }
+</style>

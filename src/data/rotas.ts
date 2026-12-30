@@ -30,6 +30,7 @@ export function lerCaminho(url: URL, lista: Publicacao[]) {
   if (!modo) return params
   if (!vistas.includes(modo) || filtros.length > temas.length) return
   params.set('vista', modo)
+  if (!filtros.length) return params
   const opcoes = catalogo(lista)
   opcoes.dados = unica([...opcoes.dados, ...categorias.map((c) => c.nome)])
   const pares = Object.entries(opcoes).flatMap(([k, valores]) => valores.map((v) => [segmento(k, v), k, v]))

@@ -1,8 +1,9 @@
 import type { APIRoute } from 'astro'
-import { type Catalogo } from '../data/mcp'
+import { lerRegisto } from '../server/registo-publico'
+import { Indisponivel } from '../server/vercel'
 import { origem } from '../data/publico'
 import { leerCuerpo } from '../data/cuerpo'
-import { ArgumentoInvalido, buscar, herramienta } from '../data/mcp'
+import { ArgumentoInvalido, buscar, herramienta, type Catalogo } from '../data/mcp'
 
 export const prerender = false
 
@@ -47,9 +48,10 @@ async function llamar(params: Objeto, site: Catalogo) {
   // Los errores se devuelven como resultado: el modelo lee el motivo y puede corregir la búsqueda.
   const error = (text: string) => ({ isError: true, content: [{ type: 'text', text }] })
   try {
-    const datos = buscar(argumentos, site)
+    const datos = await buscar(argumentos, site)
     return { structuredContent: datos, content: [{ type: 'text', text: JSON.stringify(datos) }] }
   } catch (motivo) {
+    if (motivo instanceof Indisponivel) throw motivo
     if (motivo instanceof ArgumentoInvalido) return error(motivo.message)
     return error('The register is not available right now. Try again later.')
   }
@@ -142,7 +144,12 @@ async function atender(mensaje: unknown, request: Request, site: Catalogo) {
 }
 
 export const ALL: APIRoute = async ({ request, locals, url }) => {
-  const site: Catalogo = { base: origem(url), fichas: locals.publicacoes ?? [] }
+  // As pesquisas válidas do mesmo lote consultam a mesma versão do registo.
+  let leitura: ReturnType<Catalogo['fichas']> | undefined
+  const site: Catalogo = {
+    base: origem(url),
+    fichas: () => (leitura ??= lerRegisto(locals).then((r) => r.publicacoes)),
+  }
   const origin = request.headers.get('origin')
   if (origin !== null && origin !== site.base) return new Response(null, { status: 403 })
 

@@ -49,39 +49,55 @@ if (form) {
       if (novo && Date.parse(line.dataset.publicada!) > visita.anterior) novo.hidden = false
     })
   novidades()
+  const painel = document.getElementById('resultados')!
   let pedido: AbortController | undefined
   let timer: number
-  function pesquisar() {
+  function cancelar() {
     clearTimeout(timer)
     pedido?.abort()
+    painel.removeAttribute('aria-busy')
+  }
+  function pesquisar() {
+    cancelar()
     timer = window.setTimeout(async () => {
       pedido = new AbortController()
       const { signal } = pedido
+      painel.setAttribute('aria-busy', 'true')
       const url = new URL('/', location.origin)
       for (const [k, v] of new FormData(form!))
         if (v && !(k === 'vista' && v === 'brechas')) url.searchParams.set(k, String(v))
       try {
-        const resp = await fetch(url, { signal, credentials: 'omit' })
+        const resp = await fetch('/api/pesquisa' + url.search, {
+          signal,
+          credentials: 'omit',
+          mode: 'same-origin',
+          redirect: 'error',
+        })
         if (!resp.ok) throw Error()
         const doc = new DOMParser().parseFromString(await resp.text(), 'text/html')
         if (signal.aborted) return
-        for (const id of ['vistas', 'resultados']) {
-          const novo = doc.getElementById(id)
-          if (!novo) throw Error()
-          document.getElementById(id)?.replaceWith(novo)
+        const vistas = doc.getElementById('vistas')
+        const resultados = doc.getElementById('resultados')
+        if (!vistas || !resultados) throw Error()
+        // Manter apenas a parte visível da lista para o rodapé não saltar para o ecrã.
+        if (matchMedia('(max-width: 985px)').matches) {
+          const { height, top } = painel.getBoundingClientRect()
+          const visivel = Math.max(0, raiz.clientHeight - Math.max(0, top))
+          painel.style.setProperty('--altura-visivel', Math.ceil(Math.min(height, visivel)) + 'px')
         }
+        document.getElementById('vistas')!.replaceWith(vistas)
+        painel.replaceChildren(...resultados.childNodes)
         history.replaceState(null, '', url)
         novidades()
       } catch {
         if (!signal.aborted) form!.submit()
+      } finally {
+        if (!signal.aborted) painel.removeAttribute('aria-busy')
       }
     }, 220)
   }
   form.addEventListener('input', pesquisar)
-  form.addEventListener('submit', () => {
-    clearTimeout(timer)
-    pedido?.abort()
-  })
+  form.addEventListener('submit', cancelar)
 }
 for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copiar]')) {
   if (!navigator.clipboard) continue

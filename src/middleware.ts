@@ -2,18 +2,10 @@ import { defineMiddleware, sequence } from 'astro:middleware'
 import { LogPedido } from './server/logs.ts'
 import { leerCuerpo } from './data/cuerpo.ts'
 import { base } from './server/db.ts'
-import { publicadas } from './server/editorial.ts'
+import { lerRegisto } from './server/registo-publico.ts'
 import { sessao } from './server/auth.ts'
 import { emDev } from './server/ambiente.ts'
-import {
-  abrirEdicao,
-  segredoEditorial,
-  configuracao,
-  consultar,
-  exemplos,
-  Conflito,
-  Indisponivel,
-} from './server/vercel.ts'
+import { abrirEdicao, segredoEditorial, configuracao, Conflito, Indisponivel } from './server/vercel.ts'
 
 const negar = (status: number, msg: string) =>
   new Response(msg, {
@@ -123,24 +115,13 @@ const processar = defineMiddleware(async (ctx, next) => {
         if (post && !login) locals.log?.editorial(locals.form!.get('acao'))
       }
     } else if (
-      /^\/(?:(?:brechas|empresas|instituicoes)(?:\/[^/]+){0,5}|entidades|brecha\/[^/]+|entidade\/[^/]+|estatisticas|sancoes|relatorio\/\d{4}|guias(?:\/[^/]+)?|minhas-empresas|prazos|fornecedores|certificacoes|rss\.xml|sitemap\.xml|dados\/[^/]+|mcp)$/.test(
+      /^\/(?:(?:brechas|empresas|instituicoes)(?:\/[^/]+){0,5}|entidades|brecha\/[^/]+|entidade\/[^/]+|estatisticas|sancoes|relatorio\/\d{4}|guias(?:\/[^/]+)?|minhas-empresas|prazos|fornecedores|certificacoes|rss\.xml|sitemap\.xml)$/.test(
         caminho,
       ) ||
+      caminho === '/api/pesquisa' ||
       caminho === ''
     ) {
-      locals.log?.fase('leitura')
-      if (!cloud) locals.publicacoes = publicadas(base())
-      else if (!cloud.persistente) locals.publicacoes = exemplos
-      else {
-        try {
-          locals.publicacoes = await consultar()
-        } catch {
-          throw new Indisponivel()
-        }
-      }
-      // Apenas os canais que distinguem alegações podem mostrar estas fichas.
-      locals.emInvestigacao = locals.publicacoes.filter((f) => f.emInvestigacao)
-      locals.publicacoes = locals.publicacoes.filter((f) => !f.emInvestigacao)
+      Object.assign(locals, await lerRegisto(locals))
     }
     locals.log?.fase('aplicacao')
     const resp = await next()
