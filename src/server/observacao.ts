@@ -10,6 +10,7 @@ import type { Registo } from './editorial.ts'
 
 export type Fonte = (typeof catalogo.fontes)[number]
 type Referencia = { url: string; titulo: string; data: string; fonte: Fonte; ficha?: string }
+export type Espera = { canal: string; url: string; data: string; chave: string; desde: number }
 export type Leitura = {
   chave: string
   dia: string
@@ -151,10 +152,11 @@ function pagina(html: string, lista: boolean) {
 const relevante = (s: string) =>
   assunto.test(normalizar(s)) || /\b(?:ccdrc|ccdr centro|russiagate)\b/i.test(s)
 const dia = 86400000
+const maxArtigos = 96
 function selecionar(f: Fonte, texto: string, agora: number, r: Resultado) {
   const lista: Referencia[] = []
   function adicionar(href: string, titulo: string, data: string) {
-    if (!relevante(titulo) || lista.length >= 8 || !titulo || titulo.includes('@')) return
+    if (!titulo || titulo.includes('@') || !relevante(titulo)) return
     const url = endereco(href, f.url)
     if (!url) return
     if (data && (Date.parse(data) > agora || agora - Date.parse(data) > 31 * dia)) return
@@ -211,7 +213,9 @@ export async function observar(
   anteriores: Map<string, Leitura>,
   agora = Date.now(),
   fontes = fontesAtivas(),
+  opcoes: { manual?: boolean; fila?: Espera[] } = {},
 ) {
+  const inicio = performance.now()
   const hoje = local(agora)
   const limite = AbortSignal.timeout(65_000)
   const destino = (url: string, max: number, etag?: string) => ({
@@ -320,32 +324,113 @@ export async function observar(
   function indice(l: Referencia) {
     return resumo(l.titulo + ' ' + l.data)
   }
+  // Uma referência adiada só pode voltar pela mesma fonte instalada. Não se
+  // guardam títulos, texto dos artigos nem ligações provenientes das fichas.
+  const adiadas = new Map<string, Espera>()
+  const fila: Espera[] = []
+  const origem = (l: Referencia) => resumo(chave(l) + ' ' + l.fonte.formato + ' ' + l.fonte.tipo)
+  for (const a of opcoes.fila ?? []) {
+    const fonte = fontes.find((f) => f.id === a.canal)
+    if (
+      !fonte ||
+      !fonteHoraria(fonte) ||
+      !['Web', 'RSS'].includes(fonte.formato) ||
+      ['Pista', 'Catálogo'].includes(fonte.tipo) ||
+      ligacoesAtuais.has(a.url) ||
+      a.desde > agora ||
+      agora - a.desde > 7 * dia ||
+      endereco(a.url, fonte.url) !== a.url ||
+      (a.data && (Date.parse(a.data) > agora || agora - Date.parse(a.data) > 31 * dia))
+    )
+      continue
+    const l = { fonte, url: a.url, titulo: '', data: a.data }
+    if (origem(l) !== a.chave) continue
+    if (!candidatos.has(l.url)) candidatos.set(l.url, l)
+    adiadas.set(a.chave, a)
+  }
+  function reutilizavel(l: Referencia, anterior: Leitura) {
+    const p = anterior.evidencia
+    return (
+      anterior.indice === indice(l) &&
+      (!p ||
+        (p.id ? registos.some((r) => r.id === p.id && r.versao === p.versao) : !ligacoesAtuais.has(l.url)))
+    )
+  }
   for (const l of candidatos.values()) {
     const anterior = anteriores.get(chave(l))
-    if (anterior?.dia === hoje && anterior.indice === indice(l)) {
+    if (
+      anterior?.dia === hoje &&
+      reutilizavel(l, anterior) &&
+      !(opcoes.manual && ligacoesAtuais.has(l.url))
+    ) {
       semPedido(porId.get(l.fonte.id)!, l.url, 'cache')
       if (anterior.evidencia) provas.push(anterior.evidencia)
     } else pendentes.push(l)
   }
-  // Primeiro os novos artigos, depois a reconsulta diária de referências já publicadas.
-  const prioridade = (l: Referencia) =>
-    Number(!anteriores.has(chave(l))) * 2 + Number(l.fonte.tipo === 'Oficial')
-  const priorizadas = pendentes.sort((a, b) => prioridade(b) - prioridade(a))
-  // Não marcar como lidos os artigos que ficaram por abrir.
-  for (const l of priorizadas.slice(24)) {
-    const r = porId.get(l.fonte.id)!
-    semPedido(r, l.url, 'adiada')
+  // Alternar domínios antes de limitar o lote. Dentro de cada domínio,
+  // retomar o que ficou por abrir e deixar as releituras do dia para o fim.
+  function prioridade(l: Referencia) {
+    const espera = adiadas.get(origem(l))
+    if (espera) return (espera.desde - agora) / dia - 1
+    const anterior = anteriores.get(chave(l))
+    if (!anterior || !reutilizavel(l, anterior)) return 0
+    return anterior.dia === hoje ? 2 : 1
   }
-  await mapear(priorizadas.slice(0, 24), async (l) => {
+  const dominio = (l: Referencia) => new URL(l.url).hostname
+  const ordem = new Map<string, number>()
+  const priorizadas = pendentes
+    .map((l) => ({ l, prioridade: prioridade(l) }))
+    .sort((a, b) => a.prioridade - b.prioridade)
+    .map(({ l, prioridade }) => {
+      const host = dominio(l)
+      const vez = ordem.get(host) ?? 0
+      ordem.set(host, vez + 1)
+      return { l, vez, prioridade }
+    })
+    .sort(
+      (a, b) =>
+        a.vez - b.vez ||
+        a.prioridade - b.prioridade ||
+        Number(b.l.fonte.tipo === 'Oficial') - Number(a.l.fonte.tipo === 'Oficial'),
+    )
+    .map(({ l }) => l)
+  const guardar = (l: Referencia) => {
+    if (fila.length >= 2 * maxArtigos || l.ficha || ligacoesAtuais.has(l.url)) return
+    const id = origem(l)
+    fila.push(adiadas.get(id) ?? { canal: l.fonte.id, url: l.url, data: l.data, chave: id, desde: agora })
+  }
+  function adiar(l: Referencia) {
+    semPedido(porId.get(l.fonte.id)!, l.url, 'adiada')
+    guardar(l)
+  }
+  for (const l of priorizadas.slice(maxArtigos)) adiar(l)
+  // Um pedido de artigo de cada vez por domínio, até oito domínios em paralelo.
+  const lotes = Map.groupBy(priorizadas.slice(0, maxArtigos), dominio)
+  const limitados = new Set(
+    resultados.flatMap((r) =>
+      (r.movimentos ?? []).filter((m) => 'status' in m && m.status === 429).map((m) => m.dominio),
+    ),
+  )
+  await mapear([...lotes.values()], async (lote) => {
+    for (const l of lote) {
+      if (limite.aborted || performance.now() - inicio >= 58_000 || limitados.has(dominio(l))) adiar(l)
+      else await ler(l)
+    }
+  })
+  async function ler(l: Referencia) {
     const r = porId.get(l.fonte.id)!
     const anterior = anteriores.get(chave(l))
     const operacao = l.ficha || ligacoesAtuais.has(l.url) ? 'seguimento' : 'artigo'
+    const retomar = adiadas.has(origem(l))
+    if (retomar && r.falhou) return adiar(l)
+    let concluido = false
     await consultar(
       r,
       operacao,
-      destino(l.url, 1_500_000, anterior?.indice === indice(l) ? anterior.etag : undefined),
+      destino(l.url, 1_500_000, anterior && reutilizavel(l, anterior) ? anterior.etag : undefined),
       (resposta) => {
         if (!resposta && anterior) {
+          concluido = true
           if (l.fonte.id === 'entidade') r.lidas++
           leituras.push({ ...anterior, dia: hoje, indice: indice(l) })
           if (anterior.evidencia) provas.push(anterior.evidencia)
@@ -368,6 +453,7 @@ export async function observar(
             data,
             ficha: l.ficha,
             alterado,
+            primeiraLeitura: !anterior,
           },
           registos,
           hoje,
@@ -385,6 +471,7 @@ export async function observar(
           )
         }
         if (l.fonte.id === 'entidade') r.lidas++
+        concluido = true
         leituras.push({
           chave: chave(l),
           dia: hoje,
@@ -395,7 +482,10 @@ export async function observar(
         })
       },
     )
-  })
+    const ultima = r.movimentos?.at(-1)
+    if (ultima && 'status' in ultima && ultima.status === 429) limitados.add(dominio(l))
+    if (!concluido && (retomar || limitados.has(dominio(l)))) guardar(l)
+  }
   const extras = porId.get('entidade')
   const erroExtra = extras?.movimentos?.find((m) => m.estado === 'falha')
   if (extras && !extras.lidas && erroExtra && 'motivo' in erroExtra) {
@@ -406,5 +496,5 @@ export async function observar(
     p.id ? registos.some((r) => r.id === p.id && r.versao === p.versao) : !ligacoesAtuais.has(p.url),
   )
   const revisoes = cruzar(atuais, registos, resultados)
-  return { resultados, leituras, revisoes }
+  return { resultados, leituras, revisoes, fila }
 }

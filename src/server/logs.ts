@@ -6,7 +6,17 @@ import type { Relatorio } from './recolha.ts'
 
 type Nivel = 'info' | 'warning' | 'error'
 type Fase = 'acesso' | 'leitura' | 'aplicacao' | 'fontes' | 'integracao' | 'escrita'
-const decisoes = ['guardar', 'rever', 'aprovar', 'rejeitar', 'publicar', 'validar', 'corrigir', 'retirar']
+const decisoes = [
+  'guardar',
+  'rever',
+  'aprovar',
+  'rejeitar',
+  'publicar',
+  'validar',
+  'corrigir',
+  'acompanhar',
+  'retirar',
+]
 const canal = ['ativar', 'desativar', 'apagar']
 const nomes = new Map(catalogo.fontes.map((f) => [f.id, f.nome]))
 nomes.set('entidade', 'Comunicados das entidades')

@@ -3,10 +3,10 @@ import Layout from '../../components/Layout.astro'
 import Noticia from '../../components/Noticia.astro'
 import Editor from '../../components/Editor.astro'
 import Icon from '../../components/Icon.astro'
-import { anteriores } from '../../server/ronda'
+import { anteriores, completarRecolha } from '../../server/ronda'
 import { pistasPendentes } from '../../server/pistas'
 import { alterar, criar, historico, obter } from '../../server/editorial'
-import { ErroEditorial, lerFicha, instante } from '../../data/registro'
+import { contexto, ErroEditorial, lerFicha, instante } from '../../data/registro'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
 const id = Astro.params.id!
@@ -35,6 +35,10 @@ if (form) {
   try {
     if (nova && form.get('acao') !== 'guardar') throw new ErroEditorial('Guarda um rascunho para começar.')
     if (nova) return Astro.redirect('/admin/' + criar(db, ficha, s.conta), 303)
+    if (form.get('acao') === 'acompanhar') {
+      completarRecolha(db, id, s.conta, form)
+      return Astro.redirect('/admin/' + id, 303)
+    }
     alterar(db, id, Number(form.get('versao')), s.conta, {
       acao: form.get('acao') || '',
       ficha,
@@ -108,6 +112,45 @@ const ultima = eventos[0]
               Validar notícia publicada
             </button>
           </form>
+        )}
+        {r.publicada && !r.trabalho.emInvestigacao && ['Publicada', 'Por validar'].includes(r.estado) && (
+          <details open={form?.get('acao') === 'acompanhar' && !conflito}>
+            <summary>Completar a recolha com uma nova fonte</summary>
+            <form method="post" class="stack">
+              <input type="hidden" name="csrf" value={s.csrf} />
+              <input type="hidden" name="versao" value={versao} />
+              <p>Acrescenta apenas factos novos sobre este incidente. A versão anterior fica no histórico.</p>
+              <label>
+                Nova fonte oficial ou jornalística do catálogo
+                <input type="url" name="fonte" required maxlength="1000" value={form?.get('fonte')} />
+              </label>
+              <label>
+                Novos factos documentados
+                <textarea name="factos" required rows="4" maxlength="1600">{form?.get('factos')}</textarea>
+              </label>
+              {!contexto(r.trabalho).detecao && (
+                <label>
+                  Data da deteção, se documentada
+                  <input type="date" name="detecao" max={r.trabalho.data} value={form?.get('detecao')} />
+                </label>
+              )}
+              <label>
+                Novos tipos de dados, separados por vírgula
+                <input name="dados" maxlength="1000" value={form?.get('dados')} />
+              </label>
+              <label>
+                Novas medidas da entidade
+                <textarea name="resposta" rows="3" maxlength="1000">{form?.get('resposta')}</textarea>
+              </label>
+              <label class="check">
+                <input type="checkbox" required name="conferido" value="sim" /> Verifiquei a fonte, a ligação
+                ao incidente e os factos a acrescentar.
+              </label>
+              <button class="btn ink" name="acao" value="acompanhar">
+                Publicar atualização por validar
+              </button>
+            </form>
+          </details>
         )}
         {r.estado === 'Rascunho' && (
           <p>Confere a pré-visualização e envia a notícia para validação. Os rascunhos não são públicos.</p>

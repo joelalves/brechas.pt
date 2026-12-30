@@ -1,12 +1,17 @@
 import { isDeepStrictEqual } from 'node:util'
 import { chaveProcesso } from '../data/sancoes.ts'
-import { ErroEditorial, type Ficha } from '../data/registro.ts'
-import type { Base } from './db.ts'
-import { obter, painel, publicadas } from './editorial.ts'
-import { observar, type Leitura } from './observacao.ts'
+import { contexto, ErroEditorial, fecha, hoje, validar, type Ficha } from '../data/registro.ts'
+import { transacao, type Base } from './db.ts'
+import { obter, painel, publicadas, type Registo } from './editorial.ts'
+import { endereco, fontesAtivas, observar, type Leitura, type Espera } from './observacao.ts'
 import { enriquecer, resumo, type Revisao } from './provas.ts'
 
-export type Ronda = Awaited<ReturnType<typeof observar>> & { hora?: string; inicio: string; id: string }
+export type Ronda = Omit<Awaited<ReturnType<typeof observar>>, 'fila'> & {
+  fila?: Espera[]
+  hora?: string
+  inicio: string
+  id: string
+}
 const existe = (db: Base, nome: string) =>
   !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(nome)
 
@@ -19,7 +24,7 @@ export function concluida(db: Base, hora: string) {
 export async function preparar(db: Base, id: string, hora?: string): Promise<Ronda> {
   const inicio = new Date().toISOString()
   const cache = new Map<string, Leitura>()
-  if (hora && existe(db, 'leituras_agente')) {
+  if (existe(db, 'leituras_agente')) {
     for (const linha of db.prepare('SELECT dados FROM leituras_agente').all()) {
       const l: Leitura = JSON.parse(String(linha.dados))
       cache.set(l.chave, l)
@@ -34,12 +39,33 @@ export async function preparar(db: Base, id: string, hora?: string): Promise<Ron
     const { id, publicada, revista, automatica, ...publica } = f
     return isDeepStrictEqual(r.trabalho, publica)
   })
-  return { id, hora, inicio, ...(await observar(registos, cache)) }
+  const fila: Espera[] = existe(db, 'fila_agente')
+    ? JSON.parse(String(db.prepare('SELECT dados FROM fila_agente WHERE id=1').get()?.dados ?? '[]'))
+    : []
+  return {
+    id,
+    hora,
+    inicio,
+    ...(await observar(registos, cache, Date.now(), undefined, { manual: !hora, fila })),
+  }
 }
 
 // Chamadas exclusivamente dentro da transação do relatório e dos índices de origens.
 export function guardarLeituras(db: Base, ronda: Ronda) {
-  if (!ronda.hora) return
+  // A recolha manual partilha o trabalho já feito, sem marcar uma hora como concluída.
+  if (ronda.fila) {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS fila_agente (id INTEGER PRIMARY KEY CHECK(id=1), inicio TEXT NOT NULL, dados TEXT NOT NULL CHECK(json_valid(dados))) STRICT',
+    )
+    const escrita = db
+      .prepare(
+        `INSERT INTO fila_agente VALUES (1,?,?)
+      ON CONFLICT(id) DO UPDATE SET inicio=excluded.inicio,dados=excluded.dados
+      WHERE fila_agente.inicio <= excluded.inicio`,
+      )
+      .run(ronda.inicio, JSON.stringify(ronda.fila))
+    if (!escrita.changes) return
+  }
   db.exec(
     'CREATE TABLE IF NOT EXISTS leituras_agente (chave TEXT PRIMARY KEY, dia TEXT NOT NULL, dados TEXT NOT NULL) STRICT',
   )
@@ -48,6 +74,89 @@ export function guardarLeituras(db: Base, ronda: Ronda) {
   db.exec(
     "DELETE FROM leituras_agente WHERE dia < date('now','-31 days') OR chave NOT IN (SELECT chave FROM leituras_agente ORDER BY dia DESC, rowid DESC LIMIT 400)",
   )
+}
+
+// Os dois modos de acompanhamento preservam a versão pública e reabrem a revisão.
+function guardarRevisao(
+  db: Base,
+  r: Registo,
+  nova: Ficha,
+  agora: string,
+  visivel: string,
+  automatica?: boolean,
+) {
+  db.exec(`CREATE TABLE IF NOT EXISTS revisoes_automaticas (
+    ficha TEXT NOT NULL REFERENCES fichas(id), versao INTEGER NOT NULL,
+    anterior TEXT NOT NULL CHECK(json_valid(anterior)), publicada TEXT NOT NULL,
+    atualizada TEXT NOT NULL, estado TEXT NOT NULL, PRIMARY KEY(ficha,versao)
+  ) STRICT;`)
+  const original = JSON.stringify({ ...r.trabalho, ...(automatica ? { automatica: true } : {}) })
+  db.prepare(
+    'INSERT INTO revisoes_automaticas (ficha,versao,anterior,publicada,atualizada,estado) VALUES(?,?,?,?,?,?)',
+  ).run(r.id, r.versao, original, r.publicada, r.atualizada, r.estado)
+  const resultado = db
+    .prepare(
+      `UPDATE fichas SET estado='Por validar', versao=versao+1, trabalho=?, visivel=?, atualizada=?
+    WHERE id=? AND versao=? AND estado IN ('Publicada','Por validar') AND visivel=?`,
+    )
+    .run(JSON.stringify(nova), JSON.stringify({ ...nova, automatica: true }), agora, r.id, r.versao, visivel)
+  if (!resultado.changes) throw new ErroEditorial('A notícia já mudou. Volta a abrir a ficha.')
+}
+
+// Complemento de uma recolha no backoffice autenticado. Nunca faz pedidos ao URL introduzido.
+export function completarRecolha(db: Base, id: string, autor: string, form: URLSearchParams) {
+  transacao(db, () => {
+    const r = obter(db, id)
+    if (
+      !r?.publicada ||
+      r.versao !== Number(form.get('versao')) ||
+      r.trabalho.emInvestigacao ||
+      !['Publicada', 'Por validar'].includes(r.estado)
+    )
+      throw new ErroEditorial('A ficha já mudou ou não admite este seguimento.')
+    const atual = db.prepare('SELECT visivel,trabalho FROM fichas WHERE id=?').get(id)
+    const { automatica, ...visivel } = JSON.parse(String(atual?.visivel || '{}'))
+    if (!atual?.visivel || !isDeepStrictEqual(visivel, JSON.parse(String(atual.trabalho))))
+      throw new ErroEditorial('Há uma edição por concluir.')
+    const campo = (k: string) => (form.get(k) ?? '').trim().replace(/\r\n?/g, '\n')
+    const fonte = campo('fonte')
+    const canal = fontesAtivas().find(
+      (f) => ['Oficial', 'Imprensa'].includes(f.tipo) && endereco(fonte, f.url) === fonte,
+    )
+    const f = r.trabalho
+    if (!canal || painel(db).some((x) => x.trabalho.fontes.includes(fonte)))
+      throw new ErroEditorial('Indica uma nova fonte pública do catálogo editorial ativo.')
+    const factos = campo('factos')
+    if (form.get('conferido') !== 'sim' || !factos || f.factos.includes(factos))
+      throw new ErroEditorial('Confirma a fonte e indica a novidade material deste incidente.')
+    const detecao = campo('detecao')
+    if (detecao && (contexto(f).detecao || detecao > f.data))
+      throw new ErroEditorial('Revê a data de deteção. Não é possível substituir uma data conhecida.')
+    const dados = campo('dados')
+      .split(',')
+      .map((d) => d.trim())
+      .filter(Boolean)
+    const resposta = campo('resposta')
+    const nova: Ficha = {
+      ...f,
+      ...(detecao ? { detecao } : {}),
+      dados: [...new Set([...f.dados, ...dados])],
+      fontes: [...f.fontes, fonte],
+      factos: 'Atualização de ' + fecha(hoje()) + '. ' + factos + '\n\n' + f.factos,
+      ...(resposta ? { resposta: [resposta, f.resposta].filter(Boolean).join('\n') } : {}),
+    }
+    validar(nova)
+    const agora = new Date().toISOString()
+    guardarRevisao(db, r, nova, agora, String(atual.visivel), automatica)
+    db.prepare('INSERT INTO historico(ficha,versao,autor,instante,acao,motivo) VALUES (?,?,?,?,?,?)').run(
+      id,
+      r.versao + 1,
+      autor,
+      agora,
+      'Recolha assistida',
+      'Fonte adicional verificada · ' + canal.id + ' · ' + canal.nome,
+    )
+  })
 }
 
 export function aplicar(db: Base, rev: Revisao, ronda: Ronda) {
@@ -96,12 +205,7 @@ export function aplicar(db: Base, rev: Revisao, ronda: Ronda) {
       rev.provas.map((p) => [p.url, p.data]).sort(),
     ]),
   )
-  db.exec(`CREATE TABLE IF NOT EXISTS revisoes_automaticas (
-    ficha TEXT NOT NULL REFERENCES fichas(id), versao INTEGER NOT NULL,
-    anterior TEXT NOT NULL CHECK(json_valid(anterior)), publicada TEXT NOT NULL,
-    atualizada TEXT NOT NULL, estado TEXT NOT NULL, PRIMARY KEY(ficha,versao)
-  ) STRICT;
-  CREATE TABLE IF NOT EXISTS provas_agente (
+  db.exec(`CREATE TABLE IF NOT EXISTS provas_agente (
     chave TEXT PRIMARY KEY, ficha TEXT NOT NULL REFERENCES fichas(id), versao INTEGER NOT NULL,
     ronda TEXT NOT NULL, consultada TEXT NOT NULL, campos TEXT NOT NULL, fontes TEXT NOT NULL
   ) STRICT`)
@@ -113,24 +217,7 @@ export function aplicar(db: Base, rev: Revisao, ronda: Ronda) {
     if (e instanceof ErroEditorial) return false
     throw e
   }
-  const original = JSON.stringify({ ...r.trabalho, ...(automatica ? { automatica: true } : {}) })
-  db.prepare(
-    'INSERT INTO revisoes_automaticas (ficha,versao,anterior,publicada,atualizada,estado) VALUES(?,?,?,?,?,?)',
-  ).run(r.id, r.versao, original, r.publicada, r.atualizada, r.estado)
-  const resultado = db
-    .prepare(
-      `UPDATE fichas SET estado='Por validar', versao=versao+1, trabalho=?, visivel=?, atualizada=?
-    WHERE id=? AND versao=? AND estado IN ('Publicada','Por validar') AND visivel=?`,
-    )
-    .run(
-      JSON.stringify(nova),
-      JSON.stringify({ ...nova, automatica: true }),
-      agora,
-      r.id,
-      r.versao,
-      String(atual.visivel),
-    )
-  if (!resultado.changes) throw new Error('Conflito de edição')
+  guardarRevisao(db, r, nova, agora, String(atual.visivel), automatica)
   const urls = rev.provas.map((p) => ({ url: p.url, canal: p.canal, data: p.data }))
   db.prepare('INSERT INTO provas_agente VALUES (?,?,?,?,?,?,?)').run(
     chave,

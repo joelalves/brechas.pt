@@ -754,6 +754,25 @@ test('função Astro da Vercel', async (t) => {
         assert.match((await pedido('/admin/' + antes.id)).html, /Consultar a versão anterior/)
         verificarAusencia(token)
         verificarAusencia('nota-credibom')
+        const seguimento = {
+          acao: 'acompanhar',
+          versao: 3,
+          fonte: 'https://observador.pt/noticias/complemento-do-incidente/',
+          factos: 'Informação adicional documentada sobre o alcance do incidente.',
+          conferido: 'sim',
+        }
+        const rotaFicha = '/admin/' + antes.id
+        assert.match((await pedido(rotaFicha)).html, /Completar a recolha/)
+        assert.equal((await pedido(rotaFicha, { ...seguimento, csrf: 'invalido' })).status, 403)
+        const complemento = await pedido(rotaFicha, seguimento)
+        assert.equal(complemento.status, 303)
+        assert.equal(ultimo(complemento).acao, 'acompanhar')
+        assert.equal((await pedido(rotaFicha, seguimento)).status, 409)
+        const corrigida = await pedido('/brecha/' + antes.id)
+        assert.match(corrigida.html, /Por validar/)
+        assert.ok(corrigida.html.includes(seguimento.factos))
+        assert.ok((await pedido(rotaFicha)).html.includes('Consultar a versão anterior'))
+        verificarAusencia(seguimento.factos)
       } finally {
         globalThis.fetch = original
         delete process.env.CRON_SECRET

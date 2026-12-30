@@ -19,6 +19,7 @@ export type Artigo = {
   // Apenas para reconsultas de ligações originais, nunca fornecido pelo artigo.
   ficha?: string
   alterado?: boolean
+  primeiraLeitura?: boolean
 }
 export type Prova = {
   canal: string
@@ -236,7 +237,11 @@ export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | und
   if (coima && !sancao) return
   if (r && !sancao) {
     if (!ligadas.length && !exatas.length) return
-    if (a.data < r.trabalho.data || (!a.alterado && a.data < r.atualizada.slice(0, 10))) return
+    // Uma fonte oficial descoberta tarde pode ser anterior à validação.
+    // Exigir o episódio exato e nunca repor o conteúdo de uma fonte já revista.
+    const novaOficial = oficial && a.primeiraLeitura && !ligadas.length && exatas.length === 1
+    if (a.data < r.trabalho.data || (!novaOficial && !a.alterado && a.data < r.atualizada.slice(0, 10)))
+      return
   }
   const frases = limpa(a.corpo)
     .split(/[.!?;\n]/)
