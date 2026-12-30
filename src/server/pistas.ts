@@ -143,7 +143,11 @@ function identificadas(db: Base) {
 function existe(db: Base) {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pistas'").get()
 }
-export function guardarPistas(db: Base, resultados: Resultado[]) {
+export function guardarPistas(
+  db: Base,
+  resultados: Resultado[],
+  aoGuardar?: (r: Resultado, p: Pista) => void,
+) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS pistas (id TEXT PRIMARY KEY, titulo TEXT NOT NULL, data TEXT NOT NULL, fonte TEXT NOT NULL, arquivada INTEGER NOT NULL DEFAULT 0) STRICT',
   )
@@ -168,7 +172,10 @@ export function guardarPistas(db: Base, resultados: Resultado[]) {
         )
           continue
       } else if (referencia(p.fonte)?.id !== p.id) continue
-      novas += Number(inserir.run(p.id, p.titulo, p.data, p.fonte).changes)
+      if (inserir.run(p.id, p.titulo, p.data, p.fonte).changes) {
+        novas++
+        aoGuardar?.(r, p)
+      }
     }
   }
   return novas

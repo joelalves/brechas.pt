@@ -3,7 +3,8 @@ import { decodeHTML } from 'entities'
 import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { fonteHoraria } from '../data/pesquisa.ts'
 import { normalizar } from '../data/busqueda.ts'
-import { analisar, canais, descarregar, FalhaResposta, rss, type Resultado } from './fontes.ts'
+import { consultar, FalhaResposta, semPedido } from './ligacoes.ts'
+import { analisar, canais, rss, type Resultado } from './fontes.ts'
 import { assunto, cruzar, pistaPublica, prova, resumo, type Prova } from './provas.ts'
 import type { Registo } from './editorial.ts'
 
@@ -213,60 +214,56 @@ export async function observar(
 ) {
   const hoje = local(agora)
   const limite = AbortSignal.timeout(65_000)
-  const ler = (url: string, bytes: number, etag?: string) =>
-    descarregar(url, bytes, AbortSignal.any([limite, AbortSignal.timeout(6000)]), etag)
+  const destino = (url: string, max: number, etag?: string) => ({
+    url,
+    max,
+    signal: AbortSignal.any([limite, AbortSignal.timeout(6000)]),
+    etag,
+  })
   const leituras: Leitura[] = [],
     provas: Prova[] = []
   const canaisLidos = await mapear(fontes, async (f) => {
     const r: Resultado = { id: f.id, nome: f.nome, lidas: 0, selecionadas: [], falhou: false }
     let links: Referencia[] = []
-    let abriu = false
-    try {
-      const feed = canais.find((c) => c.url === f.url)
-      const chaveCanal = resumo('lista ' + f.id + ' ' + f.url + ' ' + f.formato)
-      const cache = anteriores.get(chaveCanal)
-      const corpo = await ler(
+    const feed = canais.find((c) => c.url === f.url)
+    const chaveCanal = resumo('lista ' + f.id + ' ' + f.url + ' ' + f.formato)
+    const cache = anteriores.get(chaveCanal)
+    await consultar(
+      r,
+      'indice',
+      destino(
         f.url,
         f.formato === 'RSS' ? 1_500_000 : 3_000_000,
         cache?.dia === hoje ? cache.etag : undefined,
-      )
-      if (!corpo && cache) {
-        r.inalterada = true
-        return { r, links }
-      }
-      abriu = true
-      if (!corpo) throw new FalhaResposta('formato')
-      if (feed && ('grupo' in feed || !feed.prefixo)) {
-        const res = analisar(feed, corpo.texto, agora)
-        Object.assign(r, res)
-        // HIBP fornece metadados. O domínio .pt por si só não confirma o alcance nacional.
-        if (!('grupo' in feed)) {
-          r.pistas = res.selecionadas
-            .filter(
-              (c) =>
-                !registos.some((b) => b.trabalho.fontes.includes(c.fontes[0])) &&
-                agora - Date.parse(c.data) <= 8 * dia,
-            )
-            .map((c) => pistaPublica(c.fontes[0], c.data, 'Verificar âmbito em Portugal · ' + c.entidade))
-          r.selecionadas = []
+      ),
+      (corpo) => {
+        if (!corpo && cache) {
+          r.inalterada = true
+          return
         }
-      } else {
-        links = selecionar(f, corpo.texto, agora, r)
-        // Reutilizar 304 apenas se a lista anterior não deixou artigos por cruzar.
-        if (!links.length && corpo.etag)
-          leituras.push({ chave: chaveCanal, dia: hoje, etag: corpo.etag, assinatura: '', indice: '' })
-      }
-    } catch (e) {
-      r.falhou = true
-      r.falha =
-        e instanceof FalhaResposta
-          ? e.motivo
-          : e instanceof DOMException && e.name === 'TimeoutError'
-            ? 'tempo_limite'
-            : abriu
-              ? 'formato'
-              : 'rede'
-    }
+        if (!corpo) throw new FalhaResposta('formato')
+        if (feed && ('grupo' in feed || !feed.prefixo)) {
+          const res = analisar(feed, corpo.texto, agora)
+          Object.assign(r, res)
+          // HIBP fornece metadados. O domínio .pt por si só não confirma o alcance nacional.
+          if (!('grupo' in feed)) {
+            r.pistas = res.selecionadas
+              .filter(
+                (c) =>
+                  !registos.some((b) => b.trabalho.fontes.includes(c.fontes[0])) &&
+                  agora - Date.parse(c.data) <= 8 * dia,
+              )
+              .map((c) => pistaPublica(c.fontes[0], c.data, 'Verificar âmbito em Portugal · ' + c.entidade))
+            r.selecionadas = []
+          }
+        } else {
+          links = selecionar(f, corpo.texto, agora, r)
+          // Reutilizar 304 apenas se a lista anterior não deixou artigos por cruzar.
+          if (!links.length && corpo.etag)
+            leituras.push({ chave: chaveCanal, dia: hoje, etag: corpo.etag, assinatura: '', indice: '' })
+        }
+      },
+    )
     return { r, links }
   })
   const resultados = canaisLidos.map((c) => c.r)
@@ -326,6 +323,7 @@ export async function observar(
   for (const l of candidatos.values()) {
     const anterior = anteriores.get(chave(l))
     if (anterior?.dia === hoje && anterior.indice === indice(l)) {
+      semPedido(porId.get(l.fonte.id)!, l.url, 'cache')
       if (anterior.evidencia) provas.push(anterior.evidencia)
     } else pendentes.push(l)
   }
@@ -336,77 +334,77 @@ export async function observar(
   // Não marcar como lidos os artigos que ficaram por abrir.
   for (const l of priorizadas.slice(24)) {
     const r = porId.get(l.fonte.id)!
-    r.incompletas = (r.incompletas ?? 0) + 1
+    semPedido(r, l.url, 'adiada')
   }
   await mapear(priorizadas.slice(0, 24), async (l) => {
     const r = porId.get(l.fonte.id)!
     const anterior = anteriores.get(chave(l))
-    try {
-      const resposta = await ler(l.url, 1_500_000, anterior?.indice === indice(l) ? anterior.etag : undefined)
-      if (!resposta && anterior) {
+    const operacao = l.ficha || ligacoesAtuais.has(l.url) ? 'seguimento' : 'artigo'
+    await consultar(
+      r,
+      operacao,
+      destino(l.url, 1_500_000, anterior?.indice === indice(l) ? anterior.etag : undefined),
+      (resposta) => {
+        if (!resposta && anterior) {
+          if (l.fonte.id === 'entidade') r.lidas++
+          leituras.push({ ...anterior, dia: hoje, indice: indice(l) })
+          if (anterior.evidencia) provas.push(anterior.evidencia)
+          return
+        }
+        const art = pagina(resposta!.texto, false)
+        if (art.corpo.length < 50) throw new FalhaResposta('formato')
+        const assinatura = resumo(art.corpo)
+        const alterado = !!anterior && assinatura !== anterior.assinatura
+        const titulo = art.titulo || l.titulo
+        const data = (alterado && art.modificado) || art.data || l.data
+        const evidencia = prova(
+          {
+            canal: l.fonte.id,
+            nome: l.fonte.nome,
+            tipo: l.fonte.tipo,
+            url: l.url,
+            titulo,
+            corpo: art.corpo,
+            data,
+            ficha: l.ficha,
+            alterado,
+          },
+          registos,
+          hoje,
+        )
+        if (evidencia) provas.push(evidencia)
+        else if (
+          (!l.ficha || alterado) &&
+          relevante(titulo) &&
+          (l.fonte.grupo === 'Portugal' ||
+            /\b(?:portugal|portugues\w*|ccdrc|cnpd)\b/.test(normalizar(titulo + ' ' + art.corpo)))
+        ) {
+          r.pistas ??= []
+          r.pistas.push(
+            pistaPublica(l.url, data || hoje, 'Verificar associação ao registo · ' + l.fonte.nome),
+          )
+        }
         if (l.fonte.id === 'entidade') r.lidas++
-        leituras.push({ ...anterior, dia: hoje, indice: indice(l) })
-        if (anterior.evidencia) provas.push(anterior.evidencia)
-        return
-      }
-      const art = pagina(resposta!.texto, false)
-      if (art.corpo.length < 50) throw new FalhaResposta('formato')
-      const assinatura = resumo(art.corpo)
-      const alterado = !!anterior && assinatura !== anterior.assinatura
-      const titulo = art.titulo || l.titulo
-      const data = (alterado && art.modificado) || art.data || l.data
-      const evidencia = prova(
-        {
-          canal: l.fonte.id,
-          nome: l.fonte.nome,
-          tipo: l.fonte.tipo,
-          url: l.url,
-          titulo,
-          corpo: art.corpo,
-          data,
-          ficha: l.ficha,
-          alterado,
-        },
-        registos,
-        hoje,
-      )
-      if (evidencia) provas.push(evidencia)
-      else if (
-        (!l.ficha || alterado) &&
-        relevante(titulo) &&
-        (l.fonte.grupo === 'Portugal' ||
-          /\b(?:portugal|portugues\w*|ccdrc|cnpd)\b/.test(normalizar(titulo + ' ' + art.corpo)))
-      ) {
-        r.pistas ??= []
-        r.pistas.push(pistaPublica(l.url, data || hoje, 'Verificar associação ao registo · ' + l.fonte.nome))
-      }
-      if (l.fonte.id === 'entidade') r.lidas++
-      leituras.push({
-        chave: chave(l),
-        dia: hoje,
-        etag: resposta!.etag,
-        assinatura,
-        indice: indice(l),
-        evidencia,
-      })
-    } catch {
-      r.incompletas = (r.incompletas ?? 0) + 1
-    }
+        leituras.push({
+          chave: chave(l),
+          dia: hoje,
+          etag: resposta!.etag,
+          assinatura,
+          indice: indice(l),
+          evidencia,
+        })
+      },
+    )
   })
   const extras = porId.get('entidade')
-  if (extras && !extras.lidas && extras.incompletas) {
+  const erroExtra = extras?.movimentos?.find((m) => m.estado === 'falha')
+  if (extras && !extras.lidas && erroExtra && 'motivo' in erroExtra) {
     extras.falhou = true
-    extras.falha = 'rede'
+    extras.falha = erroExtra.motivo
   }
   const atuais = provas.filter((p) =>
     p.id ? registos.some((r) => r.id === p.id && r.versao === p.versao) : !ligacoesAtuais.has(p.url),
   )
   const revisoes = cruzar(atuais, registos, resultados)
-  return {
-    resultados: resultados.filter(
-      (r) => r.id !== 'entidade' || r.lidas || r.incompletas || r.pistas?.length || r.selecionadas.length,
-    ),
-    leituras,
-    revisoes,
-  }
+  return { resultados, leituras, revisoes }
 }

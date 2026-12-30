@@ -7,12 +7,14 @@ import { painel, publicarAutomaticamente } from './editorial.ts'
 import { guardarPistas, referencia } from './pistas.ts'
 import { aplicar, guardarLeituras, type Ronda } from './ronda.ts'
 import { pistaPublica } from './provas.ts'
+import { fonteConsultada, porDominio, contar, type Dominio } from './ligacoes.ts'
 import type { Resultado } from './fontes.ts'
 
 export interface Relatorio {
   quando: string
   iniciativa: 'manual' | 'diária' | 'horária'
   hora?: string
+  dominios?: Dominio[]
   ronda?: string
   atualizadas?: number
   pendentes?: number
@@ -93,22 +95,29 @@ export function integrar(
   resultados: Resultado[],
   iniciativa: Relatorio['iniciativa'],
   apenasPistas = false,
-  ronda?: Ronda,
+  contexto?: Ronda | Pick<Ronda, 'id'>,
 ): Relatorio {
+  const ronda = contexto && 'revisoes' in contexto ? contexto : undefined
+  // Recalcular em cada tentativa. Um conflito no Blob não pode duplicar os contadores.
+  const dominios = porDominio(resultados)
   const relatorio: Relatorio = {
+    ...(dominios.size ? { dominios: [...dominios.values()] } : {}),
     quando: new Date().toISOString(),
     iniciativa,
-    ...(ronda ? { hora: ronda.hora, ronda: ronda.id, atualizadas: 0, pendentes: 0 } : {}),
-    fontes: resultados.map(({ nome, lidas, selecionadas, falhou, pistas, incompletas, id, inalterada }) => ({
-      id,
-      incompletas,
-      inalterada,
-      nome,
-      lidas,
-      selecionadas: selecionadas.length,
-      pistas: pistas?.length,
-      falhou,
-    })),
+    ...(contexto ? { ronda: contexto.id } : {}),
+    ...(ronda ? { hora: ronda.hora, atualizadas: 0, pendentes: 0 } : {}),
+    fontes: resultados
+      .filter(fonteConsultada)
+      .map(({ nome, lidas, selecionadas, falhou, pistas, incompletas, id, inalterada }) => ({
+        id,
+        incompletas,
+        inalterada,
+        nome,
+        lidas,
+        selecionadas: selecionadas.length,
+        pistas: pistas?.length,
+        falhou,
+      })),
     publicadas: 0,
     iniciais: 0,
     repetidas: 0,
@@ -149,6 +158,7 @@ export function integrar(
             urls.map((url) => fonte.get(url)?.ficha).find(Boolean) ?? mapa.find((a) => proximas(a.f, f))?.id
           if (conhecida) {
             relatorio.repetidas++
+            contar(dominios, 'repetidas', f.fontes)
             for (const url of urls) inserir.run(url, conhecida)
             continue
           }
@@ -157,12 +167,14 @@ export function integrar(
           )
           if (conjunto) {
             relatorio.repetidas++
+            contar(dominios, 'repetidas', f.fontes)
             conjunto.fontes = [...new Set([...conjunto.fontes, ...f.fontes])].slice(0, 8)
           } else novas.push({ ...f })
         }
       }
       for (const f of novas) {
         const id = publicarAutomaticamente(db, f)!
+        contar(dominios, 'publicadas', f.fontes)
         for (const url of f.fontes) inserir.run(chave(url), id)
         relatorio.publicadas++
       }
@@ -177,10 +189,20 @@ export function integrar(
         })
         if (!conflito && aplicar(db, rev, ronda)) {
           relatorio.atualizadas!++
+          contar(
+            dominios,
+            'atualizadas',
+            rev.provas.map((p) => p.url),
+          )
           for (const p of rev.provas)
             db.prepare('INSERT OR IGNORE INTO origens(chave,ficha) VALUES (?,?)').run(chave(p.url), rev.id)
         } else {
           relatorio.pendentes!++
+          contar(
+            dominios,
+            'pendentes',
+            rev.provas.map((p) => p.url),
+          )
           const p = rev.provas[0]
           const canal = resultados.find((r) => r.id === p.canal)
           if (canal)
@@ -190,7 +212,13 @@ export function integrar(
         }
       }
     }
-    relatorio.pistas = guardarPistas(db, resultados)
+    relatorio.pistas = guardarPistas(db, resultados, (r, p) => {
+      // O agregador pode indicar um endereço que a aplicação nunca contactou.
+      const indice = r.movimentos?.find((m) => 'operacao' in m && m.operacao === 'indice')
+      const host = indice?.dominio ?? (URL.canParse(p.fonte) ? new URL(p.fonte).hostname : '')
+      const d = dominios.get(host)
+      if (d) d.alteracoes.pistas++
+    })
     if (relatorio.fontes.every((f) => f.falhou)) delete relatorio.hora
     db.prepare('INSERT INTO recolhas(relatorio) VALUES(?)').run(JSON.stringify(relatorio))
     db.exec('DELETE FROM recolhas WHERE id NOT IN (SELECT id FROM recolhas ORDER BY id DESC LIMIT 30)')

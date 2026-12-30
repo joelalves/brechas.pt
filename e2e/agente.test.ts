@@ -212,7 +212,7 @@ test('só lê artigos elegíveis e reutiliza a leitura sem misturar destinos ou 
   const urls: string[] = []
   t.mock.method(globalThis, 'fetch', async (u: string, op: RequestInit) => {
     urls.push(u)
-    assert.equal(op.redirect, 'error')
+    assert.equal(op.redirect, 'manual')
     assert.ok(!new Headers(op.headers).has('authorization'))
     return u === fonte.url
       ? new Response(

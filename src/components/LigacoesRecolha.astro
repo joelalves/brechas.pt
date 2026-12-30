@@ -1,0 +1,174 @@
+---
+import { instante } from '../data/registro'
+import type { Relatorio } from '../server/recolha'
+import type { Dominio } from '../server/ligacoes'
+
+interface Props {
+  rondas: Relatorio[]
+}
+const rondas = Astro.props.rondas.filter((r) => r.dominios?.length)
+const quando = Astro.url.searchParams.get('ronda')
+const atual = rondas.find((r) => r.quando === quando) ?? rondas[0]
+const dominios = (atual?.dominios ?? []).toSorted(
+  (a, b) => Number(!!b.falhas) - Number(!!a.falhas) || a.dominio.localeCompare(b.dominio, 'pt'),
+)
+const falhas = dominios.filter((d) => d.falhas).length
+const estados: Record<Dominio['estado'], string> = {
+  ok: 'OK',
+  falha: 'Falha',
+  parcial: 'Falha parcial',
+  inalterado: 'Sem alterações',
+  cache: 'Em cache',
+  adiado: 'Adiado',
+}
+const erros: Record<string, string> = {
+  dns: 'Falha de DNS',
+  tls: 'Falha de TLS',
+  tempo_limite: 'Tempo esgotado',
+  tamanho: 'Resposta demasiado grande',
+  formato: 'Formato inválido',
+  rede: 'Erro de rede',
+  ligacao_recusada: 'Ligação recusada',
+  ligacao_interrompida: 'Ligação interrompida',
+}
+const quantidades = (valores: Record<string, number>, motivo = false) =>
+  Object.entries(valores)
+    .map(([k, n]) => (motivo ? (erros[k] ?? k.replace('http_', 'HTTP ')) : k) + (n > 1 ? ' × ' + n : ''))
+    .join(' · ')
+const atividade = ({ alteracoes: a, cache, adiados }: Dominio) =>
+  [
+    a.publicadas && a.publicadas + (a.publicadas === 1 ? ' nova' : ' novas'),
+    a.atualizadas && a.atualizadas + (a.atualizadas === 1 ? ' atualização' : ' atualizações'),
+    a.pistas && a.pistas + (a.pistas === 1 ? ' pista' : ' pistas'),
+    a.pendentes && a.pendentes + (a.pendentes === 1 ? ' pendente' : ' pendentes'),
+    a.repetidas && a.repetidas + (a.repetidas === 1 ? ' repetição' : ' repetições'),
+    cache && cache + ' em cache',
+    adiados && adiados + (adiados === 1 ? ' adiado' : ' adiados'),
+  ]
+    .filter(Boolean)
+    .join(' · ') || '—'
+---
+
+{atual && (
+  <details id="dominios" open={!!quando}>
+    <summary>
+      Ligações por domínio · {dominios.length} no total · {falhas} com falhas
+    </summary>
+    <form class="rondas" method="get" action="/admin#dominios">
+      <select aria-label="Ronda de recolha" name="ronda">
+        {rondas.map((r) => (
+          <option value={r.quando} selected={r.quando === atual.quando}>
+            {instante(r.quando)} · {r.iniciativa}
+          </option>
+        ))}
+      </select>
+      <button type="submit" class="btn small">
+        Ver ronda
+      </button>
+    </form>
+    <p class="fine muted">
+      O tempo soma as consultas ao domínio. Várias fontes podem contribuir para a mesma notícia.
+    </p>
+    <div class="tabela" tabindex="0" role="region" aria-label="Ligações externas por domínio">
+      <table>
+        <thead>
+          <tr>
+            <th>Domínio e fontes</th>
+            <th>Estado</th>
+            <th>Pedidos</th>
+            <th>HTTP</th>
+            <th>Tempo total</th>
+            <th>Resultado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {dominios.map((d) => (
+            <tr>
+              <th scope="row">
+                {d.dominio}
+                <small>{d.fontes.join(' · ')}</small>
+              </th>
+              <td>
+                <b class:list={{ falha: d.falhas, ok: !d.falhas && d.pedidos }}>{estados[d.estado]}</b>
+                {d.falhas > 0 && <small>{quantidades(d.motivos, true)}</small>}
+              </td>
+              <td>{d.pedidos}</td>
+              <td>{quantidades(d.http) || (d.pedidos ? 'Sem resposta' : '—')}</td>
+              <td>{d.pedidos ? d.duracao_ms + ' ms' : '—'}</td>
+              <td>{atividade(d)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    {atual.ronda && (
+      <p class="fine muted">
+        Identificador nos logs da Vercel · <code>{atual.ronda}</code>
+      </p>
+    )}
+  </details>
+)}
+
+<style>
+  details {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .rondas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin: 14px 0 8px;
+  }
+  select {
+    width: auto;
+    max-width: 100%;
+  }
+  .tabela {
+    overflow: auto;
+    max-height: 28rem;
+    margin-block: 12px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  td {
+    padding: 10px 12px 10px 0;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--line);
+  }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--papel);
+    white-space: nowrap;
+  }
+  tbody th {
+    min-width: 10rem;
+  }
+  td {
+    min-width: 4rem;
+  }
+  td:nth-child(2),
+  td:last-child {
+    min-width: 8rem;
+  }
+  small {
+    display: block;
+    color: var(--muted);
+    font-weight: 400;
+    font-size: 13px;
+  }
+  .falha {
+    color: var(--red);
+  }
+  .ok {
+    color: var(--green);
+  }
+</style>

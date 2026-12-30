@@ -59,6 +59,8 @@ A [recolha horária](docs/VERCEL.md#recolha-horária) usa o serviço de agendame
 
 Uma fonte oficial ou duas origens jornalísticas independentes podem justificar uma ficha nova. Atualizações materiais de uma ficha pública, mesmo já validada, preservam a versão anterior e ficam **Por validar**. Os casos duvidosos seguem para [Pistas](https://brechas-pt.vercel.app/admin/pistas). Aí podes consultar separadamente o RansomFeed e o Hacker News, arquivar pistas ou preparar um rascunho.
 
+Consulta [Ligações por domínio](https://brechas-pt.vercel.app/admin?ronda=ultima#dominios) para comparar os códigos HTTP, os tempos e as notícias de cada fonte. Nos logs da Vercel, pesquisa `recolha.ligacao` para ver cada consulta externa ou `recolha.dominio` para ver o resumo de cada domínio. O [guia de diagnóstico](docs/VERCEL.md#diagnosticar-a-consulta-de-uma-fonte) explica como seguir uma ronda.
+
 ### Configuração e pesquisa manual
 
 - O serviço usa o [catálogo](docs/brechas-pt-fontes.json) incluído na versão instalada. Uma nova configuração de fontes ou de regras requer publicar a aplicação. Para pausar o horário sem alterar o código, desativa `recolha-editorial` em **Schedules** na Vercel.

@@ -1,5 +1,6 @@
 ---
 import Coima from '../../components/Coima.astro'
+import LigacoesRecolha from '../../components/LigacoesRecolha.astro'
 import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
 import { painel } from '../../server/editorial'
@@ -93,6 +94,7 @@ const lista = todas.filter(
               .
             </p>
           )}
+          <LigacoesRecolha rondas={[ultima, ...anteriores]} />
           <details>
             <summary>Fontes e histórico</summary>
             <ul>

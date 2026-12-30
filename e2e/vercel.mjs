@@ -67,6 +67,8 @@ test('função Astro da Vercel', async (t) => {
   }
   const doPedido = (res) => registos.filter((r) => r.pedido === res.headers.get('x-brechas-pedido'))
   const ultimo = (res) => doPedido(res).at(-1)
+  const ligacoes = (res) => doPedido(res).filter((r) => r.evento === 'recolha.ligacao')
+  const dominios = (res) => doPedido(res).filter((r) => r.evento === 'recolha.dominio')
   const verificarAusencia = (valor) =>
     assert.ok(valor && !saida.join('\n').includes(valor), 'Valor privado na consola')
 
@@ -178,7 +180,7 @@ test('função Astro da Vercel', async (t) => {
       process.env.VERCEL_ENV = 'production'
       const original = globalThis.fetch
       globalThis.fetch = async (url, options) => {
-        assert.equal(options.redirect, 'error')
+        assert.equal(options.redirect, 'manual')
         if (url.includes('pplware')) return new Response('Indisponível', { status: 503 })
         if (url.includes('haveibeenpwned')) return new Response('[]')
         if (url.includes('hn.algolia.com')) return Response.json({ hits: [] })
@@ -212,15 +214,55 @@ test('função Astro da Vercel', async (t) => {
         assert.equal(relatorio.historicas, arquivo.length)
         assert.equal(relatorio.publicadas, 6 + arquivo.length)
         assert.equal(relatorio.fontes.filter((f) => f.falhou).length, 2)
-        assert.deepEqual(
-          doPedido(realizado).map((r) => r.evento),
-          ['recolha.inicio', 'recolha'],
+        const eventos = doPedido(realizado)
+        assert.equal(eventos[0].evento, 'recolha.inicio')
+        assert.equal(eventos.at(-1).evento, 'recolha')
+        const chamadas = ligacoes(realizado)
+        assert.equal(chamadas.length, ativos.length + 2)
+        assert.equal(chamadas.filter((l) => l.operacao === 'artigo').length, 2)
+        assert.ok(
+          chamadas.every(
+            (l) =>
+              l.metodo === 'GET' &&
+              l.iniciativa === 'horaria' &&
+              l.duracao_ms >= l.resposta_ms &&
+              l.resposta_ms >= 0,
+          ),
+        )
+        const agregados = dominios(realizado)
+        assert.equal(agregados.length, new Set(ativos.map((f) => new URL(f.url).hostname)).size)
+        assert.equal(
+          agregados.reduce((n, d) => n + d.pedidos, 0),
+          chamadas.length,
+        )
+        assert.equal(relatorio.dominios.length, agregados.length)
+        assert.ok(agregados.every((d) => d.gravacao === 'confirmada'))
+        const ppl = agregados.find((d) => d.dominio === 'pplware.sapo.pt')
+        assert.deepEqual(ppl.fontes, ['F04', 'F05'])
+        assert.equal(ppl.estado, 'falha')
+        assert.deepEqual(ppl.http, { 503: 2 })
+        assert.equal(ppl.falhas, 2)
+        assert.equal(ppl.publicadas, 0)
+        for (const host of ['www.rtp.pt', 'eco.sapo.pt']) {
+          const d = agregados.find((d) => d.dominio === host)
+          assert.equal(d.estado, 'ok')
+          assert.equal(d.publicadas, 1)
+          assert.equal(d.atualizadas, 0)
+          assert.ok(d.http[200] >= 2)
+        }
+        assert.ok(
+          chamadas
+            .filter((l) => l.dominio === 'pplware.sapo.pt')
+            .every((l) => l.status === 503 && l.motivo === 'http_503' && l.nivel === 'warning'),
         )
         const resumo = ultimo(realizado)
         assert.equal(resumo.iniciativa, 'horaria')
         assert.equal(resumo.nivel, 'warning')
         assert.equal(resumo.status, 200)
         assert.equal(resumo.publicadas, relatorio.publicadas)
+        assert.equal(resumo.ligacoes.pedidos, chamadas.length)
+        assert.equal(resumo.ligacoes.dominios, agregados.length)
+        assert.equal(resumo.ligacoes.falhas, 2)
         assert.deepEqual(resumo.fontes, {
           total: ativos.length,
           lidas: 2 + web.size,
@@ -238,6 +280,11 @@ test('função Astro da Vercel', async (t) => {
         assert.match((await pedido('/brecha/' + id)).html, /publicada automaticamente/)
         const painel = (await pedido('/admin')).html
         assert.match(painel, /Recolher agora/)
+        assert.match(painel, /Ligações por domínio/)
+        assert.match(painel, /pplware\.sapo\.pt/)
+        assert.ok(painel.includes(relatorio.ronda))
+        assert.ok(!home.includes(relatorio.ronda))
+        assert.doesNotMatch(home, /Ligações por domínio/)
         csrf = painel.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
         assert.ok(csrf)
         assert.equal((await pedido('/admin', { acao: 'recolher', csrf: 'invalido' })).status, 403)
@@ -246,6 +293,9 @@ test('função Astro da Vercel', async (t) => {
         assert.equal(ultimo(manual).iniciativa, 'manual')
         assert.equal(ultimo(manual).publicadas, 0)
         assert.equal(ultimo(manual).atualizadas, 0)
+        assert.ok(ligacoes(manual).some((l) => l.operacao === 'seguimento' && l.iniciativa === 'manual'))
+        const historico = await pedido('/admin?ronda=' + encodeURIComponent(relatorio.quando))
+        assert.ok(historico.html.includes(relatorio.ronda))
         assert.match((await pedido('/admin')).html, /0 publicadas/)
         assert.equal(
           (await pedido('/admin/' + id, { acao: 'validar', versao: 1, conferido: 'sim' })).status,
@@ -253,7 +303,10 @@ test('função Astro da Vercel', async (t) => {
         )
         assert.doesNotMatch((await pedido('/brecha/' + id)).html, /publicada automaticamente/)
         const anterior = revisao()
-        const repeticao = JSON.parse((await pedido(rota, null, token)).html)
+        const repetida = await pedido(rota, null, token)
+        assert.equal(ligacoes(repetida).length, 0)
+        assert.equal(dominios(repetida).length, 0)
+        const repeticao = JSON.parse(repetida.html)
         assert.equal(repeticao.publicadas, 0)
         assert.equal(repeticao.estado, 'já concluída')
         assert.equal(revisao(), anterior)
@@ -339,6 +392,12 @@ test('função Astro da Vercel', async (t) => {
       const consulta = await pedido(rota, { acao: 'hn' })
       assert.equal(consulta.status, 303)
       assert.equal(ultimo(consulta).pistas, 1)
+      assert.ok((await pedido('/admin')).html.includes(ultimo(consulta).pedido))
+      assert.equal(ligacoes(consulta).length, 2)
+      assert.equal(dominios(consulta).find((d) => d.dominio === 'hn.algolia.com').pistas, 1)
+      assert.equal(dominios(consulta).find((d) => d.dominio === 'news.ycombinator.com').pistas, 0)
+      verificarAusencia('hitsPerPage')
+      verificarAusencia('query=Portugal')
       assert.equal(ultimo(consulta).publicadas, 0)
       assert.deepEqual(
         vistas.map((url) => new URL(url).hostname),
@@ -395,6 +454,12 @@ test('função Astro da Vercel', async (t) => {
         assert.equal(r.fase, 'escrita')
         assert.equal(r.status, 503)
         assert.ok(!('publicadas' in r))
+        assert.ok(dominios(res).length > 0)
+        assert.ok(
+          dominios(res).every(
+            (d) => d.gravacao === 'nao_confirmada' && !('publicadas' in d) && !('atualizadas' in d),
+          ),
+        )
       }
       assert.equal(revisao(), antes)
       simular('')
@@ -412,6 +477,14 @@ test('função Astro da Vercel', async (t) => {
       assert.deepEqual(
         new Set(r.fontes.falhas.map((f) => f.motivo)),
         new Set(['formato', 'rede', 'tempo_limite']),
+      )
+      assert.ok(
+        ligacoes(falha).some(
+          (l) => l.motivo === 'tempo_limite' && l.status === null && l.resposta_ms === null,
+        ),
+      )
+      assert.ok(
+        ligacoes(falha).some((l) => l.motivo === 'formato' && l.status === 200 && l.estado === 'falha'),
       )
       verificarAusencia('rede-reservada')
       verificarAusencia('conteudo-reservado')
@@ -662,6 +735,10 @@ test('função Astro da Vercel', async (t) => {
         const res = await pedido('/api/recolher', null, token)
         assert.equal(res.status, 200)
         assert.equal(ultimo(res).atualizadas, 1)
+        const cnpdLog = dominios(res).find((d) => d.dominio === 'www.cnpd.pt')
+        assert.equal(cnpdLog.atualizadas, 1)
+        assert.equal(cnpdLog.publicadas, 0)
+        assert.equal(cnpdLog.gravacao, 'confirmada')
         assert.equal(ultimo(res).publicadas, 0)
         const atual = await ler()
         assert.equal(atual.length, lista.length)

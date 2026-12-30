@@ -1,3 +1,5 @@
+import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
+import { consultar, type Falha, type Movimento } from './ligacoes.ts'
 import { detetarCategorias } from '../data/categorias.ts'
 import sax from 'sax'
 import { canaisPistas, analisarPistas, type GrupoPistas, type Pista } from './pistas.ts'
@@ -29,16 +31,9 @@ export const canais = [
 ] as const
 type Canal = (typeof canais)[number]
 type Item = { comments: string; title: string; link: string; description: string; pubDate: string }
-export type Falha = 'rede' | 'tempo_limite' | 'tamanho' | 'formato' | `http_${number}`
-export class FalhaResposta extends Error {
-  motivo: Falha
-  constructor(motivo: Falha) {
-    super(motivo)
-    this.motivo = motivo
-  }
-}
 export interface Resultado {
   id?: string
+  movimentos?: Movimento[]
   inalterada?: boolean
   incompletas?: number
   nome: string
@@ -48,43 +43,6 @@ export interface Resultado {
   falha?: Falha
   pistas?: Pista[]
   estrangeiras?: string[]
-}
-
-export async function descarregar(url: string, max: number, signal: AbortSignal, etag?: string) {
-  const resposta = await fetch(url, {
-    headers: {
-      'User-Agent': 'BrechasPT/1.0 (+https://brechas-pt.vercel.app/criterios)',
-      ...(etag ? { 'If-None-Match': etag } : {}),
-    },
-    signal,
-    redirect: 'error',
-    cache: 'no-store',
-  })
-  if (etag && resposta.status === 304) return null
-  const formato = resposta.headers.get('content-type')?.split(';')[0]
-  if (formato && !/^(?:text\/(?:html|plain|xml)|application\/(?:[a-z0-9.+-]*xml|json))$/i.test(formato)) {
-    await resposta.body?.cancel()
-    throw new FalhaResposta('formato')
-  }
-  if (!resposta.ok || !resposta.body || Number(resposta.headers.get('content-length')) > max) {
-    await resposta.body?.cancel()
-    throw new FalhaResposta(!resposta.ok ? `http_${resposta.status}` : !resposta.body ? 'formato' : 'tamanho')
-  }
-  const leitor = resposta.body.getReader()
-  const blocos: Uint8Array[] = []
-  let bytes = 0
-  while (true) {
-    const { value, done } = await leitor.read()
-    if (done) break
-    bytes += value.byteLength
-    if (bytes > max) {
-      await leitor.cancel()
-      throw new FalhaResposta('tamanho')
-    }
-    blocos.push(value)
-  }
-  const tag = resposta.headers.get('etag')
-  return { texto: Buffer.concat(blocos).toString('utf8'), etag: tag && tag.length < 250 ? tag : undefined }
 }
 
 export function rss(xml: string, limite = 250) {
@@ -466,20 +424,17 @@ export async function recolher(grupo?: GrupoPistas): Promise<Resultado[]> {
     canais
       .filter((c) => !grupo || ('grupo' in c && c.grupo === grupo))
       .map(async (c) => {
-        let falha: Falha = 'rede'
-        try {
-          const corpo = await descarregar(
-            c.url,
-            c.prefixo ? 1_000_000 : 3_000_000,
-            AbortSignal.timeout(10_000),
-          )
-          falha = 'formato'
-          return analisar(c, corpo!.texto)
-        } catch (e) {
-          if (e instanceof FalhaResposta) falha = e.motivo
-          else if (e instanceof DOMException && e.name === 'TimeoutError') falha = 'tempo_limite'
-          return { nome: c.nome, lidas: 0, selecionadas: [], falhou: true, falha }
-        }
+        const id = catalogo.fontes.find((f) => f.url === c.url)?.id
+        const r: Resultado = { id, nome: c.nome, lidas: 0, selecionadas: [], falhou: false }
+        await consultar(
+          r,
+          'indice',
+          { url: c.url, max: c.prefixo ? 1_000_000 : 3_000_000, signal: AbortSignal.timeout(10_000) },
+          (corpo) => {
+            Object.assign(r, analisar(c, corpo!.texto))
+          },
+        )
+        return r
       }),
   )
 }

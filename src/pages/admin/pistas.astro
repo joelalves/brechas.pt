@@ -19,7 +19,7 @@ if (form) {
     const resultados = await recolher(acao)
     log?.contarFontes(resultados)
     log?.fase('integracao')
-    const relatorio = integrar(db, resultados, 'manual', true)
+    const relatorio = integrar(db, resultados, 'manual', true, log ? { id: log.id } : undefined)
     log?.integracao(relatorio)
     return Astro.redirect('/admin/pistas', 303)
   }

@@ -74,7 +74,7 @@ O componente [Metricas.astro](../src/components/Metricas.astro) usa o Web Analyt
 
 Abre os [logs em direto](https://vercel.com/brechas/brechas-pt/logs?timeline=pastHour&live=true) e seleciona **Production**. Para testar, abre o registo público e pesquisa uma entidade. Procura `brechas.pt` ou o nome do evento na caixa de pesquisa. O plano Hobby guarda uma hora de [Runtime Logs](https://vercel.com/docs/logs/runtime). Para recolhas anteriores, consulta o histórico no backoffice.
 
-Cada pedido que chega ao middleware gera uma linha JSON com o método, a rota definida no Astro, o estado HTTP, o nível e a duração até à resposta em milissegundos. Para localizar um pedido em concreto, copia o valor de `X-Brechas-Pedido` dos cabeçalhos da resposta no separador Rede do navegador e pesquisa esse identificador nos logs. O identificador muda a cada pedido.
+Cada pedido que chega ao middleware gera uma linha JSON final com o método, a rota definida no Astro, o estado HTTP, o nível e a duração até à resposta em milissegundos. Para localizar um pedido em concreto, copia o valor de `X-Brechas-Pedido` dos cabeçalhos da resposta no separador Rede do navegador e pesquisa esse identificador nos logs. O identificador muda a cada pedido.
 
 | Pesquisa | O que verificar |
 | --- | --- |
@@ -83,8 +83,18 @@ Cada pedido que chega ao middleware gera uma linha JSON com o método, a rota de
 | `admin.entrar`, `admin.sair`, `editorial` | Entradas, saídas e operações sobre notícias. Confirma o estado HTTP antes de considerar uma alteração concluída. |
 | `aviso`, `admin.avisos` | Estado da entrega e gestão do canal confidencial. |
 | `recolha.inicio`, `recolha` | Início e resultado da mesma execução. Filtra por `horaria` ou `manual`. Verifica as fontes em falha, os itens lidos, selecionados, repetidos, publicados e atualizados, as pistas e os artigos por consultar. |
+| [`recolha.ligacao`](https://vercel.com/brechas/brechas-pt/logs?search=recolha.ligacao) | Uma linha por GET externo. Pesquisa o domínio ou o ID da fonte. Confere a operação, a hora de início, o código HTTP, os tempos e o motivo da falha. |
+| [`recolha.dominio`](https://vercel.com/brechas/brechas-pt/logs?search=recolha.dominio) | Uma linha por domínio na ronda. Inclui os códigos HTTP agrupados, as falhas, a cache e os artigos adiados. As contagens de notícias e pistas exigem uma gravação confirmada. |
 | `recolha.acesso` | Pedidos à rota agendada que não chegaram a iniciar a recolha. |
 | [Erros da última hora](https://vercel.com/brechas/brechas-pt/logs?search=level%3Aerror&timeline=pastHour) | Consulta o estado HTTP e o campo `fase`. Se faltar o fim de uma recolha, pesquisa o identificador do início e verifica se a função atingiu o limite de tempo. |
+
+#### Diagnosticar a consulta de uma fonte
+
+1. No [painel editorial](https://brechas-pt.vercel.app/admin?ronda=ultima#dominios), abre **Ligações por domínio**. A lista mostra primeiro as falhas e permite escolher entre as últimas dez recolhas que já têm diagnóstico. Os relatórios anteriores à instalação desta funcionalidade ficam sem dados por domínio.
+2. Pesquisa o identificador da ronda nos logs para ver a sequência completa. Também podes pesquisar `www.cnpd.pt`, por exemplo. O mesmo `pedido` associa o início, as ligações externas, os resumos e o resultado final.
+3. Em `recolha.ligacao`, `operacao` distingue `indice`, `artigo` e `seguimento`. O `status` é o código da fonte. Se não chegaram cabeçalhos, `status` e `resposta_ms` ficam nulos. O tempo até à receção dos cabeçalhos inclui o estabelecimento da ligação. O campo `duracao_ms` inclui a transferência e a análise. Em `recolha.dominio`, a duração soma os tempos das consultas ao domínio, mesmo quando correm em paralelo.
+4. Um HTTP 200 pode vir com `estado: falha` se a resposta tiver formato inválido ou exceder o tamanho permitido. Uma resposta 304 indica que o conteúdo se manteve. Um redirecionamento é registado pelo código sem seguir o destino. Os valores `dns`, `tls`, `tempo_limite`, `ligacao_recusada`, `ligacao_interrompida` e `rede` distinguem falhas de transporte. A cache local e os artigos adiados não são pedidos HTTP.
+5. O estado `parcial` indica que só parte das ligações ao domínio falhou. `gravacao` indica se foi possível guardar a ronda. Sem confirmação, os campos de publicação e atualização são omitidos. Uma notícia pode usar provas de vários domínios. Consulta o evento final `recolha` para os totais sem duplicação.
 
 O nível `warning` indica um pedido 4xx ou falha parcial de fontes, mesmo quando as restantes permitiram concluir a recolha. O nível `error` assinala uma resposta 5xx ou falha de todas as fontes. Se a gravação falhar, o evento não indica notícias publicadas. Os ficheiros estáticos servidos diretamente pela Vercel e as interações locais do navegador não passam por este middleware.
 
