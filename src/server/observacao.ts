@@ -6,6 +6,7 @@ import { normalizar } from '../data/busqueda.ts'
 import { consultar, FalhaResposta, semPedido } from './ligacoes.ts'
 import { analisar, canais, rss, type Resultado } from './fontes.ts'
 import { assunto, cruzar, pistaPublica, prova, resumo, type Prova } from './provas.ts'
+import { avaliar, confirmarCampos, type Candidato } from './inteligencia.ts'
 import type { Registo } from './editorial.ts'
 
 export type Fonte = (typeof catalogo.fontes)[number]
@@ -18,13 +19,18 @@ export type Leitura = {
   assinatura: string
   indice: string
   evidencia?: Prova
+  triagem?: 'pendente' | 'concluida'
+  metadados?: string
+  alteracaoPendente?: boolean
+  primeiraPendente?: boolean
 }
 export function permitido(c = catalogo, agora = Date.now()) {
   return (
     c.execucao_automatica === true &&
     c.publicacao_automatica === true &&
     c.modo === 'APLICAR' &&
-    c.periodicidade_horas === 1 &&
+    c.periodicidade_horas === 2 &&
+    c.fuso === 'Europe/Lisbon' &&
     Date.parse(c.inicio) <= agora
   )
 }
@@ -213,7 +219,7 @@ export async function observar(
   anteriores: Map<string, Leitura>,
   agora = Date.now(),
   fontes = fontesAtivas(),
-  opcoes: { manual?: boolean; fila?: Espera[] } = {},
+  opcoes: { manual?: boolean; fila?: Espera[]; ia?: { token?: string } } = {},
 ) {
   const inicio = performance.now()
   const hoje = local(agora)
@@ -226,6 +232,7 @@ export async function observar(
   })
   const leituras: Leitura[] = [],
     provas: Prova[] = []
+  const analises: (Candidato & { leitura: Leitura; referencia: Referencia; canal: Resultado })[] = []
   const canaisLidos = await mapear(fontes, async (f) => {
     const r: Resultado = { id: f.id, nome: f.nome, lidas: 0, selecionadas: [], falhou: false }
     let links: Referencia[] = []
@@ -287,7 +294,7 @@ export async function observar(
       const f = fontes.find(
         (x) => x.tipo !== 'Pista' && x.tipo !== 'Catálogo' && new URL(x.url).hostname === host,
       )
-      if (!f && !extra.has(host)) continue
+      if (!f && (!extra.has(host) || catalogo.fontes.some((x) => new URL(x.url).hostname === host))) continue
       const url = endereco(link, 'https://' + host + '/')
       if (!url || candidatos.has(url)) continue
       const fonte = f ?? {
@@ -351,6 +358,7 @@ export async function observar(
   function reutilizavel(l: Referencia, anterior: Leitura) {
     const p = anterior.evidencia
     return (
+      (!opcoes.ia || anterior.triagem === 'concluida') &&
       anterior.indice === indice(l) &&
       (!p ||
         (p.id ? registos.some((r) => r.id === p.id && r.versao === p.versao) : !ligacoesAtuais.has(l.url)))
@@ -361,7 +369,7 @@ export async function observar(
     if (
       anterior?.dia === hoje &&
       reutilizavel(l, anterior) &&
-      !(opcoes.manual && ligacoesAtuais.has(l.url))
+      !((opcoes.manual || opcoes.ia) && ligacoesAtuais.has(l.url))
     ) {
       semPedido(porId.get(l.fonte.id)!, l.url, 'cache')
       if (anterior.evidencia) provas.push(anterior.evidencia)
@@ -423,65 +431,70 @@ export async function observar(
     const operacao = l.ficha || ligacoesAtuais.has(l.url) ? 'seguimento' : 'artigo'
     const retomar = adiadas.has(origem(l))
     if (retomar && r.falhou) return adiar(l)
+    const etag = anterior && reutilizavel(l, anterior) ? anterior.etag : undefined
     let concluido = false
-    await consultar(
-      r,
-      operacao,
-      destino(l.url, 1_500_000, anterior && reutilizavel(l, anterior) ? anterior.etag : undefined),
-      (resposta) => {
-        if (!resposta && anterior) {
-          concluido = true
-          if (l.fonte.id === 'entidade') r.lidas++
-          leituras.push({ ...anterior, dia: hoje, indice: indice(l) })
-          if (anterior.evidencia) provas.push(anterior.evidencia)
-          return
-        }
-        const art = pagina(resposta!.texto, false)
-        if (art.corpo.length < 50) throw new FalhaResposta('formato')
-        const assinatura = resumo(art.corpo)
-        const alterado = !!anterior && assinatura !== anterior.assinatura
-        const titulo = art.titulo || l.titulo
-        const data = (alterado && art.modificado) || art.data || l.data
-        const evidencia = prova(
-          {
-            canal: l.fonte.id,
-            nome: l.fonte.nome,
-            tipo: l.fonte.tipo,
-            url: l.url,
-            titulo,
-            corpo: art.corpo,
-            data,
-            ficha: l.ficha,
-            alterado,
-            primeiraLeitura: !anterior,
-          },
-          registos,
-          hoje,
-        )
-        if (evidencia) provas.push(evidencia)
-        else if (
-          (!l.ficha || alterado) &&
-          relevante(titulo) &&
-          (l.fonte.grupo === 'Portugal' ||
-            /\b(?:portugal|portugues\w*|ccdrc|cnpd)\b/.test(normalizar(titulo + ' ' + art.corpo)))
-        ) {
-          r.pistas ??= []
-          r.pistas.push(
-            pistaPublica(l.url, data || hoje, 'Verificar associação ao registo · ' + l.fonte.nome),
-          )
-        }
-        if (l.fonte.id === 'entidade') r.lidas++
+    await consultar(r, operacao, destino(l.url, 1_500_000, etag), (resposta) => {
+      if (!resposta && anterior && etag) {
         concluido = true
-        leituras.push({
-          chave: chave(l),
-          dia: hoje,
-          etag: resposta!.etag,
-          assinatura,
-          indice: indice(l),
-          evidencia,
-        })
-      },
-    )
+        if (l.fonte.id === 'entidade') r.lidas++
+        leituras.push({ ...anterior, dia: hoje, indice: indice(l) })
+        if (anterior.evidencia) provas.push(anterior.evidencia)
+        return
+      }
+      if (!resposta) throw new FalhaResposta('formato')
+      const art = pagina(resposta.texto, false)
+      if (art.corpo.length < 50) throw new FalhaResposta('formato')
+      const assinatura = resumo(art.corpo)
+      const titulo = art.titulo || l.titulo
+      const metadados = resumo([titulo, art.data, art.modificado].join(' '))
+      const alterado = !!anterior && (assinatura !== anterior.assinatura || !!anterior.alteracaoPendente)
+      const mesmosMetadados = anterior?.metadados === metadados
+      const data = (alterado && art.modificado) || art.data || l.data
+      const artigo = {
+        canal: l.fonte.id,
+        nome: l.fonte.nome,
+        tipo: l.fonte.tipo,
+        url: l.url,
+        titulo,
+        corpo: art.corpo,
+        data,
+        ficha: l.ficha,
+        alterado,
+        primeiraLeitura: !anterior || !!anterior.primeiraPendente,
+      }
+      const leitura: Leitura = {
+        chave: chave(l),
+        dia: hoje,
+        etag: resposta.etag,
+        assinatura,
+        metadados,
+        indice: indice(l),
+      }
+      leituras.push(leitura)
+      if (l.fonte.id === 'entidade') r.lidas++
+      concluido = true
+      if (opcoes.ia) leitura.triagem = 'concluida'
+      if (anterior && !alterado && mesmosMetadados && reutilizavel(l, anterior)) {
+        leitura.evidencia = anterior.evidencia
+        if (anterior.evidencia) provas.push(anterior.evidencia)
+        return
+      }
+      const evidencia = prova(artigo, registos, hoje)
+      const pista =
+        (!l.ficha || alterado || (anterior?.metadados && !mesmosMetadados)) &&
+        (relevante(titulo) || (l.ficha && relevante(art.corpo))) &&
+        (l.fonte.grupo === 'Portugal' ||
+          /\b(?:portugal|portugues\w*|ccdrc|cnpd)\b/.test(normalizar(titulo + ' ' + art.corpo)))
+      if (opcoes.ia && (evidencia || pista) && ['Oficial', 'Imprensa'].includes(artigo.tipo)) {
+        analises.push({ artigo, evidencia, leitura, referencia: l, canal: r })
+      } else if (evidencia && !opcoes.ia) {
+        leitura.evidencia = evidencia
+        provas.push(evidencia)
+      } else if (pista) {
+        r.pistas ??= []
+        r.pistas.push(pistaPublica(l.url, data || hoje, 'Verificar associação ao registo · ' + l.fonte.nome))
+      }
+    })
     const ultima = r.movimentos?.at(-1)
     if (ultima && 'status' in ultima && ultima.status === 429) limitados.add(dominio(l))
     if (!concluido && (retomar || limitados.has(dominio(l)))) guardar(l)
@@ -492,9 +505,41 @@ export async function observar(
     extras.falhou = true
     extras.falha = erroExtra.motivo
   }
+  // Primeiro os seguimentos identificados e as provas oficiais. O modelo não
+  // recebe o estado da base, endereços, rascunhos nem o texto de fichas.
+  const prioridadeIA = (a: Candidato) =>
+    Number(!!a.evidencia) * 4 + Number(!!a.evidencia?.id) * 2 + Number(a.artigo.tipo === 'Oficial')
+  analises.sort(
+    (a, b) =>
+      prioridadeIA(b) - prioridadeIA(a) ||
+      b.artigo.data.localeCompare(a.artigo.data) ||
+      a.leitura.chave.localeCompare(b.leitura.chave),
+  )
+  const { ia, resultados: decisoes } = await avaliar(analises, opcoes.ia?.token)
+  for (const a of analises) {
+    const { leitura, artigo, referencia, canal } = a
+    const decisao = decisoes.get(a)
+    if (!decisao) {
+      leitura.triagem = 'pendente'
+      leitura.alteracaoPendente = artigo.alterado
+      leitura.primeiraPendente = artigo.primeiraLeitura
+      guardar(referencia)
+      continue
+    }
+    const p = confirmarCampos(a.evidencia, decisao)
+    if (p) {
+      leitura.evidencia = p
+      provas.push(p)
+    } else if (decisao.decision !== 'irrelevant' || a.evidencia) {
+      canal.pistas ??= []
+      canal.pistas.push(
+        pistaPublica(artigo.url, artigo.data || hoje, 'Verificar associação ao registo · ' + artigo.nome),
+      )
+    }
+  }
   const atuais = provas.filter((p) =>
     p.id ? registos.some((r) => r.id === p.id && r.versao === p.versao) : !ligacoesAtuais.has(p.url),
   )
   const revisoes = cruzar(atuais, registos, resultados)
-  return { resultados, leituras, revisoes, fila }
+  return { resultados, leituras, revisoes, fila, ...(opcoes.ia ? { ia } : {}) }
 }

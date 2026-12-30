@@ -4,7 +4,7 @@
   "regions": ["cdg1"],
   "schedules": {
     "recolha-editorial": {
-      "schedule": "0 * * * *",
+      "schedule": "0 7-23/2 * * *",
       "timezone": "Europe/Lisbon",
       "path": "/api/recolher",
       "requestMethod": "POST"

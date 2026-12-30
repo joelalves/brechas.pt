@@ -35,7 +35,7 @@ test('catálogo de produção, com IDs únicos e endereços públicos', () => {
   const data = JSON.parse(readFileSync(new URL('../docs/brechas-pt-fontes.json', import.meta.url), 'utf8'))
   assert.equal(typeof data.execucao_automatica, 'boolean')
   assert.equal(data.publicacao_automatica, true)
-  assert.equal(data.periodicidade_horas, 1)
+  assert.equal(data.periodicidade_horas, 2)
   assert.equal(data.modo, 'APLICAR')
   const ids = new Set(),
     urls = new Set()

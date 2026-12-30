@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { normalizar } from '../data/busqueda.ts'
 import { detetarCategorias } from '../data/categorias.ts'
-import { fecha, identificador, validar, type Ficha } from '../data/registro.ts'
+import { contexto, fecha, identificador, validar, type Ficha } from '../data/registro.ts'
 import { centimos, chaveProcesso, textoCoima, type Sancao } from '../data/sancoes.ts'
 import type { Registo } from './editorial.ts'
 import { entidade, orientacao, tipos, type Resultado } from './fontes.ts'
@@ -35,6 +35,7 @@ export type Prova = {
   dados: string[]
   medidas: string[]
   exposicao: boolean
+  detecao?: string
   sancao?: Sancao
 }
 export type Revisao = {
@@ -43,6 +44,7 @@ export type Revisao = {
   dados: string[]
   medidas: string[]
   confirmar: boolean
+  detecao?: string
   sancao?: Sancao
   provas: Prova[]
 }
@@ -176,6 +178,33 @@ function decisao(a: Artigo, r: Registo, texto: string): Sancao | undefined {
   }
 }
 
+// Só aceitar datas completas atribuídas à deteção deste incidente. A análise
+// semântica pode excluir a data, nunca inventar uma diferente.
+function dataDetecao(frases: string[], r: Registo) {
+  const antes = contexto(r.trabalho)
+  if (antes.detecao) return
+  const meses =
+    'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ')
+  const datas = new Set<string>()
+  for (const frase of frases) {
+    for (const m of frase.matchAll(
+      /\b(?:detetou (?:o |um )?(?:incidente|ataque|acesso indevido)|(?:incidente|ataque|acesso indevido) (?:foi )?detetado) (?:em |a |no dia )(?:(\d{4}-\d\d-\d\d)|(\d{1,2}) de ([a-z]+) de (\d{4}))\b/g,
+    )) {
+      const d =
+        m[1] || [m[4], String(meses.indexOf(m[3]) + 1).padStart(2, '0'), m[2].padStart(2, '0')].join('-')
+      if (
+        !Number.isFinite(Date.parse(d)) ||
+        new Date(d).toISOString().slice(0, 10) !== d ||
+        d > r.trabalho.data ||
+        d < (antes.incidente || '2020-01-01')
+      )
+        return
+      datas.add(d)
+    }
+  }
+  if (datas.size === 1) return [...datas][0]
+}
+
 export function pistaPublica(url: string, data: string, titulo: string): Pista {
   return { id: 'pt-' + resumo(url).slice(0, 32), fonte: url, data, titulo }
 }
@@ -258,7 +287,8 @@ export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | und
           .filter((m) => frases.some((t) => m.regra.test(t)) && !m.anterior.test(anteriores))
           .map((m) => m.texto)
       : []
-  if (!sancao && !exposicao && !resposta.length) return
+  const detecao = oficial && r && !sancao ? dataDetecao(frases, r) : undefined
+  if (!sancao && !exposicao && !resposta.length && !detecao) return
   const afetados = frases
     .filter(
       (t) =>
@@ -290,6 +320,7 @@ export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | und
     versao: r?.versao,
     dados,
     medidas: resposta,
+    detecao,
     exposicao: exposicao && !sancao,
     sancao,
   }
@@ -326,6 +357,8 @@ export function cruzar(provas: Prova[], registos: Registo[], resultados: Resulta
       suficiente(itens.filter((x) => x.dados.includes(d))),
     )
     const medidas = [...new Set(ps.flatMap((x) => x.medidas))]
+    const datas = new Set(ps.flatMap((x) => (x.detecao ? [x.detecao] : [])))
+    const detecao = [...datas][0]
     const decisoes = ps.filter((x) => x.sancao)
     const sancao = decisoes.length === 1 ? decisoes[0].sancao : undefined
     const pista = () => {
@@ -334,17 +367,25 @@ export function cruzar(provas: Prova[], registos: Registo[], resultados: Resulta
         pistaPublica(p.url, p.data, 'Confirmar a fonte e a ligação ao incidente de ' + p.entidade),
       )
     }
-    if (decisoes.length > 1 || (!suficiente(incidentes) && !sancao && !medidas.length)) {
+    if (
+      datas.size > 1 ||
+      decisoes.length > 1 ||
+      (!suficiente(incidentes) && !sancao && !medidas.length && !detecao)
+    ) {
       pista()
       continue
     }
     if (anterior) {
       const novos = dados.filter((d) => !anterior.trabalho.dados.some((v) => limpa(v) === limpa(d)))
       const confirmar = oficiais.length > 0 && anterior.trabalho.certeza !== 'Exposição confirmada'
-      if (!novos.length && !confirmar && !sancao && !medidas.length) continue
+      if (!novos.length && !confirmar && !sancao && !medidas.length && !detecao) continue
       const usadas = ps.filter(
         (q) =>
-          q.sancao || q.medidas.length || (confirmar && q.oficial) || novos.some((d) => q.dados.includes(d)),
+          q.sancao ||
+          q.detecao ||
+          q.medidas.length ||
+          (confirmar && q.oficial) ||
+          novos.some((d) => q.dados.includes(d)),
       )
       if (
         new Set([...anterior.trabalho.fontes, ...usadas.map((q) => q.url)]).size > 8 ||
@@ -364,6 +405,7 @@ export function cruzar(provas: Prova[], registos: Registo[], resultados: Resulta
         versao: anterior.versao,
         dados: novos,
         medidas,
+        detecao,
         confirmar,
         sancao,
         provas: usadas,
@@ -412,6 +454,7 @@ export function enriquecer(f: Ficha, rev: Revisao, dia: string): Ficha {
     alteracoes.push(
       'As novas informações indicam que também foram afetados estes dados — ' + rev.dados.join(', ') + '.',
     )
+  if (rev.detecao) alteracoes.push('O incidente foi detetado em ' + fecha(rev.detecao) + '.')
   alteracoes.push(...rev.medidas)
   if (rev.sancao) alteracoes.push(textoCoima(rev.sancao) + ' (' + rev.sancao.processo + ').')
   const nova = {
@@ -425,6 +468,7 @@ export function enriquecer(f: Ficha, rev: Revisao, dia: string): Ficha {
     fontes: [...new Set([...f.fontes, ...rev.provas.map((p) => p.url)])],
     factos: 'Atualização de ' + fecha(dia) + '. ' + alteracoes.join(' ') + '\n\n' + f.factos,
   }
+  if (rev.detecao) nova.detecao = rev.detecao
   if (rev.confirmar) nova.certeza = 'Exposição confirmada'
   if (rev.medidas.length) nova.resposta = [rev.medidas.join(' '), f.resposta].filter(Boolean).join('\n')
   if (rev.sancao) nova.sancao = rev.sancao

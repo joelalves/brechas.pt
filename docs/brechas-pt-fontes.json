@@ -1,6 +1,6 @@
 {
   "projeto": "Brechas.pt",
-  "versao": 4,
+  "versao": 5,
   "verificacao": "2026-12-30",
   "modo": "APLICAR",
   "execucao_automatica": true,
@@ -11,7 +11,7 @@
   "criterios": "https://brechas-pt.vercel.app/criterios",
   "notas": "O serviço de produção da Vercel usa o catálogo da revisão instalada. A pesquisa manual do ChatGPT permanece em simulação. O campo configurada indica os adaptadores especializados. As outras fontes Web e RSS ativas usam a triagem genérica. O formato Manual e as fontes inativas ficam de fora.",
   "publicacao_automatica": true,
-  "periodicidade_horas": 1,
+  "periodicidade_horas": 2,
   "inicio": "2026-12-30T07:00:00+00:00",
   "fuso": "Europe/Lisbon",
   "fontes": [

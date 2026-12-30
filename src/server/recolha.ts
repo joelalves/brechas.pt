@@ -1,3 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
+import { categorias } from '../data/categorias.ts'
+import { camposCoima } from '../data/sancoes.ts'
 import { arquivo, edicao } from './arquivo.ts'
 import { aplicarRevisoes } from './atualizacao-20261230.ts'
 import { amostra } from '../../scripts/amostra.ts'
@@ -8,10 +11,13 @@ import { guardarPistas, referencia } from './pistas.ts'
 import { aplicar, guardarLeituras, type Ronda } from './ronda.ts'
 import { pistaPublica } from './provas.ts'
 import { fonteConsultada, porDominio, contar, type Dominio } from './ligacoes.ts'
-import type { Resultado } from './fontes.ts'
+import { tipos, type Resultado } from './fontes.ts'
 
 export interface Relatorio {
   quando: string
+  ia?: Ronda['ia']
+  // Só em memória até à confirmação da escrita. O histórico e a API mantêm o resumo.
+  readonly alteracoes?: ReturnType<typeof relerAlteracoes>
   iniciativa: 'manual' | 'diária' | 'horária'
   hora?: string
   dominios?: Dominio[]
@@ -33,6 +39,134 @@ export interface Relatorio {
   iniciais: number
   historicas?: number
   repetidas: number
+}
+
+export function alteracoesConfirmadas(relatorio: Relatorio) {
+  return relatorio.alteracoes ?? []
+}
+
+const camposPublicos: (keyof Ficha)[] = [
+  'entidade',
+  'titulo',
+  'setor',
+  'data',
+  'risco',
+  'certeza',
+  'dados',
+  'factos',
+  'impacto',
+  'empresa',
+  'utilizador',
+  'agora',
+  'fontes',
+  'canal',
+  'tipo',
+  'regiao',
+  'incidente',
+  'detecao',
+  'fornecedor',
+  'resposta',
+  'certificacao',
+  'fonteCertificado',
+  'logotipo',
+  'sancao',
+  'emInvestigacao',
+]
+const rotulos = new Set<string>([
+  ...tipos.map(([, nome]) => nome),
+  ...categorias.map((c) => c.nome),
+  'Certidões do registo automóvel',
+  'Dados por especificar',
+])
+
+// Apenas identificadores editoriais e títulos públicos curtos. Rejeitar contactos, URLs,
+// números longos (mesmo separados) e texto livre dos artigos ou de edições privadas.
+function rotuloPublico(s: string) {
+  if (
+    /^[\p{L}\p{M}0-9 ,.'’“”()·&–-]{1,140}$/u.test(s) &&
+    s.replace(/\D/g, '').length < 7 &&
+    !/(?:www\.|[\p{L}\d]\.[\p{L}]{2,}\b)/iu.test(s)
+  )
+    return s
+}
+
+// O histórico delimita a operação, incluindo a primeira importação. Uma só leitura
+// confirma as versões publicadas e permite comparar a ficha anterior sem a registar.
+function relerAlteracoes(db: Base, seq: number, resultados: Resultado[], ronda?: Ronda) {
+  const temRevisoes = !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='revisoes_automaticas'")
+    .get()
+  const linhas = db
+    .prepare(
+      `SELECT h.acao,h.ficha,h.versao,f.estado,f.visivel,f.trabalho,f.publicada,
+    ${temRevisoes ? 'a.anterior,a.estado AS anterior_estado' : 'NULL AS anterior,NULL AS anterior_estado'}
+    FROM historico h LEFT JOIN fichas f ON f.id=h.ficha AND f.versao=h.versao
+    ${temRevisoes ? 'LEFT JOIN revisoes_automaticas a ON a.ficha=h.ficha AND a.versao=h.versao-1' : ''}
+    WHERE h.seq>? AND h.acao IN ('Publicação automática','Atualização automática') ORDER BY h.seq`,
+    )
+    .all(seq)
+  return linhas.map((linha) => {
+    const edicao = linha.acao === 'Atualização automática'
+    const { automatica, ...f } = JSON.parse(String(linha.visivel || '{}')) as Ficha & { automatica?: boolean }
+    if (
+      !linha.publicada ||
+      linha.estado !== 'Por validar' ||
+      automatica !== true ||
+      !isDeepStrictEqual(f, JSON.parse(String(linha.trabalho))) ||
+      (edicao && !linha.anterior)
+    )
+      throw new Error('Não foi possível confirmar a versão pública da notícia.')
+    const antes: Ficha | undefined = linha.anterior ? JSON.parse(String(linha.anterior)) : undefined
+    const campos = camposPublicos.filter((k) => !isDeepStrictEqual(antes?.[k], f[k]))
+    const provas = ronda?.revisoes.find(
+      (rev) => rev.id === linha.ficha && rev.versao + 1 === linha.versao,
+    )?.provas
+    const urls = provas?.map((p) => p.url) ?? f.fontes.filter((url) => !antes?.fontes.includes(url))
+    if (campos.includes('sancao') && f.sancao?.fonte) urls.push(f.sancao.fonte)
+    const canais =
+      provas?.map((p) => p.canal) ??
+      resultados
+        .filter((r) => r.selecionadas.some((n) => n.fontes.some((url) => urls.includes(url))))
+        .map((r) => r.id)
+    const { coima_estado, coima_eur } = camposCoima(f.sancao)
+    return {
+      id: String(linha.ficha),
+      versao: Number(linha.versao),
+      acao: edicao ? 'atualizada' : 'criada',
+      entidade: rotuloPublico(f.entidade),
+      titulo: rotuloPublico(f.titulo),
+      estado_anterior: linha.anterior_estado ?? (linha.versao === 2 ? 'Rascunho' : null),
+      estado_novo: linha.estado,
+      campos,
+      fontes: [...new Set(canais.filter((c) => c && /^(?:F\d{2,4}|entidade)$/.test(c)))],
+      dominios: [...new Set(urls.filter((u) => URL.canParse(u)).map((u) => new URL(u).hostname))],
+      valores: {
+        data: f.data,
+        risco: f.risco,
+        certeza: f.certeza,
+        dados: f.dados.filter((d) => rotulos.has(d) && !antes?.dados.includes(d)),
+        ...(campos.includes('sancao') ? { coima_estado, coima_eur } : {}),
+      },
+    }
+  })
+}
+
+// Nunca propagar respostas do modelo, identificadores do fornecedor ou mensagens de erro.
+function resumoIA(ia: NonNullable<Relatorio['ia']>) {
+  const contador = (n: number) => (Number.isSafeInteger(n) && n >= 0 ? n : 0)
+  return {
+    modelo: ia.modelo === 'openai/gpt-5.4-nano' ? ia.modelo : 'outro',
+    pedidos: contador(ia.pedidos),
+    analisados: contador(ia.analisados),
+    falhas: contador(ia.falhas),
+    pendentes: contador(ia.pendentes),
+    estado:
+      /^(sem_novidades|concluida|parcial|sem_acesso|sem_creditos|erro|limite|timeout|http_\d{3}|resposta_invalida)$/.test(
+        ia.estado,
+      )
+        ? ia.estado
+        : 'erro',
+  }
 }
 
 function chave(link: string) {
@@ -105,6 +239,7 @@ export function integrar(
     quando: new Date().toISOString(),
     iniciativa,
     ...(contexto ? { ronda: contexto.id } : {}),
+    ...(ronda?.ia ? { ia: resumoIA(ronda.ia) } : {}),
     ...(ronda ? { hora: ronda.hora, atualizadas: 0, pendentes: 0 } : {}),
     fontes: resultados
       .filter(fonteConsultada)
@@ -123,6 +258,7 @@ export function integrar(
     repetidas: 0,
   }
   return transacao(db, () => {
+    const seq = Number(db.prepare('SELECT coalesce(max(seq),0) AS n FROM historico').get()!.n)
     // A migração também se aplica a bases já existentes no Blob.
     db.exec('CREATE TABLE IF NOT EXISTS recolhas (id INTEGER PRIMARY KEY, relatorio TEXT NOT NULL) STRICT')
     if (!apenasPistas) {
@@ -219,6 +355,13 @@ export function integrar(
       const d = dominios.get(host)
       if (d) d.alteracoes.pistas++
     })
+    const alteracoes = relerAlteracoes(db, seq, resultados, ronda)
+    const publicadas = alteracoes.filter((a) => a.acao === 'criada').length
+    const atualizadas = alteracoes.length - publicadas
+    if (publicadas !== relatorio.publicadas || atualizadas < (relatorio.atualizadas ?? 0))
+      throw new Error('Contagem de notícias não confirmada.')
+    if (atualizadas) relatorio.atualizadas = atualizadas
+    Object.defineProperty(relatorio, 'alteracoes', { value: alteracoes })
     if (relatorio.fontes.every((f) => f.falhou)) delete relatorio.hora
     db.prepare('INSERT INTO recolhas(relatorio) VALUES(?)').run(JSON.stringify(relatorio))
     db.exec('DELETE FROM recolhas WHERE id NOT IN (SELECT id FROM recolhas ORDER BY id DESC LIMIT 30)')

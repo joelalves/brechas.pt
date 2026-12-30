@@ -56,15 +56,17 @@ function simular(d: ReturnType<typeof iniciar>, a = artigo) {
     leituras: [],
   }
 }
-test('só produção tem um disparo horário, fontes manuais e inativas não entram', () => {
+test('só produção tem um agendamento de duas em duas horas, fontes manuais e inativas não entram', () => {
   const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'))
   assert.equal(config.crons, undefined)
   assert.deepEqual(Object.values(config.schedules), [
-    { requestMethod: 'POST', schedule: '0 * * * *', timezone: 'Europe/Lisbon', path: '/api/recolher' },
+    { requestMethod: 'POST', schedule: '0 7-23/2 * * *', timezone: 'Europe/Lisbon', path: '/api/recolher' },
   ])
   assert.equal(permitido({ ...catalogo, execucao_automatica: false }), false)
   assert.equal(permitido({ ...catalogo, publicacao_automatica: false }), false)
   assert.equal(permitido({ ...catalogo, modo: 'SIMULACAO' }), false)
+  assert.equal(permitido({ ...catalogo, periodicidade_horas: 1 }), false)
+  assert.equal(permitido({ ...catalogo, fuso: 'UTC' }), false)
   assert.equal(permitido(catalogo, Date.parse(catalogo.inicio) - 1), false)
   const fontes = fontesAtivas()
   assert.ok(fontes.find((f) => f.id === 'F23'))

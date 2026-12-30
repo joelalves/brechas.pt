@@ -33,6 +33,7 @@ delete process.env.BRECHAS_ADMIN_PASSWORD
 delete process.env.BLOB_STORE_ID
 delete process.env.BLOB_READ_WRITE_TOKEN
 delete process.env.CRON_SECRET
+delete process.env.VERCEL_OIDC_TOKEN
 process.env.VERCEL_PROJECT_PRODUCTION_URL = host
 process.env.VERCEL_ENV = 'production'
 const { default: app } = await import(new URL(config.handler, pasta))
@@ -55,6 +56,7 @@ const login = '/admin/entrar'
 const entrar = () => pedido(login, { nome: 'editor', segredo })
 
 test('função Astro da Vercel', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-30T06:59:00Z') })
   const saida = []
   const registos = []
   for (const [metodo, nivel] of Object.entries({ log: 'info', warn: 'warning', error: 'error' })) {
@@ -71,6 +73,41 @@ test('função Astro da Vercel', async (t) => {
   const dominios = (res) => doPedido(res).filter((r) => r.evento === 'recolha.dominio')
   const verificarAusencia = (valor) =>
     assert.ok(valor && !saida.join('\n').includes(valor), 'Valor privado na consola')
+
+  // A identidade de teste destina-se exclusivamente ao modelo, nunca às fontes nem aos logs.
+  function simularAgente(ler) {
+    const oidc = randomUUID()
+    process.env.VERCEL_OIDC_TOKEN = oidc
+    let chamadas = 0
+    const erros = []
+    globalThis.fetch = async (url, options) => {
+      const headers = new Headers(options?.headers)
+      if (url !== 'https://ai-gateway.vercel.sh/v1/chat/completions') {
+        if (headers.has('authorization') || JSON.stringify([url, [...headers], options?.body]).includes(oidc))
+          erros.push('Credencial enviada à fonte.')
+        return ler(url, options)
+      }
+      const body = JSON.parse(options.body)
+      if (headers.get('authorization') !== 'Bearer ' + oidc) erros.push('Identidade incorreta no gateway.')
+      if (options.method !== 'POST' || body.model !== 'openai/gpt-5.4-nano')
+        erros.push('Pedido de revisão inválido.')
+      const results = JSON.parse(body.messages[1].content).map((article, i) => ({
+        id: i,
+        decision: 'supported',
+        fields: article.fields.map((_, n) => n),
+      }))
+      chamadas++
+      return Response.json({
+        choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ results }) } }],
+      })
+    }
+    // A aplicação recupera de erros de rede. As verificações decorrem fora de fetch.
+    return () => {
+      assert.deepEqual(erros, [])
+      assert.ok(chamadas > 0)
+      verificarAusencia(oidc)
+    }
+  }
 
   await t.test('sem segredos, o site funciona em modo de demonstração e a edição fica fechada', async () => {
     assert.equal(config.runtime, 'nodejs24.x')
@@ -178,8 +215,18 @@ test('função Astro da Vercel', async (t) => {
       assert.equal((await pedido(rota, null, token)).status, 503)
       assert.equal(revisao(), antes)
       process.env.VERCEL_ENV = 'production'
+      const cedo = await pedido(rota, null, token)
+      assert.equal(JSON.parse(cedo.html).estado, 'fora do horário')
+      assert.equal(revisao(), antes)
+      t.mock.timers.tick(10 * 60_000)
+      csrf = (await pedido('/admin')).html.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
+      assert.ok(csrf)
       const original = globalThis.fetch
-      globalThis.fetch = async (url, options) => {
+      const iniciou = Promise.withResolvers()
+      const avancar = Promise.withResolvers()
+      const verificarIA = simularAgente(async (url, options) => {
+        iniciou.resolve()
+        await avancar.promise
         assert.equal(options.redirect, 'manual')
         if (url.includes('pplware')) return new Response('Indisponível', { status: 503 })
         if (url.includes('haveibeenpwned')) return new Response('[]')
@@ -206,9 +253,26 @@ test('função Astro da Vercel', async (t) => {
               '</pubDate></item>'
             : ''
         return new Response('<rss><channel>' + item + '</channel></rss>')
-      }
+      })
       try {
-        const realizado = await pedido(rota, null, token)
+        const emCurso = pedido(rota, null, token)
+        // Manter a primeira leitura pendente até outro pedido agendado e um manual tentarem começar.
+        try {
+          await Promise.race([
+            iniciou.promise,
+            emCurso.then((r) => assert.fail('A recolha não chegou às fontes, HTTP ' + r.status)),
+          ])
+          const ocupada = await pedido(rota, null, token)
+          assert.equal(JSON.parse(ocupada.html).estado, 'em curso')
+          assert.equal(ligacoes(ocupada).length, 0)
+          const simultanea = await pedido('/admin', { acao: 'recolher' })
+          assert.equal(simultanea.status, 409)
+          assert.equal(ligacoes(simultanea).length, 0)
+        } finally {
+          avancar.resolve()
+        }
+        const realizado = await emCurso
+        verificarIA()
         assert.equal(realizado.status, 200)
         const relatorio = JSON.parse(realizado.html)
         assert.equal(relatorio.historicas, arquivo.length)
@@ -288,6 +352,7 @@ test('função Astro da Vercel', async (t) => {
         csrf = painel.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
         assert.ok(csrf)
         assert.equal((await pedido('/admin', { acao: 'recolher', csrf: 'invalido' })).status, 403)
+        t.mock.timers.tick(60_000)
         const manual = await pedido('/admin', { acao: 'recolher' })
         assert.equal(manual.status, 303)
         assert.equal(ultimo(manual).iniciativa, 'manual')
@@ -312,7 +377,9 @@ test('função Astro da Vercel', async (t) => {
         assert.equal(revisao(), anterior)
         verificarAusencia(token)
         verificarAusencia('incidente-de-teste_n1111')
+        verificarIA()
       } finally {
+        delete process.env.VERCEL_OIDC_TOKEN
         globalThis.fetch = original
         delete process.env.CRON_SECRET
       }
@@ -376,7 +443,7 @@ test('função Astro da Vercel', async (t) => {
       assert.match(prompt.html, /SIMULAÇÃO/)
       const catalogo = JSON.parse((await pedido('/admin/agente?ficheiro=fontes')).html)
       assert.equal(catalogo.publicacao_automatica, true)
-      assert.equal(catalogo.periodicidade_horas, 1)
+      assert.equal(catalogo.periodicidade_horas, 2)
       assert.deepEqual(
         catalogo,
         JSON.parse(readFileSync(new URL('../docs/brechas-pt-fontes.json', import.meta.url), 'utf8')),
@@ -423,13 +490,13 @@ test('função Astro da Vercel', async (t) => {
       globalThis.fetch = original
     }
   })
-  await t.test('logs distinguem falha de persistência e falha de todas as fontes', async (ctx) => {
-    ctx.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3600000 })
+  await t.test('logs distinguem falha de persistência e falha de todas as fontes', async () => {
+    t.mock.timers.tick(2 * 3600000)
     const original = globalThis.fetch
     const token = randomUUID()
     process.env.CRON_SECRET = token
     try {
-      globalThis.fetch = async (url) =>
+      const verificarIA = simularAgente(async (url) =>
         web.has(url)
           ? new Response('<html><a href="/ajuda">Ajuda</a></html>')
           : !enderecos.has(url)
@@ -438,11 +505,14 @@ test('função Astro da Vercel', async (t) => {
               )
             : url.includes('hn.algolia.com')
               ? Response.json({ hits: [] })
-              : new Response(url.includes('haveibeenpwned') ? '[]' : '<rss><channel></channel></rss>')
+              : new Response(url.includes('haveibeenpwned') ? '[]' : '<rss><channel></channel></rss>'),
+      )
       const sucesso = await pedido('/api/recolher', null, token)
+      verificarIA()
+      assert.equal(ultimo(sucesso).ia.estado, 'concluida')
       assert.equal(ultimo(sucesso).nivel, 'info')
       assert.equal(ultimo(sucesso).publicadas, 0)
-      ctx.mock.timers.tick(3600000)
+      t.mock.timers.tick(2 * 3600000)
       const antes = revisao()
       simular('escrita')
       for (const res of [
@@ -454,15 +524,30 @@ test('função Astro da Vercel', async (t) => {
         assert.equal(r.fase, 'escrita')
         assert.equal(r.status, 503)
         assert.ok(!('publicadas' in r))
-        assert.ok(dominios(res).length > 0)
-        assert.ok(
-          dominios(res).every(
-            (d) => d.gravacao === 'nao_confirmada' && !('publicadas' in d) && !('atualizadas' in d),
-          ),
-        )
+        assert.equal(dominios(res).length, 0)
+        assert.equal(ligacoes(res).length, 0)
       }
       assert.equal(revisao(), antes)
       simular('')
+      const ler = globalThis.fetch
+      globalThis.fetch = async (...args) => {
+        simular('escrita')
+        return ler(...args)
+      }
+      const rejeitada = await pedido('/admin', { acao: 'recolher' })
+      assert.equal(rejeitada.status, 503)
+      assert.equal(ultimo(rejeitada).fase, 'escrita')
+      assert.ok(!('publicadas' in ultimo(rejeitada)))
+      assert.ok(dominios(rejeitada).length > 0)
+      assert.ok(
+        dominios(rejeitada).every(
+          (d) => d.gravacao === 'nao_confirmada' && !('publicadas' in d) && !('atualizadas' in d),
+        ),
+      )
+      simular('')
+      const bloqueada = await pedido('/api/recolher', null, token)
+      assert.equal(JSON.parse(bloqueada.html).estado, 'em curso')
+      t.mock.timers.tick(181_000)
       globalThis.fetch = async (url) => {
         if (url.includes('haveibeenpwned')) return new Response('conteudo-reservado')
         if (url.includes('pplware')) throw new DOMException('rede-reservada', 'TimeoutError')
@@ -473,7 +558,12 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(r.status, 503)
       assert.equal(r.nivel, 'error')
       assert.equal(r.fase, 'fontes')
-      assert.equal(r.fontes.falhas.length, ativos.length)
+      // Cada ronda relê também os comunicados oficiais das fichas existentes.
+      assert.equal(r.fontes.falhas.length, ativos.length + 1)
+      assert.deepEqual(
+        new Set(r.fontes.falhas.map((f) => f.id)),
+        new Set([...ativos.map((f) => f.id), 'entidade']),
+      )
       assert.deepEqual(
         new Set(r.fontes.falhas.map((f) => f.motivo)),
         new Set(['formato', 'rede', 'tempo_limite']),
@@ -492,6 +582,7 @@ test('função Astro da Vercel', async (t) => {
     } finally {
       globalThis.fetch = original
       simular('')
+      delete process.env.VERCEL_OIDC_TOKEN
       delete process.env.CRON_SECRET
     }
   })
@@ -701,7 +792,7 @@ test('função Astro da Vercel', async (t) => {
   )
   await t.test(
     'um seguimento horário revê a mesma ficha validada na base e mantém o histórico privado',
-    async (ctx) => {
+    async () => {
       const ler = async () => JSON.parse((await pedido('/dados/registo.json')).html)
       const lista = await ler()
       const antes = lista.find((f) => f.entidade === 'Credibom')
@@ -710,10 +801,10 @@ test('função Astro da Vercel', async (t) => {
       const token = randomUUID()
       const cnpd = ativos.find((f) => f.id === 'F23')
       const fonte = cnpd.url + 'nota-credibom/'
-      ctx.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3 * 3600000 })
+      t.mock.timers.tick(2 * 3600000)
       process.env.CRON_SECRET = token
       try {
-        globalThis.fetch = async (url) => {
+        const verificarIA = simularAgente(async (url) => {
           if (url === cnpd.url)
             return new Response('<a href="' + fonte + '">Credibom confirma fuga de dados pessoais</a>')
           if (url === fonte)
@@ -731,8 +822,9 @@ test('função Astro da Vercel', async (t) => {
             )
           if (url.includes('hn.algolia.com')) return Response.json({ hits: [] })
           return new Response(url.includes('haveibeenpwned') ? '[]' : '<rss><channel></channel></rss>')
-        }
+        })
         const res = await pedido('/api/recolher', null, token)
+        verificarIA()
         assert.equal(res.status, 200)
         assert.equal(ultimo(res).atualizadas, 1)
         const cnpdLog = dominios(res).find((d) => d.dominio === 'www.cnpd.pt')
@@ -774,6 +866,7 @@ test('função Astro da Vercel', async (t) => {
         assert.ok((await pedido(rotaFicha)).html.includes('Consultar a versão anterior'))
         verificarAusencia(seguimento.factos)
       } finally {
+        delete process.env.VERCEL_OIDC_TOKEN
         globalThis.fetch = original
         delete process.env.CRON_SECRET
       }

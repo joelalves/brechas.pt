@@ -21,7 +21,7 @@ export function concluida(db: Base, hora: string) {
     !!db.prepare("SELECT 1 FROM recolhas WHERE json_extract(relatorio,'$.hora')=? LIMIT 1").get(hora)
   )
 }
-export async function preparar(db: Base, id: string, hora?: string): Promise<Ronda> {
+export async function preparar(db: Base, id: string, hora?: string, oidc?: string): Promise<Ronda> {
   const inicio = new Date().toISOString()
   const cache = new Map<string, Leitura>()
   if (existe(db, 'leituras_agente')) {
@@ -46,7 +46,11 @@ export async function preparar(db: Base, id: string, hora?: string): Promise<Ron
     id,
     hora,
     inicio,
-    ...(await observar(registos, cache, Date.now(), undefined, { manual: !hora, fila })),
+    ...(await observar(registos, cache, Date.now(), undefined, {
+      manual: !hora,
+      fila,
+      ia: process.env.VERCEL_ENV === 'production' ? { token: oidc } : undefined,
+    })),
   }
 }
 
@@ -189,6 +193,7 @@ export function aplicar(db: Base, rev: Revisao, ronda: Ronda) {
   const campos = [
     ...(rev.dados.length ? ['dados'] : []),
     ...(rev.medidas.length ? ['resposta'] : []),
+    ...(rev.detecao ? ['detecao'] : []),
     ...(rev.confirmar ? ['certeza'] : []),
     ...(rev.sancao ? ['sancao'] : []),
   ]
@@ -198,6 +203,7 @@ export function aplicar(db: Base, rev: Revisao, ronda: Ronda) {
       r.id,
       [...rev.dados].sort(),
       rev.medidas,
+      rev.detecao,
       rev.confirmar,
       rev.sancao?.processo,
       rev.sancao?.valor,
