@@ -125,7 +125,10 @@ const processar = defineMiddleware(async (ctx, next) => {
     }
     locals.log?.fase('aplicacao')
     const resp = await next()
-    if (post && edicao && resp.status < 500) {
+    // A ronda manual já confirmou a imagem que contém a reserva e as alterações.
+    // Nunca gravar por cima dela a cópia anterior usada para validar a sessão e o CSRF.
+    const recolha = caminho === '/admin' && locals.form?.get('acao') === 'recolher'
+    if (post && edicao && !recolha && resp.status < 500) {
       locals.log?.fase('escrita')
       await edicao.confirmar()
       locals.log?.fase('aplicacao')

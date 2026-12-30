@@ -7,24 +7,24 @@ import { painel } from '../../server/editorial'
 import { estados, instante } from '../../data/registro'
 import { normalizar } from '../../data/busqueda'
 import { pistasPendentes } from '../../server/pistas'
-import { preparar } from '../../server/ronda'
-import { randomUUID } from 'node:crypto'
+import { executarRecolha } from '../../server/execucao'
 import { permitido } from '../../server/observacao'
-import { integrar, relatorios } from '../../server/recolha'
+import { relatorios } from '../../server/recolha'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
 if (Astro.locals.form?.get('acao') === 'recolher') {
-  const log = Astro.locals.log
-  log?.iniciarRecolha('manual')
-  const ronda = await preparar(Astro.locals.db!, log?.id ?? randomUUID())
-  const { resultados } = ronda
-  log?.contarFontes(resultados)
-  log?.fase('integracao')
-  const relatorio = integrar(Astro.locals.db!, resultados, 'manual', false, ronda)
-  log?.integracao(relatorio)
+  const local = import.meta.env.BRECHAS_VERCEL ? undefined : Astro.locals.db!
+  const resultado = await executarRecolha(Astro.locals.log, undefined, local)
+  if (typeof resultado === 'string')
+    return new Response(resultado === 'pausa' ? 'Recolha em pausa.' : 'Já existe uma recolha em curso.', {
+      status: 409,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+    })
   return Astro.redirect('/admin#recolha', 303)
 }
 const [ultima, ...anteriores] = relatorios(Astro.locals.db!)
+const triagem = ultima?.triagemPistas
+const quantidade = (n: number, forma: string) => n + ' ' + forma + (n === 1 ? '' : 's')
 const pendentes = 'Por validar'
 const todas = painel(Astro.locals.db!)
 const estado = Astro.url.searchParams.get('estado') || ''
@@ -63,10 +63,10 @@ const lista = todas.filter(
             {Astro.locals.dev
               ? 'DEV · A recolha automática está desligada. As ações manuais afetam apenas esta cópia.'
               : import.meta.env.BRECHAS_VERCEL && (process.env.CRON_SECRET?.length ?? 0) >= 24 && permitido()
-                ? 'De hora a hora, com início nos primeiros 15 minutos de cada hora.'
+                ? 'Das 07h às 23h, de duas em duas horas, na hora de Lisboa.'
                 : 'Execução manual disponível.'}{' '}
-            As notícias ficam públicas com a indicação «Por validar». As pistas do RansomFeed e do Hacker News
-            ficam privadas.
+            O agente cruza as pistas com o registo e publica novidades fundamentadas como «Por validar». As
+            pistas sem provas suficientes ficam privadas.
           </p>
         </div>
         <form method="post" action="/admin">
@@ -79,11 +79,24 @@ const lista = todas.filter(
       {ultima && (
         <>
           <p class="fine">
-            Última recolha {ultima.iniciativa} · {instante(ultima.quando)} · {ultima.publicadas} publicadas · {ultima.atualizadas ?? 0} atualizadas ·{' '}
-            {ultima.repetidas} referências repetidas ·{' '}
+            Última recolha {ultima.iniciativa} · {instante(ultima.quando)} · {ultima.publicadas} publicadas ·{' '}
+            {ultima.atualizadas ?? 0} atualizadas · {ultima.repetidas} referências repetidas ·{' '}
             {ultima.pistas === 1 ? '1 nova pista' : (ultima.pistas ?? 0) + ' novas pistas'}
             {ultima.historicas ? ' · ' + ultima.historicas + ' do arquivo' : ''}
           </p>
+          {triagem && (
+            <p class="fine muted">
+              Triagem de pistas · {quantidade(triagem.analisadas, 'analisada')} ·{' '}
+              {quantidade(triagem.arquivadas, 'arquivada')} · {quantidade(triagem.pendentes, 'pendente')}
+            </p>
+          )}
+          {ultima.ia && (
+            <p class="fine muted">
+              Análise editorial · {ultima.ia.modelo} · {ultima.ia.analisados} artigos analisados ·{' '}
+              {ultima.ia.pendentes} por analisar · {ultima.ia.pedidos} pedidos
+              {ultima.ia.pendentes > 0 && ' · ' + ultima.ia.estado.replaceAll('_', ' ')}
+            </p>
+          )}
           {ultima.fontes.some((f) => f.falhou) && (
             <p role="status" class="erro">
               Falha na consulta de{' '}
@@ -97,26 +110,39 @@ const lista = todas.filter(
           <LigacoesRecolha rondas={[ultima, ...anteriores]} />
           <details>
             <summary>Fontes e histórico</summary>
+            {triagem && triagem.arquivadas > 0 && (
+              <p>
+                Motivos de arquivo · {quantidade(triagem.associadas, 'associada')} a notícias ·{' '}
+                {triagem.semNovidade} sem novidades · {triagem.irrelevantes} fora do âmbito
+              </p>
+            )}
             <ul>
               {ultima.fontes.map((f) => (
                 <li>
                   {f.nome} · {f.incompletas ? f.incompletas + ' artigos por verificar · ' : ''}{' '}
-                  {f.inalterada ? 'sem alterações' : f.falhou
-                    ? 'indisponível'
-                    : f.lidas +
-                      (f.lidas === 1 ? ' entrada, ' : ' entradas, ') +
-                      (f.pistas !== undefined
-                        ? (f.pistas === 1 ? '1 pista' : f.pistas + ' pistas') + ' antes da comparação'
-                        : f.selecionadas === 1
-                          ? '1 selecionada'
-                          : f.selecionadas + ' selecionadas')}
+                  {f.inalterada
+                    ? 'sem alterações'
+                    : f.falhou
+                      ? 'indisponível'
+                      : f.lidas +
+                        (f.lidas === 1 ? ' entrada, ' : ' entradas, ') +
+                        (f.pistas !== undefined
+                          ? (f.pistas === 1 ? '1 pista' : f.pistas + ' pistas') + ' antes da comparação'
+                          : f.selecionadas === 1
+                            ? '1 selecionada'
+                            : f.selecionadas + ' selecionadas')}
                 </li>
               ))}
             </ul>
             {anteriores.map((r) => (
               <p>
-                {instante(r.quando)} · {r.iniciativa} · {r.publicadas} publicadas · {r.atualizadas ?? 0} atualizadas ·{' '}
-                {r.fontes.filter((f) => f.falhou).length} fontes indisponíveis
+                {instante(r.quando)} · {r.iniciativa} · {r.publicadas} publicadas · {r.atualizadas ?? 0}{' '}
+                atualizadas · {r.fontes.filter((f) => f.falhou).length} fontes indisponíveis
+                {r.triagemPistas &&
+                  ' · ' +
+                    (r.triagemPistas.arquivadas === 1
+                      ? '1 pista arquivada'
+                      : r.triagemPistas.arquivadas + ' pistas arquivadas')}
               </p>
             ))}
           </details>

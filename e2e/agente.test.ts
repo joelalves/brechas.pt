@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { abrir } from '../src/server/db.ts'
 import { alterar, obter, publicadas, publicarAutomaticamente, historico } from '../src/server/editorial.ts'
 import { integrar } from '../src/server/recolha.ts'
-import { anteriores, concluida, preparar } from '../src/server/ronda.ts'
+import { anteriores, completarRecolha, concluida, preparar } from '../src/server/ronda.ts'
 import { observar, endereco, fontesAtivas, permitido } from '../src/server/observacao.ts'
 import { cruzar, prova, type Artigo } from '../src/server/provas.ts'
 import { linhaPublica } from '../src/data/publico.ts'
@@ -56,15 +56,17 @@ function simular(d: ReturnType<typeof iniciar>, a = artigo) {
     leituras: [],
   }
 }
-test('só produção tem um disparo horário, fontes manuais e inativas não entram', () => {
+test('só produção tem um agendamento de duas em duas horas, fontes manuais e inativas não entram', () => {
   const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'))
   assert.equal(config.crons, undefined)
   assert.deepEqual(Object.values(config.schedules), [
-    { requestMethod: 'POST', schedule: '0 * * * *', timezone: 'Europe/Lisbon', path: '/api/recolher' },
+    { requestMethod: 'POST', schedule: '0 7-23/2 * * *', timezone: 'Europe/Lisbon', path: '/api/recolher' },
   ])
   assert.equal(permitido({ ...catalogo, execucao_automatica: false }), false)
   assert.equal(permitido({ ...catalogo, publicacao_automatica: false }), false)
   assert.equal(permitido({ ...catalogo, modo: 'SIMULACAO' }), false)
+  assert.equal(permitido({ ...catalogo, periodicidade_horas: 1 }), false)
+  assert.equal(permitido({ ...catalogo, fuso: 'UTC' }), false)
   assert.equal(permitido(catalogo, Date.parse(catalogo.inicio) - 1), false)
   const fontes = fontesAtivas()
   assert.ok(fontes.find((f) => f.id === 'F23'))
@@ -319,4 +321,68 @@ test('novos dados na publicação de origem só geram outra revisão se o conte�
   }
   assert.equal(artigos, 3)
   d.db.close()
+})
+
+test('só recupera informação anterior à revisão se a fonte oficial for nova e o episódio inequívoco', () => {
+  const d = iniciar()
+  const a = { ...artigo, data: '2025-01-16', primeiraLeitura: true }
+  assert.equal(simular(d, a).revisoes.length, 1)
+  for (const diferenca of [
+    { primeiraLeitura: false },
+    { url: noticia.fontes[0] },
+    { corpo: artigo.corpo.replace('15 de janeiro', '16 de janeiro') },
+    { data: '2025-01-14' },
+  ])
+    assert.equal(simular(d, { ...a, ...diferenca }).revisoes.length, 0)
+  d.db.close()
+})
+
+test('seguimento assistido só acrescenta factos verificados à mesma versão pública e preserva o histórico', () => {
+  const { db, id } = iniciar()
+  const original = obter(db, id)!
+  const campos = {
+    fonte: url,
+    versao: '2',
+    conferido: 'sim',
+    dados: 'Nome, Email',
+    detecao: '2025-01-14',
+    factos: 'A entidade esclareceu quais os registos consultados.',
+    resposta: 'A entidade notificou a CNPD.',
+    certeza: 'Exposição confirmada',
+    entidade: 'Outra entidade',
+    coimaValor: '999',
+  }
+  const completar = (extra: Partial<typeof campos> = {}) =>
+    completarRecolha(db, id, 'editor', new URLSearchParams({ ...campos, ...extra }))
+  for (const extra of [
+    { conferido: '' },
+    { factos: '' },
+    { versao: '1' },
+    { fonte: 'https://fora.pt/comunicados/novidade/' },
+    { fonte: 'https://www.cnpd.pt/admin/noticias/' },
+    { fonte: noticia.fontes[0] },
+    { detecao: '2025-02-01' },
+  ])
+    assert.throws(() => completar(extra))
+  assert.deepEqual(obter(db, id), original)
+  completar()
+  const nova = obter(db, id)!
+  assert.equal(nova.estado, 'Por validar')
+  assert.equal(nova.versao, 3)
+  assert.equal(nova.publicada, original.publicada)
+  assert.equal(nova.trabalho.entidade, original.trabalho.entidade)
+  assert.equal(nova.trabalho.certeza, original.trabalho.certeza)
+  assert.equal(nova.trabalho.sancao, original.trabalho.sancao)
+  assert.deepEqual(nova.trabalho.dados, ['Nome', 'Email'])
+  assert.deepEqual(nova.trabalho.fontes, [...noticia.fontes, url])
+  assert.ok(nova.trabalho.factos.endsWith(original.trabalho.factos))
+  assert.equal(nova.trabalho.detecao, campos.detecao)
+  assert.deepEqual(anteriores(db, id).get(3)?.ficha, original.trabalho)
+  assert.equal(historico(db, id)[0].autor, 'editor')
+  assert.ok(publicadas(db).find((f) => f.id === id)?.automatica)
+  assert.throws(() => completar())
+  assert.throws(() => completar({ versao: '3', detecao: '' }))
+  alterar(db, id, 3, 'editor', { acao: 'guardar', ficha: { ...nova.trabalho, titulo: 'Reservado' } })
+  assert.throws(() => completar({ versao: '4', fonte: url + 'outra/', detecao: '' }))
+  db.close()
 })

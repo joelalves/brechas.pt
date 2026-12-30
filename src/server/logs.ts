@@ -4,9 +4,20 @@ import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { fonteConsultada, porDominio, type Dominio } from './ligacoes.ts'
 import type { Relatorio } from './recolha.ts'
 
+type Motivo = 'pausa' | 'fora_do_horario' | 'ja_concluida' | 'em_curso'
 type Nivel = 'info' | 'warning' | 'error'
 type Fase = 'acesso' | 'leitura' | 'aplicacao' | 'fontes' | 'integracao' | 'escrita'
-const decisoes = ['guardar', 'rever', 'aprovar', 'rejeitar', 'publicar', 'validar', 'corrigir', 'retirar']
+const decisoes = [
+  'guardar',
+  'rever',
+  'aprovar',
+  'rejeitar',
+  'publicar',
+  'validar',
+  'corrigir',
+  'acompanhar',
+  'retirar',
+]
 const canal = ['ativar', 'desativar', 'apagar']
 const nomes = new Map(catalogo.fontes.map((f) => [f.id, f.nome]))
 nomes.set('entidade', 'Comunicados das entidades')
@@ -36,10 +47,24 @@ function emitir(nivel: Nivel, dados: object) {
   }
 }
 
+// Não enviar títulos, endereços ou outros dados de pistas privadas para a Vercel.
+function contagensPistas(triagem: Relatorio['triagemPistas']) {
+  if (!triagem) return
+  const { analisadas, arquivadas, pendentes, associadas, semNovidade, irrelevantes } = triagem
+  const totais = { analisadas, arquivadas, pendentes, associadas, semNovidade, irrelevantes }
+  if (Object.values(totais).every((n) => Number.isSafeInteger(n) && n >= 0)) return totais
+}
+
 // Uma instância por pedido, mesmo quando várias invocações partilham a função da Vercel.
 export class LogPedido {
   readonly id = randomUUID()
   private inicio = performance.now()
+  private instante = new Date().toISOString()
+  private terminado = false
+  private ignorada?: Motivo
+  private artigos = 0
+  private alteracoes?: Relatorio['alteracoes']
+  private ia?: Relatorio['ia']
   private contexto: { pedido: string; rota: string; metodo: string }
   private evento: string
   private etapa: Fase = 'acesso'
@@ -57,7 +82,14 @@ export class LogPedido {
   }
   private balanco?: Pick<
     Relatorio,
-    'publicadas' | 'repetidas' | 'historicas' | 'iniciais' | 'pistas' | 'atualizadas' | 'pendentes'
+    | 'publicadas'
+    | 'repetidas'
+    | 'historicas'
+    | 'iniciais'
+    | 'pistas'
+    | 'atualizadas'
+    | 'pendentes'
+    | 'triagemPistas'
   >
 
   constructor(rota: string, metodo: string) {
@@ -94,18 +126,30 @@ export class LogPedido {
     this.resultados = resultados
   }
 
-  iniciarRecolha(iniciativa: 'manual' | 'diaria' | 'horaria') {
+  prepararRecolha(iniciativa: 'manual' | 'diaria' | 'horaria') {
     this.iniciativa = iniciativa
     this.evento = 'recolha'
+  }
+
+  ignorarRecolha(motivo: Motivo) {
+    this.iniciativa ??= this.contexto.rota === '/api/recolher' ? 'horaria' : 'manual'
+    this.ignorada = motivo
+    this.evento = 'recolha.acesso'
+  }
+
+  iniciarRecolha(iniciativa: 'manual' | 'diaria' | 'horaria') {
+    this.prepararRecolha(iniciativa)
     this.etapa = 'fontes'
-    emitir('info', { evento: 'recolha.inicio', ...this.contexto, iniciativa })
+    emitir('info', { evento: 'recolha.inicio', ...this.contexto, iniciativa, inicio: this.instante })
   }
 
   contarFontes(resultados: Resultado[]) {
+    this.artigos = 0
     this.dominios = [...porDominio(resultados).values()]
     for (const f of resultados) {
       for (const m of f.movimentos ?? []) {
         if (!('operacao' in m)) continue
+        if (m.operacao !== 'indice' && m.estado === 'ok') this.artigos++
         // O método e o estado referem-se ao servidor externo. O pedido de origem é comum à ronda.
         emitir(m.estado === 'falha' ? 'warning' : 'info', {
           evento: 'recolha.ligacao',
@@ -118,6 +162,8 @@ export class LogPedido {
           operacao: m.operacao,
           estado: m.estado,
           status: m.status,
+          entradas: m.operacao === 'indice' && m.estado === 'ok' ? f.lidas : undefined,
+          aguardar_ms: m.aguardarMs,
           resposta_ms: m.resposta_ms,
           duracao_ms: m.duracao_ms,
           motivo: m.motivo,
@@ -131,6 +177,7 @@ export class LogPedido {
         id: f.id,
         nome: nomes.get(f.id ?? '') ?? 'outra',
         motivo: f.falha ?? 'indisponivel',
+        ...(f.apenasVideos ? { cobertura: 'apenas_videos' } : {}),
       }))
     this.fontes = {
       total: lista.length,
@@ -149,25 +196,89 @@ export class LogPedido {
     historicas,
     iniciais,
     pistas,
+    triagemPistas,
     atualizadas,
     pendentes,
     dominios,
+    alteracoes,
+    ia,
   }: Relatorio) {
+    this.alteracoes = alteracoes
+    this.ia = ia
     if (dominios) this.dominios = dominios
-    this.balanco = { publicadas, repetidas, historicas, iniciais, pistas, atualizadas, pendentes }
+    this.balanco = {
+      publicadas,
+      repetidas,
+      historicas,
+      iniciais,
+      pistas,
+      atualizadas,
+      pendentes,
+      triagemPistas: contagensPistas(triagemPistas),
+    }
+  }
+
+  private resumo(gravada: boolean, todas: boolean, parcial: boolean, status: number) {
+    if (!this.iniciativa) return
+    const tempos = { inicio: this.instante, fim: new Date().toISOString() }
+    if (this.ignorada) return { ...tempos, estado: this.ignorada, gravacao: 'nao_aplicavel' }
+    const comum = { ...tempos, artigos: this.artigos, ia: this.ia }
+    if (!gravada || !this.balanco)
+      return {
+        ...comum,
+        estado: status === 409 ? 'conflito' : 'erro',
+        gravacao: 'nao_confirmada',
+        mensagem: 'Não foi possível confirmar a gravação da recolha.',
+      }
+    const { publicadas, atualizadas = 0, repetidas, pendentes = 0, pistas = 0 } = this.balanco
+    const mensagem =
+      publicadas || atualizadas
+        ? 'Notícias criadas: ' + publicadas + '. Notícias atualizadas: ' + atualizadas + '.'
+        : todas
+          ? 'Nenhuma fonte disponível. Não foram confirmadas alterações.'
+          : parcial
+            ? 'Sem novas notícias ou atualizações confirmadas nas fontes consultadas. Cobertura parcial.'
+            : 'No new incidents or material updates identified.'
+    return {
+      ...comum,
+      estado: todas ? 'falha_fontes' : parcial ? 'parcial' : 'concluida',
+      gravacao: 'confirmada',
+      criou_noticias: publicadas > 0,
+      alterou_noticias: atualizadas > 0,
+      mensagem,
+      ignoradas: repetidas,
+      decisoes: { criadas: publicadas, atualizadas, repetidas, pendentes, pistas },
+    }
   }
 
   concluir(status: number) {
+    if (this.terminado) return
+    this.terminado = true
     const falhas = this.fontes?.falhas.length ?? 0
     const todas = falhas > 0 && falhas === this.fontes?.total
-    const nivel =
-      status >= 500 || todas
-        ? 'error'
-        : status >= 400 || falhas || this.fontes?.incompletas?.length
-          ? 'warning'
-          : 'info'
-    // No backoffice a confirmação no Blob ocorre no middleware, depois de integrar.
-    const gravada = !!this.balanco && (status < 400 || this.etapa === 'fontes')
+    const parcial = !!(
+      falhas ||
+      this.fontes?.incompletas?.length ||
+      this.balanco?.pendentes ||
+      this.ia?.falhas ||
+      this.ia?.pendentes ||
+      (this.ia && !['sem_novidades', 'concluida'].includes(this.ia.estado))
+    )
+    const nivel = status >= 500 || todas ? 'error' : status >= 400 || parcial ? 'warning' : 'info'
+    // A recolha só comunica o balanço depois de reler a versão gravada.
+    const gravada = !!this.balanco && (status < 400 || (status === 503 && todas && this.etapa === 'fontes'))
+    if (gravada) {
+      for (const { id, ...alteracao } of this.alteracoes ?? []) {
+        emitir('info', {
+          evento: 'recolha.noticia',
+          pedido: this.id,
+          iniciativa: this.iniciativa,
+          gravacao: 'confirmada',
+          id: alteracao.entidade && /^[a-z0-9-]{1,72}$/.test(id) ? id : undefined,
+          ...alteracao,
+        })
+      }
+    }
     for (const { alteracoes, ...d } of this.dominios ?? []) {
       emitir(d.falhas || !gravada ? 'warning' : 'info', {
         evento: 'recolha.dominio',
@@ -201,6 +312,7 @@ export class LogPedido {
       ),
       // Uma tentativa de escrita rejeitada nunca conta como publicação.
       ...(gravada ? this.balanco : undefined),
+      ...this.resumo(gravada, todas, parcial, status),
     })
   }
 }

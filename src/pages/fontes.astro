@@ -32,7 +32,7 @@ const grupos = [
 <Pagina
   titulo="Fontes"
   grupo="Recolha de notícias"
-  intro={`O catálogo inclui ${catalogo.fontes.length} referências. A recolha horária tem ${catalogo.fontes.filter(fonteHoraria).length} fontes selecionadas. As pistas do RansomFeed e do Hacker News passam pela redação antes de qualquer publicação.`}
+  intro={`O catálogo inclui ${catalogo.fontes.length} referências. A recolha automática, das 07h às 23h de duas em duas horas (Lisboa), tem ${catalogo.fontes.filter(fonteHoraria).length} fontes selecionadas. As pistas do RansomFeed e do Hacker News passam pela redação antes de qualquer publicação.`}
 >
   <div class="botoes">
     <a href="#catalogo">Fontes para consulta manual</a>
@@ -85,7 +85,7 @@ const grupos = [
     <h2>Fontes para consulta manual</h2>
     <p>
       Estas {restantes.length} referências complementam os canais com leitores específicos. A equipa pode consultar qualquer
-      fonte manualmente. A indicação «Pesquisa horária» identifica fontes selecionadas para a pesquisa
+      fonte manualmente. A indicação «Pesquisa automática» identifica fontes selecionadas para a pesquisa
       editorial automática. A disponibilidade pode variar. As indicações junto de cada fonte explicam como a
       usamos.
     </p>
@@ -102,7 +102,7 @@ const grupos = [
               </a>
               <span class="fine muted">
                 {f.id} · {f.tipo} · {f.formato}
-                {catalogo.execucao_automatica && fonteHoraria(f) && ' · Pesquisa horária'}
+                {catalogo.execucao_automatica && fonteHoraria(f) && ' · Pesquisa automática'}
               </span>
               <p class="fine">{f.uso}</p>
             </li>

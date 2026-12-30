@@ -55,9 +55,11 @@ Os ficheiros `/dados/coimas.csv` e `/dados/coimas.json` incluem uma linha por pr
 
 ## Recolha automática
 
-A [recolha horária](docs/VERCEL.md#recolha-horária) usa o serviço de agendamento da Vercel. A aplicação consulta os [canais ativos](https://brechas-pt.vercel.app/fontes), cruza provas e grava diretamente na base privada de produção. Notícias, coimas, correções e validações ficam disponíveis sem commit ou nova publicação da aplicação. O serviço de recolha não precisa de acesso ao GitHub, à interface de administração ou à API de deploy.
+A [recolha automática](docs/VERCEL.md#recolha-automática) corre na Vercel de duas em duas horas, das 07h às 23h de Lisboa. A aplicação consulta os [canais ativos](https://brechas-pt.vercel.app/fontes), cruza provas e grava diretamente na base privada de produção. Notícias, coimas, correções e validações ficam disponíveis sem commit ou nova publicação da aplicação. O serviço de recolha não precisa de acesso ao GitHub, à interface de administração ou à API de deploy.
 
 Uma fonte oficial ou duas origens jornalísticas independentes podem justificar uma ficha nova. Atualizações materiais de uma ficha pública, mesmo já validada, preservam a versão anterior e ficam **Por validar**. Os casos duvidosos seguem para [Pistas](https://brechas-pt.vercel.app/admin/pistas). Aí podes consultar separadamente o RansomFeed e o Hacker News, arquivar pistas ou preparar um rascunho.
+
+Cada recolha completa, manual ou agendada, volta a cruzar as pistas pendentes com a BD e com as novas fontes. As referências associadas, sem novidade ou claramente fora do âmbito são arquivadas na mesma transação das notícias. Uma falha de leitura, uma dúvida editorial ou uma prova insuficiente mantém a pista disponível. O painel e os logs mostram as contagens da triagem. As consultas avulsas do RansomFeed e do Hacker News continuam privadas.
 
 Consulta [Ligações por domínio](https://brechas-pt.vercel.app/admin?ronda=ultima#dominios) para comparar os códigos HTTP, os tempos e as notícias de cada fonte. Nos logs da Vercel, pesquisa `recolha.ligacao` para ver cada consulta externa ou `recolha.dominio` para ver o resumo de cada domínio. O [guia de diagnóstico](docs/VERCEL.md#diagnosticar-a-consulta-de-uma-fonte) explica como seguir uma ronda.
 

@@ -4,7 +4,7 @@ import type { Base } from './db.ts'
 import type { Resultado } from './fontes.ts'
 
 // As pesquisas aceitam apenas estes destinos. O link externo de cada história
-// serve unicamente para ler o sufixo do domínio, sem fazer pedidos ao autor.
+// só permite comparar o domínio e a referência, sem fazer pedidos ao autor.
 export const canaisPistas = [
   {
     nome: 'RansomFeed · Imediato',
@@ -30,7 +30,35 @@ export const canaisPistas = [
 ] as const
 type CanalPistas = (typeof canaisPistas)[number]
 export type GrupoPistas = CanalPistas['grupo']
-export type Pista = { id: string; titulo: string; data: string; fonte: string }
+export type Pista = { id: string; titulo: string; data: string; fonte: string; artigo?: string }
+export type PistaPendente = Pista & { canal?: string }
+export type PlanoPistas = {
+  emLeitura: Set<string>
+  analisadas: Set<string>
+  irrelevantes: Set<string>
+  semNovidade: Map<string, { ficha: string; versao: number }>
+}
+export type TriagemPistas = {
+  analisadas: number
+  arquivadas: number
+  pendentes: number
+  associadas: number
+  semNovidade: number
+  irrelevantes: number
+}
+const hash = (s: string) => createHash('sha256').update(s).digest('hex').slice(0, 32)
+export const idPublica = (url: string) => 'pt-' + hash(url)
+// O endereço externo de uma discussão nunca é guardado nem visitado.
+// Uma igualdade exata com uma fonte já publicada resolve a associação.
+function chaveArtigo(v: unknown) {
+  if (typeof v !== 'string' || v.length > 1000 || !URL.canParse(v)) return
+  const u = new URL(v)
+  if (u.protocol !== 'https:' || u.username || u.password || u.pathname.length < 10) return
+  u.hash = ''
+  for (const k of [...u.searchParams.keys()])
+    if (/^(?:utm_\w+|fbclid|gclid)$/i.test(k)) u.searchParams.delete(k)
+  return hash(u.href)
+}
 
 export function referencia(link: string) {
   if (!URL.canParse(link)) return
@@ -112,6 +140,7 @@ export function analisarPistas(canal: CanalPistas, itens: unknown[], agora: numb
     }
     candidatos.set(ref.id, {
       ...ref,
+      ...(canal.grupo === 'hn' ? { artigo: chaveArtigo(api ? v.url : v.link) } : {}),
       titulo,
       data: new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' }),
     })
@@ -136,22 +165,114 @@ function identificadas(db: Base) {
   for (const row of rows) {
     const ref = referencia(String(row.value))
     if (ref) ids.add(ref.id)
-    else ids.add('pt-' + createHash('sha256').update(String(row.value)).digest('hex').slice(0, 32))
+    else ids.add(idPublica(String(row.value)))
   }
   return ids
 }
 function existe(db: Base) {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pistas'").get()
 }
+
+// O contexto é privado. Só o leitor do catálogo pode voltar a abrir uma referência.
+// As filas anteriores à migração podem não ter o identificador do canal.
+export function filaPistas(db: Base) {
+  const arquivadas = new Set<string>()
+  const pendentes: PistaPendente[] = pistasPendentes(db)
+  if (existe(db)) {
+    for (const p of db.prepare('SELECT id FROM pistas WHERE arquivada=1').all()) arquivadas.add(String(p.id))
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='triagem_pistas'").get()) {
+      const canais = new Map(
+        db
+          .prepare('SELECT id,canal FROM triagem_pistas WHERE motivo IS NULL')
+          .all()
+          .map((r) => [String(r.id), r.canal ? String(r.canal) : undefined]),
+      )
+      for (const p of pendentes) p.canal = canais.get(p.id)
+    }
+  }
+  return { pendentes, arquivadas }
+}
+
+// Resolver só após as escritas editoriais e na mesma transação. Não confiar
+// numa versão da ficha que tenha mudado enquanto o leitor consultava os canais.
+export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): TriagemPistas {
+  const associadas = identificadas(db)
+  const analisadas = new Set<string>()
+  const resumo = {
+    analisadas: 0,
+    arquivadas: 0,
+    pendentes: 0,
+    associadas: 0,
+    semNovidade: 0,
+    irrelevantes: 0,
+  }
+  const versoes = new Map(
+    db
+      .prepare(
+        `SELECT id,versao FROM fichas WHERE publicada IS NOT NULL
+      AND estado IN ('Publicada','Por validar') AND json_remove(visivel,'$.automatica')=trabalho`,
+      )
+      .all()
+      .map((row) => [String(row.id), Number(row.versao)]),
+  )
+  const encerrar = db.prepare('UPDATE pistas SET arquivada=1 WHERE id=? AND arquivada=0')
+  const registar = db.prepare(`INSERT INTO triagem_pistas(id,ronda,motivo) VALUES (?,?,?)
+    ON CONFLICT(id) DO UPDATE SET ronda=excluded.ronda, motivo=excluded.motivo`)
+  const publicos = new Set(
+    db
+      .prepare(
+        "SELECT DISTINCT value FROM fichas, json_each(visivel, '$.fontes') WHERE publicada IS NOT NULL",
+      )
+      .all()
+      .map((row) => chaveArtigo(row.value))
+      .filter(Boolean),
+  )
+  for (const p of db
+    .prepare('SELECT id,artigo FROM pistas LEFT JOIN triagem_pistas USING(id) WHERE arquivada=0')
+    .all()) {
+    const id = String(p.id)
+    const ref = plano.semNovidade.get(id)
+    if (plano.analisadas.has(id)) analisadas.add(id)
+    const motivo =
+      associadas.has(id) || (id.startsWith('hn-') && publicos.has(String(p.artigo)))
+        ? 'associadas'
+        : ref && versoes.get(ref.ficha) === ref.versao
+          ? 'semNovidade'
+          : plano.irrelevantes.has(id)
+            ? 'irrelevantes'
+            : undefined
+    if (!motivo) {
+      resumo.pendentes++
+      continue
+    }
+    if (encerrar.run(id).changes) {
+      registar.run(id, ronda, motivo)
+      analisadas.add(id)
+      resumo.arquivadas++
+      resumo[motivo]++
+    }
+  }
+  resumo.analisadas = analisadas.size
+  return resumo
+}
+
 export function guardarPistas(
   db: Base,
   resultados: Resultado[],
   aoGuardar?: (r: Resultado, p: Pista) => void,
+  plano?: PlanoPistas,
 ) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS pistas (id TEXT PRIMARY KEY, titulo TEXT NOT NULL, data TEXT NOT NULL, fonte TEXT NOT NULL, arquivada INTEGER NOT NULL DEFAULT 0) STRICT',
   )
-  const ignorar = identificadas(db)
+  db.exec(`CREATE TABLE IF NOT EXISTS triagem_pistas (
+    id TEXT PRIMARY KEY REFERENCES pistas(id), canal TEXT, artigo TEXT, ronda TEXT, motivo TEXT
+  ) STRICT`)
+  const contexto = db.prepare(`INSERT INTO triagem_pistas(id,canal,artigo) VALUES (?,?,?)
+    ON CONFLICT(id) DO UPDATE SET artigo=excluded.artigo
+    WHERE triagem_pistas.artigo IS NULL AND excluded.artigo IS NOT NULL`)
+  const associadas = identificadas(db)
+  const ignorar = plano ? new Set<string>() : associadas
   for (const r of resultados) for (const id of r.estrangeiras ?? []) ignorar.add(id)
   if (ignorar.size)
     db.prepare(
@@ -160,19 +281,24 @@ export function guardarPistas(
   const inserir = db.prepare('INSERT OR IGNORE INTO pistas(id,titulo,data,fonte) VALUES(?,?,?,?)')
   let novas = 0
   for (const r of resultados) {
-    if (r.falhou) continue
+    if (r.falhou && !r.apenasVideos) continue
     for (const p of r.pistas ?? []) {
+      if (r.apenasVideos && !/^https:\/\/www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/.test(p.fonte))
+        continue
       if (ignorar.has(p.id)) continue
       if (p.id.startsWith('pt-')) {
         if (
           !r.id ||
           !URL.canParse(p.fonte) ||
           new URL(p.fonte).protocol !== 'https:' ||
-          p.id !== 'pt-' + createHash('sha256').update(p.fonte).digest('hex').slice(0, 32)
+          p.id !== idPublica(p.fonte)
         )
           continue
       } else if (referencia(p.fonte)?.id !== p.id) continue
-      if (inserir.run(p.id, p.titulo, p.data, p.fonte).changes) {
+      const nova = inserir.run(p.id, p.titulo, p.data, p.fonte).changes
+      if ((nova && r.id) || p.artigo) contexto.run(p.id, r.id ?? null, p.artigo ?? null)
+      if (nova) {
+        if (associadas.has(p.id) || plano?.irrelevantes.has(p.id) || plano?.semNovidade.has(p.id)) continue
         novas++
         aoGuardar?.(r, p)
       }

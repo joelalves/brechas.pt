@@ -1,6 +1,6 @@
 {
   "projeto": "Brechas.pt",
-  "versao": 4,
+  "versao": 6,
   "verificacao": "2026-12-30",
   "modo": "APLICAR",
   "execucao_automatica": true,
@@ -9,9 +9,9 @@
   "acompanhamento": "https://brechas-pt.vercel.app/dados/acompanhamento.json",
   "canais": "https://brechas-pt.vercel.app/fontes",
   "criterios": "https://brechas-pt.vercel.app/criterios",
-  "notas": "O serviço de produção da Vercel usa o catálogo da revisão instalada. A pesquisa manual do ChatGPT permanece em simulação. O campo configurada indica os adaptadores especializados. As outras fontes Web e RSS ativas usam a triagem genérica. O formato Manual e as fontes inativas ficam de fora.",
+  "notas": "O serviço de produção da Vercel usa o catálogo da revisão instalada. A pesquisa manual do ChatGPT permanece em simulação. O campo configurada indica os adaptadores especializados. As outras fontes Web e RSS ativas usam a triagem genérica. O formato Manual e as fontes inativas ficam de fora. Quando presente, indice é o canal de leitura automática e url mantém a referência editorial para consulta manual.",
   "publicacao_automatica": true,
-  "periodicidade_horas": 1,
+  "periodicidade_horas": 2,
   "inicio": "2026-12-30T07:00:00+00:00",
   "fuso": "Europe/Lisbon",
   "fontes": [
@@ -382,9 +382,9 @@
       "tipo": "Oficial",
       "formato": "Web",
       "configurada": false,
-      "url": "https://www.tribunalconstitucional.pt/tc/acordaos/acordaos/",
+      "url": "https://www.tribunalconstitucional.pt/tc/acordaos/",
       "uso": "Verificar o alcance da decisão e se resolveu a questão de fundo.",
-      "teste": "Página com resposta HTTP 200.",
+      "teste": "Índice público de acórdãos. Verificar a acessibilidade a partir da produção.",
       "ativa": true
     },
     {
@@ -524,12 +524,13 @@
       "nome": "Europol · Sala de imprensa",
       "grupo": "Europa",
       "tipo": "Oficial",
-      "formato": "Web",
+      "formato": "RSS",
       "configurada": false,
       "url": "https://www.europol.europa.eu/media-press/newsroom",
       "uso": "Operações transfronteiriças com ligação confirmada a Portugal.",
-      "teste": "Página com resposta HTTP 200.",
-      "ativa": true
+      "teste": "RSS oficial sem data nos itens. Só pistas relativas a Portugal.",
+      "ativa": true,
+      "indice": "https://www.europol.europa.eu/cms/api/rss/news"
     },
     {
       "id": "F44",
@@ -548,12 +549,13 @@
       "nome": "Público · Cibersegurança",
       "grupo": "Portugal",
       "tipo": "Imprensa",
-      "formato": "Web",
+      "formato": "RSS",
       "configurada": false,
       "url": "https://www.publico.pt/ciberseguranca",
-      "uso": "Investigações, confirmação institucional e seguimento público.",
-      "teste": "Página com resposta HTTP 200.",
-      "ativa": true
+      "uso": "O leitor usa o RSS de Tecnologia para identificar pistas. A secção Cibersegurança continua disponível para consulta manual.",
+      "teste": "RSS público de Tecnologia. Verificar no original antes de usar como prova.",
+      "ativa": true,
+      "indice": "https://feeds.feedburner.com/PublicoTecnologia"
     },
     {
       "id": "F46",
@@ -584,12 +586,13 @@
       "nome": "Jornal de Notícias",
       "grupo": "Portugal",
       "tipo": "Imprensa",
-      "formato": "Web",
+      "formato": "Atom",
       "configurada": false,
       "url": "https://www.jn.pt/",
-      "uso": "Incidentes locais, autárquicos e judiciais.",
-      "teste": "Página com resposta HTTP 200.",
-      "ativa": true
+      "uso": "A pesquisa automática abrange apenas os vídeos do canal oficial. Consultar a edição escrita manualmente.",
+      "teste": "Atom do canal oficial do Jornal de Notícias, apenas metadados de vídeos.",
+      "ativa": true,
+      "indice": "https://www.youtube.com/feeds/videos.xml?channel_id=UCC2GLQomQYmICHdIRxOK5hQ"
     },
     {
       "id": "F49",
@@ -620,12 +623,14 @@
       "nome": "IT Insight",
       "grupo": "Portugal",
       "tipo": "Imprensa",
-      "formato": "Web",
+      "formato": "Sitemap",
       "configurada": false,
       "url": "https://www.itinsight.pt/",
-      "uso": "Setor tecnológico, fornecedores e declarações empresariais.",
-      "teste": "Página com resposta HTTP 200.",
-      "ativa": true
+      "uso": "Setor tecnológico, fornecedores e declarações empresariais. Se o índice escrito falhar, o canal oficial de vídeos só permite recolher pistas.",
+      "teste": "Mapa de notícias do editor com título e data de publicação.",
+      "ativa": true,
+      "indice": "https://www.itinsight.pt/sitemap-news.xml",
+      "videos": "https://www.youtube.com/feeds/videos.xml?channel_id=UCQqsU8BAlLwhQp0qZZraWfg"
     },
     {
       "id": "F52",
@@ -634,9 +639,9 @@
       "tipo": "Imprensa",
       "formato": "Web",
       "configurada": false,
-      "url": "https://www.rtp.pt/madeira/",
+      "url": "https://madeira.rtp.pt/",
       "uso": "Administração e organizações da Região Autónoma da Madeira.",
-      "teste": "Página com resposta HTTP 200.",
+      "teste": "Página atual da RTP Madeira.",
       "ativa": true
     },
     {
@@ -646,9 +651,9 @@
       "tipo": "Imprensa",
       "formato": "Web",
       "configurada": false,
-      "url": "https://www.rtp.pt/acores/",
+      "url": "https://acores.rtp.pt/",
       "uso": "Administração e organizações da Região Autónoma dos Açores.",
-      "teste": "Página com resposta HTTP 200.",
+      "teste": "Página atual da RTP Açores.",
       "ativa": true
     },
     {
@@ -692,12 +697,13 @@
       "nome": "Cyber Breaches",
       "grupo": "Internacional",
       "tipo": "Pista",
-      "formato": "Web",
+      "formato": "RSS",
       "configurada": false,
-      "url": "https://www.cyberbreaches.org/en",
+      "url": "https://www.cyberbreaches.org/en/country/pt",
       "uso": "Procurar referências públicas. Confirmar sempre na origem.",
-      "teste": "Página pública consultada.",
-      "ativa": true
+      "teste": "O RSS pode responder com HTTP 429. Respeitar o período de espera e usar a página portuguesa para consulta manual.",
+      "ativa": true,
+      "indice": "https://www.cyberbreaches.org/en/feed.xml"
     },
     {
       "id": "F58",
@@ -800,12 +806,14 @@
       "nome": "CNCS · Notícias",
       "grupo": "Portugal",
       "tipo": "Oficial",
-      "formato": "Web",
+      "formato": "RSS",
       "configurada": false,
       "url": "https://dyn.cncs.gov.pt/pt/noticias/",
-      "uso": "Comunicados nacionais e informações sobre incidentes. Um alerta genérico não demonstra uma fuga.",
-      "teste": "Página de notícias ligada pelo CERT.PT.",
-      "ativa": true
+      "uso": "Comunicados nacionais e informações sobre incidentes. Um alerta genérico não demonstra uma fuga. Se o índice escrito falhar, o canal oficial de vídeos só permite recolher pistas.",
+      "teste": "RSS oficial com datas e texto dos comunicados. A ordem dos itens varia.",
+      "ativa": true,
+      "indice": "https://www.cncs.gov.pt/docs/noticias/feed-rss/index.xml",
+      "videos": "https://www.youtube.com/feeds/videos.xml?channel_id=UCxWGbCv8YC8a0ImlYebUblg"
     }
   ]
 }

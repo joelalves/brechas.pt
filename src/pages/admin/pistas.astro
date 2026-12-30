@@ -53,8 +53,9 @@ const recente = relatorios(db).find((r) =>
   <section class="painel leitura">
     <h2>Agente de pesquisa</h2>
     <p>
-      A Vercel consulta as fontes de hora a hora em produção. As alterações fundamentadas ficam públicas
-      como «Por validar». Os ficheiros de pesquisa manual permitem simular uma ronda sem publicar.
+      Das 07h às 23h de Lisboa, a cada duas horas, o agente cruza as pistas com o registo e publica novidades
+      fundamentadas como «Por validar». Arquiva as pistas associadas, repetidas ou fora do âmbito. Se a
+      leitura falhar ou as provas forem insuficientes, a pista fica pendente.
     </p>
     <p>
       {catalogo.execucao_automatica
@@ -68,7 +69,10 @@ const recente = relatorios(db).find((r) =>
       </a>
     </p>
     <h2>Consulta manual</h2>
-    <p>As consultas abaixo só guardam pistas privadas. São independentes da pesquisa do agente.</p>
+    <p>
+      Estas consultas guardam pistas privadas para a próxima recolha. O RansomFeed e o Hacker News servem
+      apenas para sinalizar casos. Os ficheiros de pesquisa manual permitem simular uma ronda sem publicar.
+    </p>
     <form class="botoes" method="post">
       <input type="hidden" name="csrf" value={s.csrf} />
       <button class="btn" name="acao" value="rf">
@@ -113,7 +117,12 @@ const recente = relatorios(db).find((r) =>
     {pistas.map((p) => (
       <article class="painel">
         <span class="fine muted">
-          {p.id.startsWith('rf-') ? 'RansomFeed' : p.id.startsWith('hn-') ? 'Hacker News' : 'Revisão editorial'} · {fecha(p.data, true)}
+          {p.id.startsWith('rf-')
+            ? 'RansomFeed'
+            : p.id.startsWith('hn-')
+              ? 'Hacker News'
+              : 'Revisão editorial'}{' '}
+          · {fecha(p.data, true)}
         </span>
         <h3>{p.titulo}</h3>
         <form method="post" class="botoes">
