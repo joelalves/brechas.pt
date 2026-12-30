@@ -47,6 +47,14 @@ function emitir(nivel: Nivel, dados: object) {
   }
 }
 
+// Não enviar títulos, endereços ou outros dados de pistas privadas para a Vercel.
+function contagensPistas(triagem: Relatorio['triagemPistas']) {
+  if (!triagem) return
+  const { analisadas, arquivadas, pendentes, associadas, semNovidade, irrelevantes } = triagem
+  const totais = { analisadas, arquivadas, pendentes, associadas, semNovidade, irrelevantes }
+  if (Object.values(totais).every((n) => Number.isSafeInteger(n) && n >= 0)) return totais
+}
+
 // Uma instância por pedido, mesmo quando várias invocações partilham a função da Vercel.
 export class LogPedido {
   readonly id = randomUUID()
@@ -74,7 +82,14 @@ export class LogPedido {
   }
   private balanco?: Pick<
     Relatorio,
-    'publicadas' | 'repetidas' | 'historicas' | 'iniciais' | 'pistas' | 'atualizadas' | 'pendentes'
+    | 'publicadas'
+    | 'repetidas'
+    | 'historicas'
+    | 'iniciais'
+    | 'pistas'
+    | 'atualizadas'
+    | 'pendentes'
+    | 'triagemPistas'
   >
 
   constructor(rota: string, metodo: string) {
@@ -181,6 +196,7 @@ export class LogPedido {
     historicas,
     iniciais,
     pistas,
+    triagemPistas,
     atualizadas,
     pendentes,
     dominios,
@@ -190,7 +206,16 @@ export class LogPedido {
     this.alteracoes = alteracoes
     this.ia = ia
     if (dominios) this.dominios = dominios
-    this.balanco = { publicadas, repetidas, historicas, iniciais, pistas, atualizadas, pendentes }
+    this.balanco = {
+      publicadas,
+      repetidas,
+      historicas,
+      iniciais,
+      pistas,
+      atualizadas,
+      pendentes,
+      triagemPistas: contagensPistas(triagemPistas),
+    }
   }
 
   private resumo(gravada: boolean, todas: boolean, parcial: boolean, status: number) {

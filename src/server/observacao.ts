@@ -3,10 +3,12 @@ import { decodeHTML } from 'entities'
 import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { fonteHoraria } from '../data/pesquisa.ts'
 import { normalizar } from '../data/busqueda.ts'
+import { identificador } from '../data/registro.ts'
 import { consultar, FalhaResposta, semPedido } from './ligacoes.ts'
 import { analisar, canais, lerXml, type Resultado } from './fontes.ts'
 import { assunto, cruzar, pistaPublica, prova, resumo, type Prova } from './provas.ts'
 import { avaliar, confirmarCampos, type Candidato } from './inteligencia.ts'
+import { idPublica, type PistaPendente, type PlanoPistas } from './pistas.ts'
 import type { Registo } from './editorial.ts'
 
 export type Fonte = (typeof catalogo.fontes)[number]
@@ -21,6 +23,7 @@ export type Leitura = {
   indice: string
   evidencia?: Prova
   triagem?: 'pendente' | 'concluida'
+  decisaoPista?: 'prova' | 'rever' | 'irrelevante'
   metadados?: string
   alteracaoPendente?: boolean
   primeiraPendente?: boolean
@@ -307,12 +310,45 @@ async function mapear<T, U>(itens: T[], fn: (item: T) => Promise<U>) {
   return saida
 }
 const local = (ms: number) => new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
+
+// Uma pista não é autorização para seguir uma ligação. Reconstituir o destino
+// apenas para artigos do próprio editor ou autoridade. Nenhum URL de discussão,
+// vídeo, catálogo, ficheiro judicial ou agregador entra no leitor de artigos.
+function retomarPista(p: PistaPendente, fontes: Fonte[], hoje: string): Referencia | undefined {
+  if (p.id !== idPublica(p.fonte) || !p.data || dataTexto(p.data) !== p.data || p.data > hoje) return
+  const canais = fontes.filter(
+    (f) =>
+      fonteHoraria(f) &&
+      ['Oficial', 'Imprensa'].includes(f.tipo) &&
+      ['RSS', 'Web', 'Sitemap'].includes(f.formato) &&
+      !['F31', 'F43', 'F66'].includes(f.id) &&
+      p.fonte !== urlIndice(f) &&
+      endereco(p.fonte, f.url) === p.fonte,
+  )
+  const porCaminho = canais.filter((f) => p.fonte.startsWith(f.url))
+  const fonte = p.canal
+    ? canais.find((f) => f.id === p.canal)
+    : (canais.find((f) => p.titulo.endsWith(' · ' + f.nome)) ??
+      (canais.length === 1 ? canais[0] : porCaminho.length === 1 ? porCaminho[0] : undefined))
+  if (!fonte) return
+  const caminho = new URL(p.fonte).pathname
+  if (fonte.id === 'F45' && !/^\/20\d\d\/\d\d\/\d\d\//.test(caminho)) return
+  if (fonte.id === 'F51' && !caminho.startsWith('/news/')) return
+  // Não usar o título privado da fila como título de notícia nem assumir
+  // que uma data de deteção de um índice Web é a data de publicação.
+  return { fonte, url: p.fonte, titulo: '', data: fonte.formato === 'Web' ? '' : p.data }
+}
 export async function observar(
   registos: Registo[],
   anteriores: Map<string, Leitura>,
   agora = Date.now(),
   fontes = fontesAtivas(),
-  opcoes: { manual?: boolean; fila?: Espera[]; ia?: { token?: string } } = {},
+  opcoes: {
+    manual?: boolean
+    fila?: Espera[]
+    ia?: { token?: string }
+    pistas?: { pendentes: PistaPendente[]; arquivadas: Set<string> }
+  } = {},
 ) {
   const inicio = performance.now()
   const hoje = local(agora)
@@ -443,6 +479,26 @@ export async function observar(
   const porId = new Map(resultados.map((r) => [r.id, r]))
   const candidatos = new Map<string, Referencia>()
   for (const c of canaisLidos) for (const l of c.links) if (!candidatos.has(l.url)) candidatos.set(l.url, l)
+  const triagem: PlanoPistas = {
+    emLeitura: new Set(),
+    analisadas: new Set(),
+    irrelevantes: new Set(),
+    semNovidade: new Map(),
+  }
+  const filaEditorial = new Set<string>()
+  if (opcoes.pistas) {
+    // O mesmo URL pode estar no índice, no backoffice e na fila de retoma.
+    // Preferir os metadados atuais e fazer no máximo uma leitura por URL.
+    const novas = resultados.flatMap((r) => (r.pistas ?? []).map((p) => ({ ...p, canal: r.id })))
+    for (const p of [...opcoes.pistas.pendentes, ...novas]) {
+      if (opcoes.pistas.arquivadas.has(p.id)) continue
+      const l = retomarPista(p, fontes, hoje)
+      if (!l) continue
+      triagem.emLeitura.add(p.id)
+      filaEditorial.add(l.url)
+      if (!candidatos.has(l.url)) candidatos.set(l.url, l)
+    }
+  }
   // Reconsulta periódica apenas de fontes conhecidas das versões públicas.
   for (const r of registos) {
     const recente = Math.max(
@@ -456,7 +512,8 @@ export async function observar(
       const f = fontes.find(
         (x) => x.tipo !== 'Pista' && x.tipo !== 'Catálogo' && new URL(x.url).hostname === host,
       )
-      if (f && (apenasIndice.has(f.id) || f.id === 'F31')) continue
+      if (f && ((apenasIndice.has(f.id) && !(f.id === 'F45' && opcoes.pistas)) || f.id === 'F31')) continue
+      if (f?.id === 'F45' && !/^\/20\d\d\/\d\d\/\d\d\//.test(new URL(link).pathname)) continue
       if (!f && (!extra.has(host) || catalogo.fontes.some((x) => new URL(x.url).hostname === host))) continue
       const url = endereco(link, 'https://' + host + '/')
       if (!url || candidatos.has(url)) continue
@@ -487,6 +544,8 @@ export async function observar(
     }
   }
   const ligacoesAtuais = new Set(registos.flatMap((r) => r.trabalho.fontes))
+  const nome = (s: string) => identificador(s).replace(/-portugal$/, '')
+  const entidades = new Set(registos.map((r) => nome(r.trabalho.entidade)))
   const pendentes: Referencia[] = []
   function chave(l: Referencia) {
     return resumo(l.fonte.id + ' ' + l.fonte.url + ' ' + l.url)
@@ -523,12 +582,18 @@ export async function observar(
     const p = anterior.evidencia
     return (
       (!opcoes.ia || anterior.triagem === 'concluida') &&
-      anterior.indice === indice(l) &&
+      (anterior.indice === indice(l) || (!l.titulo && filaEditorial.has(l.url))) &&
+      (!filaEditorial.has(l.url) || !!anterior.decisaoPista) &&
       (!p ||
-        (p.id ? registos.some((r) => r.id === p.id && r.versao === p.versao) : !ligacoesAtuais.has(l.url)))
+        (p.id
+          ? registos.some((r) => r.id === p.id && r.versao === p.versao)
+          : !ligacoesAtuais.has(l.url) && !entidades.has(nome(p.entidade))))
     )
   }
   for (const l of candidatos.values()) {
+    // Uma pista arquivada à mão não volta pela fila de retoma. As fontes
+    // das notícias públicas continuam elegíveis para correções posteriores.
+    if (opcoes.pistas?.arquivadas.has(idPublica(l.url)) && !ligacoesAtuais.has(l.url)) continue
     const anterior = anteriores.get(chave(l))
     if (
       anterior?.dia === hoje &&
@@ -537,6 +602,7 @@ export async function observar(
     ) {
       semPedido(porId.get(l.fonte.id)!, l.url, 'cache')
       if (anterior.evidencia) provas.push(anterior.evidencia)
+      reutilizarPista(l, anterior)
     } else pendentes.push(l)
   }
   // Alternar domínios antes de limitar o lote. Dentro de cada domínio,
@@ -545,7 +611,7 @@ export async function observar(
     const espera = adiadas.get(origem(l))
     if (espera) return (espera.desde - agora) / dia - 1
     const anterior = anteriores.get(chave(l))
-    if (!anterior || !reutilizavel(l, anterior)) return 0
+    if (!anterior || !reutilizavel(l, anterior)) return filaEditorial.has(l.url) ? -0.5 : 0
     return anterior.dia === hoje ? 2 : 1
   }
   const dominio = (l: Referencia) => new URL(l.url).hostname
@@ -591,11 +657,16 @@ export async function observar(
       else await ler(l)
     }
   })
+  function reutilizarPista(l: Referencia, anterior: Leitura) {
+    if (!filaEditorial.has(l.url) || !anterior.decisaoPista) return
+    triagem.analisadas.add(idPublica(l.url))
+    if (anterior.decisaoPista === 'irrelevante') triagem.irrelevantes.add(idPublica(l.url))
+  }
   async function ler(l: Referencia) {
     const r = porId.get(l.fonte.id)!
     const anterior = anteriores.get(chave(l))
     const operacao = l.ficha || ligacoesAtuais.has(l.url) ? 'seguimento' : 'artigo'
-    const retomar = adiadas.has(origem(l))
+    const retomar = adiadas.has(origem(l)) || filaEditorial.has(l.url)
     if (retomar && r.falhou) return adiar(l)
     const etag = anterior && reutilizavel(l, anterior) ? anterior.etag : undefined
     let concluido = false
@@ -605,6 +676,7 @@ export async function observar(
         if (l.fonte.id === 'entidade') r.lidas++
         leituras.push({ ...anterior, dia: hoje, indice: indice(l) })
         if (anterior.evidencia) provas.push(anterior.evidencia)
+        reutilizarPista(l, anterior)
         return
       }
       if (!resposta) throw new FalhaResposta('formato')
@@ -628,7 +700,10 @@ export async function observar(
         data,
         ficha: l.ficha,
         alterado,
-        primeiraLeitura: !anterior || !!anterior.primeiraPendente,
+        primeiraLeitura:
+          !anterior ||
+          !!anterior.primeiraPendente ||
+          (filaEditorial.has(l.url) && !anterior.decisaoPista && anterior.triagem !== 'pendente'),
       }
       const leitura: Leitura = {
         chave: chave(l),
@@ -644,9 +719,16 @@ export async function observar(
       if (opcoes.ia) leitura.triagem = 'concluida'
       if (anterior && !alterado && mesmosMetadados && reutilizavel(l, anterior)) {
         leitura.evidencia = anterior.evidencia
+        leitura.decisaoPista = anterior.decisaoPista
+        reutilizarPista(l, anterior)
         if (anterior.evidencia) provas.push(anterior.evidencia)
         return
       }
+      // A publicação altera a versão e invalida a prova anterior. Se a fonte
+      // já integra a ficha e o artigo é idêntico, não reaplicar os mesmos
+      // factos nem pedir uma segunda decisão ao modelo para a nova versão.
+      if (ligacoesAtuais.has(l.url) && !alterado && mesmosMetadados && anterior?.triagem === 'concluida')
+        return
       // A jurisprudência pode conter dados pessoais. Só o URL e a data
       // passam à triagem privada, nunca o texto da decisão nem uma coima inferida.
       if (l.fonte.id === 'F31') {
@@ -667,12 +749,19 @@ export async function observar(
           (l.corpo && sinal(titulo + ' ' + l.corpo))) &&
         (l.fonte.grupo === 'Portugal' ||
           /\b(?:portugal|portugues\w*|ccdrc|cnpd)\b/.test(normalizar(titulo + ' ' + art.corpo)))
-      if (opcoes.ia && (evidencia || pista) && ['Oficial', 'Imprensa'].includes(artigo.tipo)) {
+      if (
+        opcoes.ia &&
+        (evidencia || pista || filaEditorial.has(l.url)) &&
+        ['Oficial', 'Imprensa'].includes(artigo.tipo)
+      ) {
         analises.push({ artigo, evidencia, leitura, referencia: l, canal: r })
       } else if (evidencia && !opcoes.ia) {
         leitura.evidencia = evidencia
+        leitura.decisaoPista = 'prova'
         provas.push(evidencia)
       } else if (pista) {
+        leitura.decisaoPista = 'rever'
+        triagem.analisadas.add(idPublica(l.url))
         r.pistas ??= []
         r.pistas.push(pistaPublica(l.url, data || hoje, 'Verificar associação ao registo · ' + l.fonte.nome))
       }
@@ -705,8 +794,12 @@ export async function observar(
   }
   // Primeiro os seguimentos identificados e as provas oficiais. O modelo não
   // recebe o estado da base, endereços, rascunhos nem o texto de fichas.
-  const prioridadeIA = (a: Candidato) =>
-    Number(!!a.evidencia) * 4 + Number(!!a.evidencia?.id) * 2 + Number(a.artigo.tipo === 'Oficial')
+  const prioridadeIA = (a: (typeof analises)[number]) =>
+    Number(!!a.evidencia) * 4 +
+    Number(!!a.evidencia?.id) * 2 +
+    Number(a.artigo.tipo === 'Oficial') +
+    Number(filaEditorial.has(a.artigo.url)) +
+    9 * Number(anteriores.get(a.leitura.chave)?.triagem === 'pendente')
   analises.sort(
     (a, b) =>
       prioridadeIA(b) - prioridadeIA(a) ||
@@ -725,20 +818,41 @@ export async function observar(
       continue
     }
     const p = confirmarCampos(a.evidencia, decisao)
+    const id = idPublica(artigo.url)
+    triagem.analisadas.add(id)
     if (p) {
+      leitura.decisaoPista = 'prova'
       leitura.evidencia = p
       provas.push(p)
     } else if (decisao.decision !== 'irrelevant' || a.evidencia) {
+      leitura.decisaoPista = 'rever'
       canal.pistas ??= []
       canal.pistas.push(
         pistaPublica(artigo.url, artigo.data || hoje, 'Verificar associação ao registo · ' + artigo.nome),
       )
+    } else {
+      leitura.decisaoPista = 'irrelevante'
+      triagem.irrelevantes.add(id)
     }
   }
   const atuais = provas.filter((p) =>
     p.id ? registos.some((r) => r.id === p.id && r.versao === p.versao) : !ligacoesAtuais.has(p.url),
   )
-  const revisoes = cruzar(atuais, registos, resultados)
+  const semNovidade = new Set<string>()
+  const revisoes = cruzar(atuais, registos, resultados, semNovidade)
+  for (const p of atuais) {
+    const id = idPublica(p.url)
+    triagem.analisadas.add(id)
+    if (semNovidade.has(p.url) && p.id && p.versao)
+      triagem.semNovidade.set(id, { ficha: p.id, versao: p.versao })
+  }
   leituras.push(...pausas.values())
-  return { resultados, leituras, revisoes, fila, ...(opcoes.ia ? { ia } : {}) }
+  return {
+    resultados,
+    leituras,
+    revisoes,
+    fila,
+    ...(opcoes.pistas ? { triagem } : {}),
+    ...(opcoes.ia ? { ia } : {}),
+  }
 }

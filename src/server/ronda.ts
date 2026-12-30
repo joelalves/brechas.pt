@@ -5,6 +5,7 @@ import { transacao, type Base } from './db.ts'
 import { obter, painel, publicadas, type Registo } from './editorial.ts'
 import { endereco, fontesAtivas, observar, type Leitura, type Espera } from './observacao.ts'
 import { enriquecer, resumo, type Revisao } from './provas.ts'
+import { filaPistas } from './pistas.ts'
 
 export type Ronda = Omit<Awaited<ReturnType<typeof observar>>, 'fila'> & {
   fila?: Espera[]
@@ -49,6 +50,7 @@ export async function preparar(db: Base, id: string, hora?: string, oidc?: strin
     ...(await observar(registos, cache, Date.now(), undefined, {
       manual: !hora,
       fila,
+      pistas: filaPistas(db),
       ia: process.env.VERCEL_ENV === 'production' ? { token: oidc } : undefined,
     })),
   }

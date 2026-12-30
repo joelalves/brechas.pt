@@ -25,6 +25,7 @@ export type Prova = {
   canal: string
   url: string
   origem: string
+  comunicado?: boolean
   data: string
   assinatura: string
   oficial: boolean
@@ -68,6 +69,22 @@ const medidas = [
     texto: 'A Polícia Judiciária foi informada do incidente.',
   },
   {
+    regra:
+      /\b(?:notificou|comunicou o incidente|participou o caso) (?:o |ao )?(?:cncs|centro nacional de ciberseguranca)\b/,
+    anterior: /\b(?:cncs|centro nacional de ciberseguranca)\b/,
+    texto: 'O incidente foi comunicado ao Centro Nacional de Cibersegurança.',
+  },
+  {
+    regra: /\bapresentou (?:uma )?queixa-crime\b/,
+    anterior: /\bqueixa[ -]crime\b/,
+    texto: 'A entidade apresentou queixa-crime.',
+  },
+  {
+    regra: /\breforcou a monitorizacao (?:dos|de|das) (?:seus |suas )?(?:sistemas|redes|acessos)\b/,
+    anterior: /\breforc\w*\b.{0,30}\bmonitorizacao\b/,
+    texto: 'A entidade reforçou a monitorização dos sistemas.',
+  },
+  {
     regra: /\b(?:isolou|desativou|desligou) (?:preventivamente )?o servidor (?:afetado|comprometido)\b/,
     anterior:
       /\b(?:isol\w*|desativ\w*|deslig\w*)\b.{0,50}\bservidor\b|\bservidor\b.{0,40}\b(?:isolado|desativado|desligado)/,
@@ -102,6 +119,24 @@ function mencionaData(texto: string, d?: string) {
   const [a, m, j] = d.split('-')
   const datas = [d, j + '/' + m + '/' + a, j + '-' + m + '-' + a, fecha(d)]
   return datas.some((x) => new RegExp('(?:^|[^0-9])' + x + '(?![0-9])').test(texto))
+}
+
+// Sem data explícita, a proximidade temporal por si só não identifica o episódio.
+function seguimentoRecente(a: Artigo, r: Registo, texto: string, hoje: string) {
+  const intervalo = Date.parse(a.data) - Date.parse(r.trabalho.data)
+  return (
+    intervalo >= 0 &&
+    intervalo <= 7 * dia &&
+    Date.parse(hoje) - Date.parse(a.data) <= 30 * dia &&
+    menciona(a.titulo, r.trabalho.entidade) &&
+    menciona(a.corpo, r.trabalho.entidade) &&
+    /\b(?:na sequencia d[oa]|no seguimento d[oa]|na atualizacao sobre [oa]|dias? (?:depois d[oa]|apos [oa])) (?:ciberataque|ataque informatico|incidente de seguranca|fuga de dados|violacao de dados)\b/.test(
+      texto,
+    ) &&
+    !/\b(?:outr[oa]|nov[oa]|segund[oa] (?:ataque|ciberataque|incidente|episodio|fuga|violacao)|anterior|distint[oa]|novamente|passad[oa]|20\d\d|\d{1,2}(?: de |[-/])(?:\d{1,2}|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro))\b/.test(
+      texto,
+    )
+  )
 }
 
 // Não se associa um montante apenas pelo nome. Exige-se uma única referência e
@@ -180,9 +215,9 @@ function decisao(a: Artigo, r: Registo, texto: string): Sancao | undefined {
 
 // Só aceitar datas completas atribuídas à deteção deste incidente. A análise
 // semântica pode excluir a data, nunca inventar uma diferente.
-function dataDetecao(frases: string[], r: Registo) {
-  const antes = contexto(r.trabalho)
-  if (antes.detecao) return
+function dataDetecao(frases: string[], divulgacao: string, r?: Registo) {
+  const antes = r && contexto(r.trabalho)
+  if (antes?.detecao) return
   const meses =
     'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ')
   const datas = new Set<string>()
@@ -195,8 +230,8 @@ function dataDetecao(frases: string[], r: Registo) {
       if (
         !Number.isFinite(Date.parse(d)) ||
         new Date(d).toISOString().slice(0, 10) !== d ||
-        d > r.trabalho.data ||
-        d < (antes.incidente || '2020-01-01')
+        d > divulgacao ||
+        d < (antes?.incidente || '2020-01-01')
       )
         return
       datas.add(d)
@@ -211,11 +246,15 @@ export function pistaPublica(url: string, data: string, titulo: string): Pista {
 export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | undefined {
   const texto = limpa(a.titulo + ' . ' + a.corpo)
   if (
+    !['Oficial', 'Imprensa'].includes(a.tipo) ||
     !a.data ||
     a.data > hoje ||
     a.data < '2020-01-01' ||
     !assunto.test(texto) ||
     duvida.test(texto) ||
+    /\b(?:portugal|portugues\w*)\b[^.!?;]{0,40}\bnao (?:foram|estao|ha|sofreu|foi)\b|\b(?:nao (?:afet\w+|abrange\w*|ating\w+)|sem impacto|exclui\w*)\b[^.!?;]{0,60}\b(?:portugal|portugues\w*)\b/.test(
+      texto,
+    ) ||
     a.titulo.includes('?')
   )
     return
@@ -227,13 +266,19 @@ export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | und
     return
   const oficial = a.tipo === 'Oficial'
   const coima = /\bcoimas?\b/.test(texto)
-  const inferida = entidade(a.titulo, texto, { nome: a.nome })
+  // Reutilizar o reconhecedor de marcas e de entidades públicas. A forma
+  // «empresa portuguesa X» também identifica a organização, se constar do título.
+  const inferida = entidade(
+    a.titulo,
+    texto.replace(/\b(empresa|companhia|operadora|seguradora|instituicao) portuguesa\b/g, 'portuguesa $1'),
+    { nome: a.nome },
+  )
   const ligadas = registos.filter((r) => r.id === a.ficha || r.trabalho.fontes.includes(a.url))
   const candidatas = registos.filter(
     (r) =>
       menciona(a.titulo, r.trabalho.entidade) ||
       (inferida && igual(r.trabalho.entidade, inferida[0])) ||
-      (oficial && menciona(a.corpo, r.trabalho.entidade)),
+      menciona(a.corpo, r.trabalho.entidade),
   )
   // Uma referência que mencione organizações distintas não permite atribuir os mesmos dados a todas.
   if (new Set([...ligadas, ...candidatas].map((r) => nomeBase(r.trabalho.entidade))).size > 1) return
@@ -265,12 +310,12 @@ export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | und
   const sancao = coima && r && oficial ? decisao(a, r, texto) : undefined
   if (coima && !sancao) return
   if (r && !sancao) {
-    if (!ligadas.length && !exatas.length) return
-    // Uma fonte oficial descoberta tarde pode ser anterior à validação.
-    // Exigir o episódio exato e nunca repor o conteúdo de uma fonte já revista.
-    const novaOficial = oficial && a.primeiraLeitura && !ligadas.length && exatas.length === 1
-    if (a.data < r.trabalho.data || (!novaOficial && !a.alterado && a.data < r.atualizada.slice(0, 10)))
-      return
+    if (!oficial && !ligadas.length && !inferida && !menciona(a.titulo, nome)) return
+    if (!ligadas.length && !exatas.length && !seguimentoRecente(a, r, texto, hoje)) return
+    // Uma fonte descoberta tarde pode ser anterior à validação. Para a
+    // imprensa, cruzar() exige ainda outra origem independente por facto.
+    const novaFonte = a.primeiraLeitura && !ligadas.length && exatas.length === 1
+    if (a.data < r.trabalho.data || (!novaFonte && !a.alterado && a.data < r.atualizada.slice(0, 10))) return
   }
   const frases = limpa(a.corpo)
     .split(/[.!?;\n]/)
@@ -282,12 +327,17 @@ export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | und
     )
   const anteriores = r ? limpa(r.trabalho.factos + ' ' + (r.trabalho.resposta ?? '')) : ''
   const resposta =
-    oficial && r && !sancao && !r.trabalho.emInvestigacao
+    (r || exposicao) && !sancao && !r?.trabalho.emInvestigacao
       ? medidas
-          .filter((m) => frases.some((t) => m.regra.test(t)) && !m.anterior.test(anteriores))
+          .filter(
+            (m) =>
+              !m.anterior.test(anteriores) &&
+              frases.some((t) => m.regra.test(t) && (oficial || menciona(t, nome))),
+          )
           .map((m) => m.texto)
       : []
-  const detecao = oficial && r && !sancao ? dataDetecao(frases, r) : undefined
+  const detecao =
+    oficial && (r || exposicao) && !sancao ? dataDetecao(frases, r?.trabalho.data ?? a.data, r) : undefined
   if (!sancao && !exposicao && !resposta.length && !detecao) return
   const afetados = frases
     .filter(
@@ -312,6 +362,7 @@ export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | und
     url: a.url,
     data: a.data,
     origem,
+    comunicado: /\bcomunicado\b/.test(texto),
     assinatura: resumo(identificadorLongo(a.corpo).slice(0, 420)),
     oficial,
     entidade: nome,
@@ -334,6 +385,7 @@ function suficiente(grupo: Prova[]) {
       grupo.some(
         (q) =>
           p.origem !== q.origem &&
+          !(p.comunicado && q.comunicado) &&
           p.assinatura !== q.assinatura &&
           dominio(p.url) !== dominio(q.url) &&
           Math.abs(Date.parse(p.data) - Date.parse(q.data)) <= 3 * dia,
@@ -341,32 +393,70 @@ function suficiente(grupo: Prova[]) {
     )
   )
 }
-export function cruzar(provas: Prova[], registos: Registo[], resultados: Resultado[]) {
+export function cruzar(
+  provas: Prova[],
+  registos: Registo[],
+  resultados: Resultado[],
+  semNovidade?: Set<string>,
+) {
   const revisoes: Revisao[] = []
+  const canais = new Map(resultados.map((r) => [r.id, r]))
   const grupos = Map.groupBy(provas, (p) => p.id ?? 'nova:' + nomeBase(p.entidade))
   for (const grupo of grupos.values()) {
     const ps = grupo.sort((a, b) => a.data.localeCompare(b.data))
     const p = ps[0]
-    const canal = resultados.find((r) => r.id === p.canal)!
+    const canal = canais.get(p.canal)
     const anterior = registos.find((r) => r.id === p.id)
-    if (p.id && !anterior) continue
+    const pista = (itens: Prova[] = ps) => {
+      for (const q of itens) {
+        const c = canais.get(q.canal)
+        if (!c || semNovidade?.has(q.url) || c.pistas?.some((x) => x.fonte === q.url)) continue
+        c.pistas ??= []
+        c.pistas.push(
+          pistaPublica(q.url, q.data, 'Confirmar a fonte e a ligação ao incidente de ' + q.entidade),
+        )
+      }
+    }
+    if (
+      !canal ||
+      (p.id &&
+        (!anterior?.publicada ||
+          anterior.trabalho.emInvestigacao ||
+          !['Publicada', 'Por validar'].includes(anterior.estado) ||
+          ps.some((q) => q.versao !== anterior.versao)))
+    ) {
+      pista()
+      continue
+    }
+    if (anterior) {
+      // Uma referência redundante não reabre a revisão. Uma categoria nova
+      // sem confirmação independente continua pendente, mesmo dentro do grupo.
+      const repetidas = ps.filter(
+        (q) =>
+          q.exposicao &&
+          !q.sancao &&
+          !q.detecao &&
+          !q.medidas.length &&
+          (anterior.trabalho.certeza === 'Exposição confirmada' ||
+            (!q.oficial && anterior.trabalho.certeza === 'Alcance em análise')) &&
+          q.dados.every((d) => anterior.trabalho.dados.some((v) => limpa(v) === limpa(d))),
+      )
+      for (const q of repetidas) semNovidade?.add(q.url)
+      if (repetidas.length === ps.length) continue
+    }
     const incidentes = ps.filter((x) => x.exposicao)
     const oficiais = incidentes.filter((x) => x.oficial)
     const itens = oficiais.length ? oficiais : incidentes
     const dados = [...new Set(itens.flatMap((x) => x.dados))].filter((d) =>
       suficiente(itens.filter((x) => x.dados.includes(d))),
     )
-    const medidas = [...new Set(ps.flatMap((x) => x.medidas))]
+    const medidas = [...new Set(ps.flatMap((x) => x.medidas))].filter((m) =>
+      suficiente(ps.filter((x) => x.medidas.includes(m))),
+    )
     const datas = new Set(ps.flatMap((x) => (x.detecao ? [x.detecao] : [])))
     const detecao = [...datas][0]
     const decisoes = ps.filter((x) => x.sancao)
     const sancao = decisoes.length === 1 ? decisoes[0].sancao : undefined
-    const pista = () => {
-      canal.pistas ??= []
-      canal.pistas.push(
-        pistaPublica(p.url, p.data, 'Confirmar a fonte e a ligação ao incidente de ' + p.entidade),
-      )
-    }
     if (
       datas.size > 1 ||
       decisoes.length > 1 ||
@@ -378,15 +468,19 @@ export function cruzar(provas: Prova[], registos: Registo[], resultados: Resulta
     if (anterior) {
       const novos = dados.filter((d) => !anterior.trabalho.dados.some((v) => limpa(v) === limpa(d)))
       const confirmar = oficiais.length > 0 && anterior.trabalho.certeza !== 'Exposição confirmada'
-      if (!novos.length && !confirmar && !sancao && !medidas.length && !detecao) continue
+      if (!novos.length && !confirmar && !sancao && !medidas.length && !detecao) {
+        pista()
+        continue
+      }
       const usadas = ps.filter(
         (q) =>
           q.sancao ||
           q.detecao ||
-          q.medidas.length ||
+          q.medidas.some((m) => medidas.includes(m)) ||
           (confirmar && q.oficial) ||
           novos.some((d) => q.dados.includes(d)),
       )
+      pista(ps.filter((q) => !usadas.includes(q)))
       if (
         new Set([...anterior.trabalho.fontes, ...usadas.map((q) => q.url)]).size > 8 ||
         (sancao &&
@@ -425,14 +519,19 @@ export function cruzar(provas: Prova[], registos: Registo[], resultados: Resulta
       entidade: p.entidade,
       setor: p.setor,
       data: p.data,
-      titulo: 'Incidente de segurança com exposição de dados pessoais',
+      titulo: 'Exposição de dados pessoais · ' + p.entidade,
+      ...(detecao && detecao <= p.data ? { detecao } : {}),
+      ...(medidas.length ? { resposta: medidas.join(' ') } : {}),
       dados: categorias,
       certeza: oficiais.length ? 'Exposição confirmada' : 'Alcance em análise',
       factos:
         (oficiais.length ? 'Uma comunicação oficial indica' : 'As fontes jornalísticas indicam') +
         ' que houve exposição de dados pessoais num incidente que envolve ' +
         p.entidade +
-        '.',
+        '.' +
+        (dados.length
+          ? ' As categorias identificadas incluem ' + new Intl.ListFormat('pt-PT').format(dados) + '.'
+          : ''),
       impacto: 'A informação disponível ainda não permite estabelecer o impacto em cada pessoa.',
       fontes: [...new Set(ps.map((q) => q.url))],
       ...orientacao(categorias, false, p.setor),

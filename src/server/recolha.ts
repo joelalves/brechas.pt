@@ -7,13 +7,14 @@ import { amostra } from '../../scripts/amostra.ts'
 import { identificador, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
 import { painel, publicarAutomaticamente } from './editorial.ts'
-import { guardarPistas, referencia } from './pistas.ts'
+import { concluirPistas, guardarPistas, idPublica, referencia, type TriagemPistas } from './pistas.ts'
 import { aplicar, guardarLeituras, type Ronda } from './ronda.ts'
 import { pistaPublica } from './provas.ts'
 import { fonteConsultada, porDominio, contar, type Dominio } from './ligacoes.ts'
 import { tipos, type Resultado } from './fontes.ts'
 
 export interface Relatorio {
+  triagemPistas?: TriagemPistas
   quando: string
   ia?: Ronda['ia']
   // Só em memória até à confirmação da escrita. O histórico e a API mantêm o resumo.
@@ -174,13 +175,18 @@ function chave(link: string) {
   if (externa) return externa.id
   const u = new URL(link)
   const id = u.hostname === 'www.rtp.pt' && u.pathname.match(/_([a-z]\d+)$/i)?.[1]
-  return u.hostname.replace(/^www\./, '') + (id ? '/' + id : u.pathname.replace(/\/+$/, ''))
+  const parametros = new URLSearchParams(
+    [...u.searchParams].filter(([k, v]) => /^(?:p|id|articleid)$/i.test(k) && /^\d+$/.test(v)),
+  )
+  parametros.sort()
+  return (
+    u.hostname.replace(/^www\./, '') +
+    (id ? '/' + id : u.pathname.replace(/\/+$/, '') + (parametros.size ? '?' + parametros.toString() : ''))
+  )
 }
 function proximas(a: Ficha, b: Ficha) {
-  return (
-    identificador(a.entidade) === identificador(b.entidade) &&
-    Math.abs(Date.parse(a.data) - Date.parse(b.data)) <= 30 * 86400000
-  )
+  const nome = (f: Ficha) => identificador(f.entidade).replace(/-portugal$/, '')
+  return nome(a) === nome(b) && Math.abs(Date.parse(a.data) - Date.parse(b.data)) <= 30 * 86400000
 }
 
 // Importação única por edição, sob a mesma transação da recolha ou da migração.
@@ -231,7 +237,7 @@ export function integrar(
   apenasPistas = false,
   contexto?: Ronda | Pick<Ronda, 'id'>,
 ): Relatorio {
-  const ronda = contexto && 'revisoes' in contexto ? contexto : undefined
+  const ronda = !apenasPistas && contexto && 'revisoes' in contexto ? contexto : undefined
   // Recalcular em cada tentativa. Um conflito no Blob não pode duplicar os contadores.
   const dominios = porDominio(resultados)
   const relatorio: Relatorio = {
@@ -258,6 +264,16 @@ export function integrar(
     repetidas: 0,
   }
   return transacao(db, () => {
+    // O editor pode ter arquivado uma pista enquanto o agente lia as fontes.
+    const plano = ronda?.triagem
+    const arquivadas = new Set<string>()
+    if (plano?.emLeitura.size && db.prepare("SELECT 1 FROM sqlite_master WHERE name='pistas'").get()) {
+      for (const p of db
+        .prepare('SELECT id FROM pistas WHERE arquivada=1 AND id IN (SELECT value FROM json_each(?))')
+        .all(JSON.stringify([...plano.emLeitura])))
+        arquivadas.add(String(p.id))
+    }
+    const cancelada = (url: string) => arquivadas.size > 0 && arquivadas.has(idPublica(url))
     const seq = Number(db.prepare('SELECT coalesce(max(seq),0) AS n FROM historico').get()!.n)
     // A migração também se aplica a bases já existentes no Blob.
     db.exec('CREATE TABLE IF NOT EXISTS recolhas (id INTEGER PRIMARY KEY, relatorio TEXT NOT NULL) STRICT')
@@ -288,6 +304,7 @@ export function integrar(
       for (const canal of resultados) {
         if (canal.falhou) continue
         for (const f of canal.selecionadas) {
+          if (f.fontes.some(cancelada)) continue
           validar(f)
           const urls = f.fontes.map(chave)
           const conhecida =
@@ -295,7 +312,12 @@ export function integrar(
           if (conhecida) {
             relatorio.repetidas++
             contar(dominios, 'repetidas', f.fontes)
-            for (const url of urls) inserir.run(url, conhecida)
+            // Uma coincidência de nome e mês não prova que o episódio é o mesmo.
+            // Nunca vincular esses URLs a um rascunho ou a uma ficha retirada.
+            if (plano) {
+              for (const url of f.fontes)
+                (canal.pistas ??= []).push(pistaPublica(url, f.data, 'Verificar correspondência editorial'))
+            } else for (const url of urls) inserir.run(url, conhecida)
             continue
           }
           const conjunto = novas.find(
@@ -323,7 +345,7 @@ export function integrar(
           const anterior = associada.get(chave(p.url))?.ficha
           return anterior && anterior !== rev.id
         })
-        if (!conflito && aplicar(db, rev, ronda)) {
+        if (!conflito && !rev.provas.some((p) => cancelada(p.url)) && aplicar(db, rev, ronda)) {
           relatorio.atualizadas!++
           contar(
             dominios,
@@ -348,15 +370,21 @@ export function integrar(
         }
       }
     }
-    relatorio.pistas = guardarPistas(db, resultados, (r, p) => {
-      // O agregador pode indicar um endereço que a aplicação nunca contactou.
-      const indice = r.movimentos?.find(
-        (m) => 'operacao' in m && m.operacao === 'indice' && m.estado === 'ok',
-      )
-      const host = indice?.dominio ?? (URL.canParse(p.fonte) ? new URL(p.fonte).hostname : '')
-      const d = dominios.get(host)
-      if (d) d.alteracoes.pistas++
-    })
+    relatorio.pistas = guardarPistas(
+      db,
+      resultados,
+      (r, p) => {
+        // O agregador pode indicar um endereço que a aplicação nunca contactou.
+        const indice = r.movimentos?.find(
+          (m) => 'operacao' in m && m.operacao === 'indice' && m.estado === 'ok',
+        )
+        const host = indice?.dominio ?? (URL.canParse(p.fonte) ? new URL(p.fonte).hostname : '')
+        const d = dominios.get(host)
+        if (d) d.alteracoes.pistas++
+      },
+      plano,
+    )
+    if (plano && ronda) relatorio.triagemPistas = concluirPistas(db, plano, ronda.id)
     const alteracoes = relerAlteracoes(db, seq, resultados, ronda)
     const publicadas = alteracoes.filter((a) => a.acao === 'criada').length
     const atualizadas = alteracoes.length - publicadas
