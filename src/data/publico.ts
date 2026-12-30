@@ -42,7 +42,7 @@ export function linhaPublica(f: Publicacao, base: string) {
     estado: f.emInvestigacao ? 'Em investigação' : f.automatica ? 'Por validar' : 'Validada',
     url: base + '/brecha/' + f.id,
     fontes: f.fontes,
-    revista: f.revista || '',
+    revista: f.automatica ? '' : f.revista || '',
     atribuicao: f.fontes.some((s) => s.startsWith('https://haveibeenpwned.com/'))
       ? 'Adaptado de Have I Been Pwned · CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/'
       : '',

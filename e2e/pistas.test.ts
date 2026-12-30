@@ -31,12 +31,12 @@ const hn = (id: number, title: string, url = 'https://example.net/', host = 'new
   '/item?id=' +
   id +
   '</comments></item>'
-test('catálogo do agente em simulação, com IDs únicos e endereços públicos', () => {
+test('catálogo de produção, com IDs únicos e endereços públicos', () => {
   const data = JSON.parse(readFileSync(new URL('../docs/brechas-pt-fontes.json', import.meta.url), 'utf8'))
   assert.equal(typeof data.execucao_automatica, 'boolean')
-  assert.equal(data.publicacao_automatica, false)
+  assert.equal(data.publicacao_automatica, true)
   assert.equal(data.periodicidade_horas, 1)
-  assert.equal(data.modo, 'SIMULACAO')
+  assert.equal(data.modo, 'APLICAR')
   const ids = new Set(),
     urls = new Set()
   for (const f of data.fontes) {
@@ -52,7 +52,7 @@ test('catálogo do agente em simulação, com IDs únicos e endereços públicos
     assert.ok(f.ativa === undefined || typeof f.ativa === 'boolean')
   }
 })
-test('uma fonte nova entra sem alterar o prompt nem os canais da recolha diária', () => {
+test('uma fonte nova entra sem alterar o prompt nem os adaptadores especializados', () => {
   assert.ok(fonteHoraria({ formato: 'Web' }))
   assert.ok(fonteHoraria({ formato: 'RSS', ativa: true }))
   assert.ok(!fonteHoraria({ formato: 'Manual', ativa: true }))

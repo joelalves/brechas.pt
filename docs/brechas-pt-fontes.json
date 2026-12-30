@@ -1,16 +1,16 @@
 {
   "projeto": "Brechas.pt",
-  "versao": 3,
-  "verificacao": "2026-12-29",
-  "modo": "SIMULACAO",
+  "versao": 4,
+  "verificacao": "2026-12-30",
+  "modo": "APLICAR",
   "execucao_automatica": true,
   "dias_recentes": 30,
   "indice": "https://brechas-pt.vercel.app/dados/registo.json",
   "acompanhamento": "https://brechas-pt.vercel.app/dados/acompanhamento.json",
   "canais": "https://brechas-pt.vercel.app/fontes",
   "criterios": "https://brechas-pt.vercel.app/criterios",
-  "notas": "O agente lê a versão de main no início de cada ronda. Para pausar uma fonte, define ativa como false. O formato Manual reserva a consulta à equipa. O campo configurada descreve a recolha diária do site, que tem regras próprias. A periodicidade e o início documentam o agendamento externo.",
-  "publicacao_automatica": false,
+  "notas": "O serviço de produção da Vercel usa o catálogo da revisão instalada. A pesquisa manual do ChatGPT permanece em simulação. O campo configurada indica os adaptadores especializados. As outras fontes Web e RSS ativas usam a triagem genérica. O formato Manual e as fontes inativas ficam de fora.",
+  "publicacao_automatica": true,
   "periodicidade_horas": 1,
   "inicio": "2026-12-30T07:00:00+00:00",
   "fuso": "Europe/Lisbon",
@@ -794,6 +794,18 @@
       "uso": "Contexto agregado com estimativas. Não o uses para confirmar incidentes ou somar casos ao registo.",
       "teste": "Página pública de estatísticas consultada. É distinta da página de notícias.",
       "ativa": false
+    },
+    {
+      "id": "F66",
+      "nome": "CNCS · Notícias",
+      "grupo": "Portugal",
+      "tipo": "Oficial",
+      "formato": "Web",
+      "configurada": false,
+      "url": "https://dyn.cncs.gov.pt/pt/noticias/",
+      "uso": "Comunicados nacionais e informações sobre incidentes. Um alerta genérico não demonstra uma fuga.",
+      "teste": "Página de notícias ligada pelo CERT.PT.",
+      "ativa": true
     }
   ]
 }

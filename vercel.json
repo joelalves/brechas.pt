@@ -2,7 +2,14 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "astro",
   "regions": ["cdg1"],
-  "crons": [{ "path": "/api/recolher", "schedule": "0 7 * * *" }],
+  "schedules": {
+    "recolha-editorial": {
+      "schedule": "0 * * * *",
+      "timezone": "Europe/Lisbon",
+      "path": "/api/recolher",
+      "requestMethod": "POST"
+    }
+  },
   "buildCommand": "npm run build:vercel",
   "installCommand": "npm ci"
 }

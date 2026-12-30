@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { normalizar } from '../data/busqueda.ts'
 import type { Base } from './db.ts'
 import type { Resultado } from './fontes.ts'
@@ -135,6 +136,7 @@ function identificadas(db: Base) {
   for (const row of rows) {
     const ref = referencia(String(row.value))
     if (ref) ids.add(ref.id)
+    else ids.add('pt-' + createHash('sha256').update(String(row.value)).digest('hex').slice(0, 32))
   }
   return ids
 }
@@ -157,7 +159,15 @@ export function guardarPistas(db: Base, resultados: Resultado[]) {
     if (r.falhou) continue
     for (const p of r.pistas ?? []) {
       if (ignorar.has(p.id)) continue
-      if (referencia(p.fonte)?.id !== p.id) continue
+      if (p.id.startsWith('pt-')) {
+        if (
+          !r.id ||
+          !URL.canParse(p.fonte) ||
+          new URL(p.fonte).protocol !== 'https:' ||
+          p.id !== 'pt-' + createHash('sha256').update(p.fonte).digest('hex').slice(0, 32)
+        )
+          continue
+      } else if (referencia(p.fonte)?.id !== p.id) continue
       novas += Number(inserir.run(p.id, p.titulo, p.data, p.fonte).changes)
     }
   }

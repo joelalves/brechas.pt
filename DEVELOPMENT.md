@@ -88,7 +88,7 @@ Para restaurar, para o serviço, preserva a base atual e os seus ficheiros auxil
 - `src/server/editorial.ts` mantém a ficha de trabalho separada da última versão pública. Cada alteração corre numa transação com controlo de versão e gera um evento com autor e data. O histórico regista decisões e motivos internos. Não há arquivo integral de textos anteriores.
 - `src/server/auth.ts` usa scrypt, sessões aleatórias com duração máxima de oito horas e revogação. `src/middleware.ts` verifica a origem dos formulários, a sessão e o token CSRF nas alterações autenticadas. O cookie é HttpOnly, SameSite Strict e Secure em HTTPS.
 - `scripts/amostra.ts` contém as seis notícias de exemplo e as respetivas fontes. A recolha pode publicar estas fichas enquanto estiverem intactas.
-- `src/server/fontes.ts` seleciona notícias de canais fixos. `src/server/recolha.ts` integra-as com deteção de duplicados e registo de resultados. A [recolha diária](docs/VERCEL.md#recolha-diária) é autenticada por um segredo exclusivo de produção.
+- `src/server/observacao.ts` lê os canais ativos e `src/server/provas.ts` cruza as provas. `src/server/recolha.ts` integra-as com deteção de duplicados e registo de resultados. A [recolha horária](docs/VERCEL.md#recolha-horária) é autenticada por um segredo exclusivo de produção.
 - `e2e/` usa a infraestrutura de testes do Node.js. Os testes usam bases em memória ou ficheiros temporários, com credenciais aleatórias. Não consultam serviços externos.
 
 O projeto não aloja dados de fugas, não recebe denúncias confidenciais e não envia emails. A verificação de exposição é externa e não requer uma chave de API.

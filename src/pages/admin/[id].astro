@@ -3,6 +3,7 @@ import Layout from '../../components/Layout.astro'
 import Noticia from '../../components/Noticia.astro'
 import Editor from '../../components/Editor.astro'
 import Icon from '../../components/Icon.astro'
+import { anteriores } from '../../server/ronda'
 import { pistasPendentes } from '../../server/pistas'
 import { alterar, criar, historico, obter } from '../../server/editorial'
 import { ErroEditorial, lerFicha, instante } from '../../data/registro'
@@ -48,6 +49,7 @@ if (form) {
     Astro.response.status = conflito ? 409 : 422
   }
 }
+const versoes = r ? anteriores(db,r.id) : new Map()
 const eventos = r ? historico(db, r.id) : []
 const link = '/admin/' + id
 const ultima = eventos[0]
@@ -169,6 +171,15 @@ const ultima = eventos[0]
               <li>
                 <b>{h.acao}</b> · {h.autor} · {instante(h.instante)} · v{h.versao}
                 {h.motivo && <p>{h.motivo}</p>}
+                {versoes.has(h.versao) && (
+                  <details>
+                    <summary>Consultar a versão anterior · {versoes.get(h.versao).estado}</summary>
+                    <p>{versoes.get(h.versao).ficha.factos}</p>
+                    <p>Dados · {versoes.get(h.versao).ficha.dados.join(', ')}</p>
+                    <p>Coima · {versoes.get(h.versao).ficha.sancao?.valor || 'Sem valor registado'}</p>
+                    <p>Fontes · {versoes.get(h.versao).ficha.fontes.join(' · ')}</p>
+                  </details>
+                )}
               </li>
             ))}
           </ol>

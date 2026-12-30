@@ -6,17 +6,20 @@ import { painel } from '../../server/editorial'
 import { estados, instante } from '../../data/registro'
 import { normalizar } from '../../data/busqueda'
 import { pistasPendentes } from '../../server/pistas'
-import { recolher } from '../../server/fontes'
+import { preparar } from '../../server/ronda'
+import { randomUUID } from 'node:crypto'
+import { permitido } from '../../server/observacao'
 import { integrar, relatorios } from '../../server/recolha'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
 if (Astro.locals.form?.get('acao') === 'recolher') {
   const log = Astro.locals.log
   log?.iniciarRecolha('manual')
-  const resultados = await recolher()
+  const ronda = await preparar(Astro.locals.db!, log?.id ?? randomUUID())
+  const { resultados } = ronda
   log?.contarFontes(resultados)
   log?.fase('integracao')
-  const relatorio = integrar(Astro.locals.db!, resultados, 'manual')
+  const relatorio = integrar(Astro.locals.db!, resultados, 'manual', false, ronda)
   log?.integracao(relatorio)
   return Astro.redirect('/admin#recolha', 303)
 }
@@ -58,8 +61,8 @@ const lista = todas.filter(
           <p class="fine muted">
             {Astro.locals.dev
               ? 'DEV · A recolha automática está desligada. As ações manuais afetam apenas esta cópia.'
-              : import.meta.env.BRECHAS_VERCEL && process.env.CRON_SECRET
-                ? 'Todos os dias entre as 07h00 e as 08h00 UTC.'
+              : import.meta.env.BRECHAS_VERCEL && (process.env.CRON_SECRET?.length ?? 0) >= 24 && permitido()
+                ? 'De hora a hora, com início nos primeiros 15 minutos de cada hora.'
                 : 'Execução manual disponível.'}{' '}
             As notícias ficam públicas com a indicação «Por validar». As pistas do RansomFeed e do Hacker News
             ficam privadas.
@@ -75,7 +78,7 @@ const lista = todas.filter(
       {ultima && (
         <>
           <p class="fine">
-            Última recolha {ultima.iniciativa} · {instante(ultima.quando)} · {ultima.publicadas} publicadas ·{' '}
+            Última recolha {ultima.iniciativa} · {instante(ultima.quando)} · {ultima.publicadas} publicadas · {ultima.atualizadas ?? 0} atualizadas ·{' '}
             {ultima.repetidas} referências repetidas ·{' '}
             {ultima.pistas === 1 ? '1 nova pista' : (ultima.pistas ?? 0) + ' novas pistas'}
             {ultima.historicas ? ' · ' + ultima.historicas + ' do arquivo' : ''}
@@ -95,8 +98,8 @@ const lista = todas.filter(
             <ul>
               {ultima.fontes.map((f) => (
                 <li>
-                  {f.nome} ·{' '}
-                  {f.falhou
+                  {f.nome} · {f.incompletas ? f.incompletas + ' artigos por verificar · ' : ''}{' '}
+                  {f.inalterada ? 'sem alterações' : f.falhou
                     ? 'indisponível'
                     : f.lidas +
                       (f.lidas === 1 ? ' entrada, ' : ' entradas, ') +
@@ -110,7 +113,7 @@ const lista = todas.filter(
             </ul>
             {anteriores.map((r) => (
               <p>
-                {instante(r.quando)} · {r.iniciativa} · {r.publicadas} publicadas ·{' '}
+                {instante(r.quando)} · {r.iniciativa} · {r.publicadas} publicadas · {r.atualizadas ?? 0} atualizadas ·{' '}
                 {r.fontes.filter((f) => f.falhou).length} fontes indisponíveis
               </p>
             ))}

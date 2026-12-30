@@ -42,14 +42,18 @@ export class LogPedido {
   private acao?: string
   private resultados?: number
   private ficheiro?: string
-  private iniciativa?: 'manual' | 'diaria'
+  private iniciativa?: 'manual' | 'diaria' | 'horaria'
   private fontes?: {
     total: number
     lidas: number
     selecionadas: number
-    falhas: { nome: string; motivo: string }[]
+    falhas: { nome: string; motivo: string; id?: string }[]
+    incompletas?: { id?: string; artigos: number }[]
   }
-  private balanco?: Pick<Relatorio, 'publicadas' | 'repetidas' | 'historicas' | 'iniciais' | 'pistas'>
+  private balanco?: Pick<
+    Relatorio,
+    'publicadas' | 'repetidas' | 'historicas' | 'iniciais' | 'pistas' | 'atualizadas' | 'pendentes'
+  >
 
   constructor(rota: string, metodo: string) {
     this.contexto = {
@@ -85,7 +89,7 @@ export class LogPedido {
     this.resultados = resultados
   }
 
-  iniciarRecolha(iniciativa: 'manual' | 'diaria') {
+  iniciarRecolha(iniciativa: 'manual' | 'diaria' | 'horaria') {
     this.iniciativa = iniciativa
     this.evento = 'recolha'
     this.etapa = 'fontes'
@@ -96,6 +100,7 @@ export class LogPedido {
     const falhas = lista
       .filter((f) => f.falhou)
       .map((f) => ({
+        id: f.id,
         nome: canais.find((c) => c.nome === f.nome)?.nome ?? 'outra',
         motivo: f.falha ?? 'indisponivel',
       }))
@@ -104,17 +109,25 @@ export class LogPedido {
       lidas: lista.reduce((n, f) => n + f.lidas, 0),
       selecionadas: lista.reduce((n, f) => n + f.selecionadas.length, 0),
       falhas,
+      incompletas: lista.some((f) => f.incompletas)
+        ? lista.filter((f) => f.incompletas).map((f) => ({ id: f.id, artigos: f.incompletas! }))
+        : undefined,
     }
   }
 
-  integracao({ publicadas, repetidas, historicas, iniciais, pistas }: Relatorio) {
-    this.balanco = { publicadas, repetidas, historicas, iniciais, pistas }
+  integracao({ publicadas, repetidas, historicas, iniciais, pistas, atualizadas, pendentes }: Relatorio) {
+    this.balanco = { publicadas, repetidas, historicas, iniciais, pistas, atualizadas, pendentes }
   }
 
   concluir(status: number) {
     const falhas = this.fontes?.falhas.length ?? 0
     const todas = falhas > 0 && falhas === this.fontes?.total
-    const nivel = status >= 500 || todas ? 'error' : status >= 400 || falhas ? 'warning' : 'info'
+    const nivel =
+      status >= 500 || todas
+        ? 'error'
+        : status >= 400 || falhas || this.fontes?.incompletas?.length
+          ? 'warning'
+          : 'info'
     emitir(nivel, {
       evento: this.evento,
       ...this.contexto,

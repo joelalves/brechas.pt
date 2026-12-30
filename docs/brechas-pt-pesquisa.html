@@ -40,7 +40,7 @@ dialog{background:white;max-width:min(880px,94%);width:94%;color:var(--ink);bord
 </svg><span>brechas<span>.pt</span></span></div><div class="inline"><a href="https://brechas-pt.vercel.app/criterios" target="_blank" rel="noreferrer">Critérios editoriais <svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M3 13 13 3M5 3h8v8"/></svg></a><span class="tag green dot">Simulação · Só leitura</span></div></div></header>
 <div class="frame">
 <section class="hero"><div><div class="kicker">Pesquisa editorial &nbsp; / &nbsp; Simulação</div><h1>Fontes e seguimento</h1><p>Prepara uma pesquisa sobre novos incidentes ou acompanha uma notícia que já foi validada. Escolhe as fontes e cola o prompt num agente com pesquisa na Web.</p></div>
-<div class="stats"><div><b id="total">—</b><span>Fontes e canais</span></div><div><b id="horarias">—</b><span>Ronda horária</span></div><div><b id="diarias">—</b><span>Recolha diária</span></div></div></section>
+<div class="stats"><div><b id="total">—</b><span>Fontes e canais</span></div><div><b id="horarias">—</b><span>Ronda horária</span></div><div><b id="diarias">—</b><span>Leitores específicos</span></div></div></section>
 <section class="panel carregar"><strong id="estado" role="status">Abre o prompt e o catálogo desta edição.</strong>
  <div class="quick"><button id="github">Ler do GitHub</button><button id="local">Abrir MD e JSON</button>
  <input id="ficheiros" type="file" accept=".md,.json" multiple hidden></div></section>
@@ -63,7 +63,7 @@ dialog{background:white;max-width:min(880px,94%);width:94%;color:var(--ink);bord
 <div id="rows"></div><div id="empty" hidden><p>Não há fontes para estes critérios.</p><button class="textbtn" id="reset">Limpar filtros</button></div>
 </section>
 </main>
-<footer class="foot">O agente usa o JSON da versão mais recente da main em cada ronda horária. A seleção nesta página é apenas para pesquisa manual. Para uma alteração permanente, <a href="https://github.com/joelalves/brechas.pt/edit/main/docs/brechas-pt-fontes.json" rel="noreferrer" target="_blank">edita as fontes no GitHub</a>.</footer>
+<footer class="foot">A Vercel usa o catálogo da versão instalada. A seleção nesta página é apenas para pesquisa manual. Para uma alteração permanente, <a href="https://github.com/joelalves/brechas.pt/edit/main/docs/brechas-pt-fontes.json" rel="noreferrer" target="_blank">edita as fontes no GitHub</a>.</footer>
 </div>
 <dialog id="modal" aria-labelledby="modalTitle"><div class="dochead"><div><h2 id="modalTitle">Prompt da ronda</h2><p id="scope">Simulação · 0 fontes</p></div><button id="close">Fechar</button></div>
 <textarea id="prompt" readonly aria-label="Prompt pronto a copiar" spellcheck="false"></textarea><div class="inline"><button class="action" id="copydialog">Copiar prompt</button><button id="select">Selecionar texto</button></div><p id="feedback" aria-live="polite"></p></dialog>
@@ -87,7 +87,7 @@ function iniciar({prompt,data},edicao){
    ids.add(f.id)
  }
  const fontes=data.fontes
- const filtros=[['todos','Todas',()=>true],['horarias','Horárias',horaria],['site','Diárias',f=>f.configurada],['rss','RSS e API',f=>['RSS','API'].includes(f.formato)],['oficial','Oficiais',f=>f.tipo==='Oficial'],['manual','Manuais',f=>f.formato==='Manual'],['pista','Pistas',f=>f.tipo==='Pista']]
+ const filtros=[['todos','Todas',()=>true],['horarias','Horárias',horaria],['site','Leitores específicos',f=>f.configurada],['rss','RSS e API',f=>['RSS','API'].includes(f.formato)],['oficial','Oficiais',f=>f.tipo==='Oficial'],['manual','Manuais',f=>f.formato==='Manual'],['pista','Pistas',f=>f.tipo==='Pista']]
  get('total').textContent=fontes.length
  get('horarias').textContent=fontes.filter(horaria).length
  get('diarias').textContent=fontes.filter(f=>f.configurada).length
@@ -100,7 +100,7 @@ function iniciar({prompt,data},edicao){
   const tag='<span class="tag '+(formato==='Manual'?'manual':'format')+'">'+esc(formato)+'</span>'
   const status=horaria(f)?'<span class="tag green">Horária</span>':formato==='Manual'?'':'<span class="tag manual">Pausada</span>'
   return '<article class="row"><input type="checkbox" checked id="'+id+'"><div><div class="label"><span class="serial">'+id+'</span><label for="'+id+'">'+esc(nome)+'</label>'+tag+status+'</div>'
-   +'<p>'+esc(uso)+'</p><details><summary>'+esc(tipo)+' · '+esc(grupo)+' · '+esc(new URL(url).hostname.replace(/^www\./,''))+'</summary><div>'+esc(teste)+' '+(configurada?'Integra a recolha diária.':'')+'<br><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(url)+'</a></div></details></div>'
+   +'<p>'+esc(uso)+'</p><details><summary>'+esc(tipo)+' · '+esc(grupo)+' · '+esc(new URL(url).hostname.replace(/^www\./,''))+'</summary><div>'+esc(teste)+' '+(configurada?'Usa um leitor específico.':'')+'<br><a href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">'+esc(url)+'</a></div></details></div>'
    +'<div class="links"><a class="open" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer" aria-label="Abrir '+esc(nome)+'">Abrir</a><button class="textbtn single" aria-label="Preparar pesquisa só em '+esc(nome)+'">Só esta fonte</button></div></article>'
  }).join('\n')
  imprimir(edicao)

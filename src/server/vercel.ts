@@ -1,8 +1,6 @@
 import { get, head, put, BlobPreconditionFailedError } from '@vercel/blob'
 import { armazenamentoDev, emDev, dominioDev } from './ambiente.ts'
 import { atualizarArquivo } from './recolha.ts'
-import { edicaoPontual } from './atualizacao-20261230.ts'
-import { edicao } from './arquivo.ts'
 import { abrir, type Base } from './db.ts'
 import { criar, publicadas } from './editorial.ts'
 import { sincronizarEditor } from './auth.ts'
@@ -59,7 +57,7 @@ async function obter(etag?: string) {
   return { statusCode: 200 as const, etag: item.blob.etag, dados }
 }
 
-export async function consultar(repetir = true): Promise<Publicacao[]> {
+export async function consultar(): Promise<Publicacao[]> {
   const { ficheiro } = destino()
   const anterior = cache?.ficheiro === ficheiro ? cache : undefined
   const atual = await obter(anterior?.etag)
@@ -71,22 +69,8 @@ export async function consultar(repetir = true): Promise<Publicacao[]> {
   const db = abrir(':memory:')
   try {
     db.deserialize(atual.dados)
-    if (!emDev(process.env)) {
-      const antes = Number(db.prepare('SELECT total_changes() AS n').get()!.n)
-      atualizarArquivo(db)
-      // Uma edição já aplicada não volta a escrever. Apenas a migração do
-      // código publicado pode gravar; pedidos públicos não fornecem conteúdo.
-      if (edicao === edicaoPontual && Number(db.prepare('SELECT total_changes() AS n').get()!.n) !== antes) {
-        try {
-          await guardar(db, atual)
-          console.info(JSON.stringify({ evento: 'lote editorial 2026-12-30 persistido', ambiente: 'production' }))
-          return publicadas(db)
-        } catch (e) {
-          if (e instanceof Conflito && repetir) return consultar(false)
-          throw e
-        }
-      }
-    }
+    // A consulta pública não inicia migrações no armazenamento nem publica notícias.
+    if (!emDev(process.env)) atualizarArquivo(db)
     db.exec('PRAGMA query_only=ON')
     const fichas = publicadas(db)
     cache = { ficheiro, etag: atual.etag, fichas }
@@ -147,7 +131,7 @@ export const abrirEdicao = (segredo: string) => abrirEscrita(segredo)
 export const abrirRecolha = () => abrirEscrita()
 async function abrirEscrita(segredo?: string) {
   const atual = await obter()
-  if (atual?.statusCode === 304) throw new Indisponivel()
+  if (atual?.statusCode === 304 || (!atual && segredo === undefined)) throw new Indisponivel()
   const db = abrir(':memory:')
   try {
     if (atual) db.deserialize(atual.dados)

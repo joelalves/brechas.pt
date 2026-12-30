@@ -66,7 +66,7 @@ const processar = defineMiddleware(async (ctx, next) => {
     return new Response(null, { status: 204, headers: { Allow: 'POST, OPTIONS' } })
   if (
     !['GET', 'HEAD'].includes(request.method) &&
-    !(post && (admin || caminho === '/mcp' || caminho === '/api/aviso'))
+    !(post && (admin || caminho === '/api/recolher' || caminho === '/mcp' || caminho === '/api/aviso'))
   )
     return negar(405, 'Método inválido.')
 

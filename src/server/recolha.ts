@@ -5,12 +5,27 @@ import { identificador, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
 import { painel, publicarAutomaticamente } from './editorial.ts'
 import { guardarPistas, referencia } from './pistas.ts'
+import { aplicar, guardarLeituras, type Ronda } from './ronda.ts'
+import { pistaPublica } from './provas.ts'
 import type { Resultado } from './fontes.ts'
 
 export interface Relatorio {
   quando: string
-  iniciativa: 'manual' | 'diária'
-  fontes: { nome: string; lidas: number; selecionadas: number; pistas?: number; falhou: boolean }[]
+  iniciativa: 'manual' | 'diária' | 'horária'
+  hora?: string
+  ronda?: string
+  atualizadas?: number
+  pendentes?: number
+  fontes: {
+    nome: string
+    lidas: number
+    selecionadas: number
+    pistas?: number
+    falhou: boolean
+    incompletas?: number
+    inalterada?: boolean
+    id?: string
+  }[]
   pistas?: number
   publicadas: number
   iniciais: number
@@ -59,7 +74,7 @@ function importarArquivo(db: Base) {
 }
 
 // Bases da versão anterior já passaram pela primeira recolha. Numa leitura da
-// Vercel a migração é preparada na cópia em memória. A edição pontual de 30/12 pode ser persistida com o ETag.
+// Vercel a migração é preparada na cópia em memória. Só uma operação de escrita autenticada persiste o resultado.
 export function atualizarArquivo(db: Base) {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='origens'").get()) return 0
   return transacao(db, () => importarArquivo(db))
@@ -78,11 +93,16 @@ export function integrar(
   resultados: Resultado[],
   iniciativa: Relatorio['iniciativa'],
   apenasPistas = false,
+  ronda?: Ronda,
 ): Relatorio {
   const relatorio: Relatorio = {
     quando: new Date().toISOString(),
     iniciativa,
-    fontes: resultados.map(({ nome, lidas, selecionadas, falhou, pistas }) => ({
+    ...(ronda ? { hora: ronda.hora, ronda: ronda.id, atualizadas: 0, pendentes: 0 } : {}),
+    fontes: resultados.map(({ nome, lidas, selecionadas, falhou, pistas, incompletas, id, inalterada }) => ({
+      id,
+      incompletas,
+      inalterada,
       nome,
       lidas,
       selecionadas: selecionadas.length,
@@ -147,7 +167,31 @@ export function integrar(
         relatorio.publicadas++
       }
     }
+    if (ronda) {
+      guardarLeituras(db, ronda)
+      for (const rev of ronda.revisoes) {
+        const associada = db.prepare('SELECT ficha FROM origens WHERE chave=?')
+        const conflito = rev.provas.some((p) => {
+          const anterior = associada.get(chave(p.url))?.ficha
+          return anterior && anterior !== rev.id
+        })
+        if (!conflito && aplicar(db, rev, ronda)) {
+          relatorio.atualizadas!++
+          for (const p of rev.provas)
+            db.prepare('INSERT OR IGNORE INTO origens(chave,ficha) VALUES (?,?)').run(chave(p.url), rev.id)
+        } else {
+          relatorio.pendentes!++
+          const p = rev.provas[0]
+          const canal = resultados.find((r) => r.id === p.canal)
+          if (canal)
+            (canal.pistas ??= []).push(
+              pistaPublica(p.url, p.data, 'Rever atualização pendente · ' + p.entidade),
+            )
+        }
+      }
+    }
     relatorio.pistas = guardarPistas(db, resultados)
+    if (relatorio.fontes.every((f) => f.falhou)) delete relatorio.hora
     db.prepare('INSERT INTO recolhas(relatorio) VALUES(?)').run(JSON.stringify(relatorio))
     db.exec('DELETE FROM recolhas WHERE id NOT IN (SELECT id FROM recolhas ORDER BY id DESC LIMIT 30)')
     return relatorio

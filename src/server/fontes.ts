@@ -4,7 +4,7 @@ import { canaisPistas, analisarPistas, type GrupoPistas, type Pista } from './pi
 import { normalizar } from '../data/busqueda.ts'
 import { hoje, fecha, validar, type Ficha } from '../data/registro.ts'
 
-// Só estes endereços são consultados. Nunca se seguem os links dos artigos.
+// Adaptadores de feeds conhecidos. A consulta de artigos é limitada em observacao.ts.
 export const canais = [
   { nome: 'RTP País', url: 'https://www.rtp.pt/noticias/rss/pais', prefixo: '/noticias/pais/' },
   { nome: 'RTP Economia', url: 'https://www.rtp.pt/noticias/rss/economia', prefixo: '/noticias/economia/' },
@@ -29,8 +29,8 @@ export const canais = [
 ] as const
 type Canal = (typeof canais)[number]
 type Item = { comments: string; title: string; link: string; description: string; pubDate: string }
-type Falha = 'rede' | 'tempo_limite' | 'tamanho' | 'formato' | `http_${number}`
-class FalhaResposta extends Error {
+export type Falha = 'rede' | 'tempo_limite' | 'tamanho' | 'formato' | `http_${number}`
+export class FalhaResposta extends Error {
   motivo: Falha
   constructor(motivo: Falha) {
     super(motivo)
@@ -38,6 +38,9 @@ class FalhaResposta extends Error {
   }
 }
 export interface Resultado {
+  id?: string
+  inalterada?: boolean
+  incompletas?: number
   nome: string
   lidas: number
   selecionadas: Ficha[]
@@ -47,14 +50,22 @@ export interface Resultado {
   estrangeiras?: string[]
 }
 
-async function descarregar(canal: Canal) {
-  const max = canal.prefixo ? 1_000_000 : 3_000_000
-  const resposta = await fetch(canal.url, {
-    headers: { 'User-Agent': 'BrechasPT/1.0 (+https://brechas-pt.vercel.app/criterios)' },
-    signal: AbortSignal.timeout(10_000),
+export async function descarregar(url: string, max: number, signal: AbortSignal, etag?: string) {
+  const resposta = await fetch(url, {
+    headers: {
+      'User-Agent': 'BrechasPT/1.0 (+https://brechas-pt.vercel.app/criterios)',
+      ...(etag ? { 'If-None-Match': etag } : {}),
+    },
+    signal,
     redirect: 'error',
     cache: 'no-store',
   })
+  if (etag && resposta.status === 304) return null
+  const formato = resposta.headers.get('content-type')?.split(';')[0]
+  if (formato && !/^(?:text\/(?:html|plain|xml)|application\/(?:[a-z0-9.+-]*xml|json))$/i.test(formato)) {
+    await resposta.body?.cancel()
+    throw new FalhaResposta('formato')
+  }
   if (!resposta.ok || !resposta.body || Number(resposta.headers.get('content-length')) > max) {
     await resposta.body?.cancel()
     throw new FalhaResposta(!resposta.ok ? `http_${resposta.status}` : !resposta.body ? 'formato' : 'tamanho')
@@ -72,10 +83,11 @@ async function descarregar(canal: Canal) {
     }
     blocos.push(value)
   }
-  return Buffer.concat(blocos).toString('utf8')
+  const tag = resposta.headers.get('etag')
+  return { texto: Buffer.concat(blocos).toString('utf8'), etag: tag && tag.length < 250 ? tag : undefined }
 }
 
-function rss(xml: string, limite = 250) {
+export function rss(xml: string, limite = 250) {
   if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw Error('RSS com declaração externa')
   const p = sax.parser(true)
   const lista: Item[] = []
@@ -136,13 +148,15 @@ const locais: [RegExp, string, string][] = [
   [/\bsesaram\b/, 'SESARAM', 'Saúde'],
   [/\buniversidade de aveiro\b/, 'Universidade de Aveiro', 'Educação'],
   [/\badene\b/, 'ADENE', 'Energia'],
+  [/\brepsol portugal\b/, 'Repsol Portugal', 'Energia'],
+  [/\bvorwerk portugal\b/, 'Vorwerk Portugal', 'Retalho'],
   [/\bcinel\b/, 'CINEL', 'Educação'],
   [/\bimpresa\b/, 'Impresa', 'Comunicação social'],
   [/\bcontinente online\b/, 'Continente Online', 'Retalho'],
   [/\bsonae\b/, 'Sonae', 'Retalho'],
   [/\binfraestruturas de portugal\b/, 'Infraestruturas de Portugal', 'Transportes'],
 ]
-function entidade(titulo: string, texto: string, canal: Canal) {
+export function entidade(titulo: string, texto: string, canal: { nome: string }) {
   const t = normalizar(titulo)
   const conhecidas = locais.filter(([padrao]) => padrao.test(t))
   if (conhecidas.length > 1) return
@@ -183,7 +197,7 @@ function entidade(titulo: string, texto: string, canal: Canal) {
   }
 }
 
-function orientacao(dados: string[], fornecedor: boolean, setor: string) {
+export function orientacao(dados: string[], fornecedor: boolean, setor: string) {
   const cred = dados.includes('Palavra-passe')
   const financeiro = setor === 'Finanças' || dados.includes('IBAN') || dados.includes('Conta bancária')
   const id = dados.some((x) => ['NIF', 'Cartão de Cidadão', 'Documento de identificação'].includes(x))
@@ -231,12 +245,15 @@ function orientacao(dados: string[], fornecedor: boolean, setor: string) {
             : 'Médio',
   }
 }
-const tipos: [RegExp, string][] = [
+export const tipos: [RegExp, string][] = [
   [/\b(?:emails?|e-mails?|correio eletronico)\b/, 'Email'],
   [/\b(?:telefones?|telemovel|telemoveis|telefonicos?)\b/, 'Telefone'],
   [/\b(?:moradas?|enderecos postais)\b/, 'Morada'],
   [/\b(?:nif|numeros? de contribuinte)\b/, 'NIF'],
   [/\b(?:cartao|cartoes) (?:de |do )cidadao\b/, 'Cartão de Cidadão'],
+  [/\bfiliacao\b/, 'Filiação'],
+  [/\bniss\b/, 'NISS'],
+  [/\bdatas? de nascimento\b/, 'Data de nascimento'],
   [/\bnomes?\b(?! de utilizador)/, 'Nome'],
   [/\b(?:iban|ibans)\b/, 'IBAN'],
   [/\b(?:palavras?[ -]passe|passwords?)\b/, 'Palavra-passe'],
@@ -451,9 +468,13 @@ export async function recolher(grupo?: GrupoPistas): Promise<Resultado[]> {
       .map(async (c) => {
         let falha: Falha = 'rede'
         try {
-          const corpo = await descarregar(c)
+          const corpo = await descarregar(
+            c.url,
+            c.prefixo ? 1_000_000 : 3_000_000,
+            AbortSignal.timeout(10_000),
+          )
           falha = 'formato'
-          return analisar(c, corpo)
+          return analisar(c, corpo!.texto)
         } catch (e) {
           if (e instanceof FalhaResposta) falha = e.motivo
           else if (e instanceof DOMException && e.name === 'TimeoutError') falha = 'tempo_limite'
