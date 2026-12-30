@@ -372,9 +372,9 @@ test('função Astro da Vercel', async (t) => {
         )
         const resumo = ultimo(realizado)
         assert.equal(resumo.iniciativa, 'horaria')
-        assert.equal(resumo.blob.get_200, 4) // reserva, preparação, integração, confirmação
+        assert.equal(resumo.blob.get_200, 2) // reserva e confirmação independente
         assert.equal(resumo.blob.gravacoes, 2)
-        assert.equal(resumo.blob.escrita_304, 2)
+        assert.equal(resumo.blob.escrita_304, 1)
         assert.equal(resumo.blob.cache_304, 0)
         assert.equal(resumo.blob.tamanho_bytes, tamanho())
         assert.equal(resumo.nivel, 'warning')
@@ -412,6 +412,8 @@ test('função Astro da Vercel', async (t) => {
         const manual = await pedido('/admin', { acao: 'recolher' })
         assert.equal(manual.status, 303)
         assert.equal(ultimo(manual).iniciativa, 'manual')
+        assert.equal(ultimo(manual).blob.get_200, 3) // sessão editorial, reserva e confirmação
+        assert.equal(ultimo(manual).blob.gravacoes, 2)
         assert.equal(ultimo(manual).publicadas, 0)
         assert.equal(ultimo(manual).atualizadas, 0)
         assert.ok(ligacoes(manual).some((l) => l.operacao === 'seguimento' && l.iniciativa === 'manual'))
@@ -720,6 +722,8 @@ test('função Astro da Vercel', async (t) => {
           const descarga = !m.partilhadas && !cache
           assert.deepEqual(m, {
             tamanho_bytes: tamanho(),
+            limite_bytes: 8 * 1024 * 1024,
+            ocupacao_pct: Math.floor((tamanho() * 10000) / (8 * 1024 * 1024)) / 100,
             get_200: Number(descarga),
             cache_304: Number(!m.partilhadas && cache),
             escrita_304: 0,

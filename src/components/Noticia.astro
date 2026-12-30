@@ -1,4 +1,5 @@
 ---
+import Favoritos from './Favoritos.astro'
 import { dominio, fecha, contexto, identificador, type Ficha } from '../data/registro'
 import { categoriaDe } from '../data/categorias'
 import Direitos from './Direitos.astro'
@@ -228,6 +229,7 @@ const passos = (texto: string) =>
     </aside>
   </div>
 </article>
+<Favoritos />
 <style>
   .ultima-novidade {
     margin-top: 20px;

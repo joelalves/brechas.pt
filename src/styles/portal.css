@@ -428,6 +428,9 @@ summary::-webkit-details-marker {
   white-space: nowrap;
   border: 0;
 }
+.marca-entidade {
+  display: contents;
+}
 .logo {
   object-fit: contain;
   background: white;
@@ -730,6 +733,11 @@ summary::-webkit-details-marker {
   }
   .lateral {
     order: 2;
+  }
+  /* No HTML progressivo o gráfico chega antes da lista, mas fica abaixo dela.
+     Aguardar o fim do registo evita mostrá-lo por instantes no lugar das notícias. */
+  .capa:not(:has(> .registo > .rodape-lista)) .lateral {
+    visibility: hidden;
   }
   .lateral .grafico svg {
     max-height: 230px;
@@ -1062,8 +1070,7 @@ html[data-tema='escuro'] {
   line-height: 1.55;
   margin-top: 18px;
 }
-.entre small,
-.pormenor {
+.entre small {
   color: var(--muted);
   font-size: 14px;
 }

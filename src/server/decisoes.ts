@@ -51,6 +51,9 @@ const decisoes = new Map<string, Sancao>([
   ],
 ])
 
+// As fichas anteriores à introdução do campo sancao também contam para a deduplicação.
+export const idsComDecisao = Object.freeze([...decisoes.keys()])
+
 // Mantém as versões já guardadas na base e respeita a remoção explícita no backoffice (null).
 export function comDecisao(id: string, f: Ficha): Ficha {
   const s = decisoes.get(id)

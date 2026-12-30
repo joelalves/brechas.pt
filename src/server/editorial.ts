@@ -1,7 +1,7 @@
 import { normalizar } from '../data/busqueda.ts'
 import { paginacao } from '../data/paginacao.ts'
-import { comDecisao } from './decisoes.ts'
-import { chaveProcesso } from '../data/sancoes.ts'
+import { comDecisao, idsComDecisao } from './decisoes.ts'
+import { chaveProcesso, type Sancao } from '../data/sancoes.ts'
 import { randomUUID } from 'node:crypto'
 import { transacao, type Base } from './db.ts'
 import {
@@ -40,7 +40,7 @@ export function painel(db: Base) {
   return db.prepare(`SELECT ${campos} FROM fichas ${ordem}`).all().map(ler)
 }
 
-// O agente precisa do painel completo. A vista paginada só abre as fichas apresentadas.
+// A vista paginada só abre as fichas apresentadas.
 export function paginaPainel(db: Base, params: URLSearchParams) {
   const estado = params.get('estado') || ''
   const q = (params.get('q') || '').trim().slice(0, 100)
@@ -97,6 +97,22 @@ export function publicadas(db: Base): Publicacao[] {
       ...(r.revista ? { revista: String(r.revista) } : {}),
     }))
 }
+// A validação editorial compara versões públicas. O agente deve também
+// evitar colisões com processos incluídos em rascunhos e retiradas.
+export function fichaComProcesso(db: Base, id: string, sancao: Sancao, origem: 'visivel' | 'trabalho') {
+  const coluna = origem === 'visivel' ? 'visivel' : 'trabalho'
+  const ordem = origem === 'visivel' ? "ORDER BY json_extract(visivel,'$.data') DESC, publicada DESC" : ''
+  const consulta = db.prepare(`SELECT id,${coluna} AS ficha FROM fichas
+    WHERE id<>? AND ${coluna} IS NOT NULL
+    AND (json_type(${coluna},'$.sancao')='object' OR id IN (SELECT value FROM json_each(?)))
+    ${ordem}`)
+  const chave = chaveProcesso(sancao)
+  for (const r of consulta.iterate(id, JSON.stringify(idsComDecisao))) {
+    const f = comDecisao(String(r.id), JSON.parse(String(r.ficha)))
+    if (f.sancao && chaveProcesso(f.sancao) === chave) return f
+  }
+}
+
 function anotar(db: Base, id: string, v: number, autor: string, data: string, acao: string, motivo = '') {
   db.prepare('INSERT INTO historico(ficha,versao,autor,instante,acao,motivo) VALUES (?,?,?,?,?,?)').run(
     id,
@@ -123,7 +139,7 @@ export function criar(db: Base, f: Ficha, autor: string) {
 }
 // Só o importador pode usar esta via. Não é uma ação aceite no formulário editorial.
 // A transação da recolha inclui ainda a deduplicação e o registo da execução.
-export function publicarAutomaticamente(db: Base, f: Ficha, original?: Registo, edicao?: string) {
+export function publicarAutomaticamente(db: Base, f: Ficha, original?: Pick<Registo, 'id'>, edicao?: string) {
   validar(f)
   const data = edicao ?? new Date().toISOString()
   const id = original?.id ?? identificador(f.entidade) + '-' + (edicao ? f.data : randomUUID().slice(0, 8))
@@ -192,8 +208,7 @@ export function alterar(db: Base, id: string, versao: number, autor: string, d: 
     if (!ficha) throw new ErroEditorial('Não foi possível ler a notícia.')
     validar(ficha, ['rever', 'aprovar', 'publicar', 'validar', 'corrigir'].includes(d.acao))
     if (ficha.sancao && ['publicar', 'validar', 'corrigir'].includes(d.acao)) {
-      const chave = chaveProcesso(ficha.sancao)
-      const outra = publicadas(db).find((f) => f.id !== id && f.sancao && chaveProcesso(f.sancao) === chave)
+      const outra = fichaComProcesso(db, id, ficha.sancao, 'visivel')
       if (outra)
         throw new ErroEditorial(
           'O processo já consta da ficha de ' + outra.entidade + '. Atualiza a decisão na ficha de origem.',

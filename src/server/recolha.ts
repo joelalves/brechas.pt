@@ -6,10 +6,13 @@ import { aplicarRevisoes } from './atualizacao-20261230.ts'
 import { amostra } from '../../scripts/amostra.ts'
 import { identificador, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
-import { painel, publicarAutomaticamente } from './editorial.ts'
+import { comDecisao } from './decisoes.ts'
+import { publicarAutomaticamente } from './editorial.ts'
 import { concluirPistas, guardarPistas, idPublica, referencia, type TriagemPistas } from './pistas.ts'
+import { consumoSeguro } from './inteligencia.ts'
 import { aplicar, guardarLeituras, type Ronda } from './ronda.ts'
 import { pistaPublica } from './provas.ts'
+import { medirFontes, type MedicaoFonte } from './saude-fontes.ts'
 import { fonteConsultada, porDominio, contar, type Dominio } from './ligacoes.ts'
 import { tipos, type Resultado } from './fontes.ts'
 
@@ -22,6 +25,7 @@ export interface Relatorio {
   iniciativa: 'manual' | 'diária' | 'horária'
   hora?: string
   dominios?: Dominio[]
+  medicoes?: MedicaoFonte[]
   ronda?: string
   atualizadas?: number
   pendentes?: number
@@ -153,7 +157,7 @@ function relerAlteracoes(db: Base, seq: number, resultados: Resultado[], ronda?:
 }
 
 // Nunca propagar respostas do modelo, identificadores do fornecedor ou mensagens de erro.
-function resumoIA(ia: NonNullable<Relatorio['ia']>) {
+export function resumoIA(ia: NonNullable<Relatorio['ia']>) {
   const contador = (n: number) => (Number.isSafeInteger(n) && n >= 0 ? n : 0)
   return {
     modelo: ia.modelo === 'openai/gpt-5.4-nano' ? ia.modelo : 'outro',
@@ -186,10 +190,33 @@ function chave(link: string) {
   parametros.sort()
   return caminho + (parametros.size ? '?' + parametros.toString() : '')
 }
+const nomeBase = (nome: string) => identificador(nome).replace(/-portugal$/, '')
+const trintaDias = 30 * 86400000
 function proximas(a: Ficha, b: Ficha) {
-  const nome = (f: Ficha) => identificador(f.entidade).replace(/-portugal$/, '')
-  return nome(a) === nome(b) && Math.abs(Date.parse(a.data) - Date.parse(b.data)) <= 30 * 86400000
+  return (
+    nomeBase(a.entidade) === nomeBase(b.entidade) &&
+    Math.abs(Date.parse(a.data) - Date.parse(b.data)) <= trintaDias
+  )
 }
+
+// Uma ronda sem candidatos só precisa das origens. Construir este índice uma
+// vez, à primeira fonte desconhecida, com a mesma preferência pela ficha mais recente.
+function porEntidade(db: Base) {
+  const grupos = new Map<string, { id: string; data: number }[]>()
+  const consulta = db.prepare(`SELECT id, json_extract(trabalho,'$.entidade') AS entidade,
+    json_extract(trabalho,'$.data') AS data FROM fichas ORDER BY atualizada DESC,rowid DESC`)
+  for (const linha of consulta.iterate()) {
+    const nome = nomeBase(String(linha.entidade))
+    const grupo = grupos.get(nome) ?? []
+    grupo.push({ id: String(linha.id), data: Date.parse(String(linha.data)) })
+    grupos.set(nome, grupo)
+  }
+  return (f: Ficha) => {
+    const data = Date.parse(f.data)
+    return grupos.get(nomeBase(f.entidade))?.find((r) => Math.abs(r.data - data) <= trintaDias)?.id
+  }
+}
+const iniciais = new Map(amostra.map((f) => [JSON.stringify(f), f]))
 
 // O índice só vive dentro da transação. Conserva a primeira associação, mesmo se
 // uma edição retirar o URL, e torna as novas chaves visíveis na própria ronda.
@@ -263,7 +290,7 @@ export function integrar(
     quando: new Date().toISOString(),
     iniciativa,
     ...(contexto ? { ronda: contexto.id } : {}),
-    ...(ronda?.ia ? { ia: resumoIA(ronda.ia) } : {}),
+    ...(ronda?.ia ? { ia: { ...resumoIA(ronda.ia), ...consumoSeguro(ronda.ia) } } : {}),
     ...(ronda ? { hora: ronda.hora, atualizadas: 0, pendentes: 0 } : {}),
     fontes: resultados
       .filter(fonteConsultada)
@@ -302,20 +329,24 @@ export function integrar(
       const origens = indiceOrigens(db)
       relatorio.historicas = importarArquivo(db, origens)
       relatorio.publicadas += relatorio.historicas
-      const existentes = painel(db)
-      for (const r of existentes) {
-        for (const url of r.trabalho.fontes) origens.associar(chave(url), r.id)
+      const existentes = db
+        .prepare(
+          `SELECT id, trabalho->'$.fontes' AS fontes,
+        CASE WHEN versao=1 AND estado='Rascunho' THEN trabalho END AS rascunho
+        FROM fichas ORDER BY atualizada DESC,rowid DESC`,
+        )
+        .all()
+      for (const linha of existentes) {
+        const id = String(linha.id)
+        for (const url of JSON.parse(String(linha.fontes))) origens.associar(chave(url), id)
         // Apenas as seis fichas fornecidas pelo projeto, com texto e autoria originais.
-        if (
-          r.versao === 1 &&
-          r.estado === 'Rascunho' &&
-          amostra.some((f) => JSON.stringify(f) === JSON.stringify(r.trabalho)) &&
-          publicarAutomaticamente(db, r.trabalho, r)
-        ) {
+        const inicial = linha.rascunho && iniciais.get(String(linha.rascunho))
+        if (inicial && publicarAutomaticamente(db, comDecisao(id, inicial), { id })) {
           relatorio.iniciais++
           relatorio.publicadas++
         }
       }
+      let proxima: ReturnType<typeof porEntidade> | undefined
       const novas: Ficha[] = []
       for (const canal of resultados) {
         if (canal.falhou) continue
@@ -323,8 +354,7 @@ export function integrar(
           if (f.fontes.some(cancelada)) continue
           validar(f)
           const urls = f.fontes.map(chave)
-          const conhecida =
-            urls.map(origens.obter).find(Boolean) ?? existentes.find((a) => proximas(a.trabalho, f))?.id
+          const conhecida = urls.map(origens.obter).find(Boolean) ?? (proxima ??= porEntidade(db))(f)
           if (conhecida) {
             relatorio.repetidas++
             contar(dominios, 'repetidas', f.fontes)
@@ -407,7 +437,8 @@ export function integrar(
     if (atualizadas) relatorio.atualizadas = atualizadas
     Object.defineProperty(relatorio, 'alteracoes', { value: alteracoes })
     if (relatorio.fontes.every((f) => f.falhou)) delete relatorio.hora
-    db.prepare('INSERT INTO recolhas(relatorio) VALUES(?)').run(JSON.stringify(relatorio))
+    const medicoes = medirFontes(resultados)
+    db.prepare('INSERT INTO recolhas(relatorio) VALUES(?)').run(JSON.stringify({ ...relatorio, medicoes }))
     db.exec('DELETE FROM recolhas WHERE id NOT IN (SELECT id FROM recolhas ORDER BY id DESC LIMIT 30)')
     return relatorio
   })

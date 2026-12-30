@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
-import { chaveProcesso } from '../data/sancoes.ts'
+import { comDecisao } from './decisoes.ts'
 import { contexto, ErroEditorial, fecha, hoje, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
-import { obter, painel, publicadas, type Registo } from './editorial.ts'
+import { obter, fichaComProcesso, type Registo } from './editorial.ts'
 import { endereco, fontesAtivas, observar, type Leitura, type Espera } from './observacao.ts'
 import { enriquecer, resumo, type Revisao } from './provas.ts'
 import { filaPistas } from './pistas.ts'
@@ -22,6 +22,38 @@ export function concluida(db: Base, hora: string) {
     !!db.prepare("SELECT 1 FROM recolhas WHERE json_extract(relatorio,'$.hora')=? LIMIT 1").get(hora)
   )
 }
+// A versão pública é a única origem dos dados para o leitor. O SQLite compara
+// as serializações habituais sem transportar o rascunho ou consultar o histórico.
+// Em versões antigas, com chaves noutra ordem, mantém-se a comparação estrutural.
+export function paraAcompanhamento(db: Base) {
+  const linhas = db.prepare(`SELECT id,versao,estado,publicada,atualizada,visivel,
+    CASE WHEN visivel=trabalho OR json_remove(visivel,'$.automatica')=trabalho
+      THEN NULL ELSE trabalho END AS comparar
+    FROM fichas WHERE estado IN ('Publicada','Por validar') AND publicada IS NOT NULL AND visivel IS NOT NULL
+    ORDER BY atualizada DESC,rowid DESC`)
+  const registos: Registo[] = []
+  for (const linha of linhas.iterate()) {
+    if (!linha.publicada) continue
+    const id = String(linha.id)
+    const { automatica, ...publica } = JSON.parse(String(linha.visivel)) as Ficha & { automatica?: boolean }
+    const trabalho = comDecisao(id, publica)
+    if (
+      linha.comparar !== null &&
+      !isDeepStrictEqual(trabalho, comDecisao(id, JSON.parse(String(linha.comparar))))
+    )
+      continue
+    registos.push({
+      id,
+      versao: Number(linha.versao),
+      estado: linha.estado as Registo['estado'],
+      publicada: String(linha.publicada),
+      atualizada: String(linha.atualizada),
+      trabalho,
+    })
+  }
+  return registos
+}
+
 export async function preparar(db: Base, id: string, hora?: string, oidc?: string): Promise<Ronda> {
   const inicio = new Date().toISOString()
   const cache = new Map<string, Leitura>()
@@ -31,15 +63,7 @@ export async function preparar(db: Base, id: string, hora?: string, oidc?: strin
       cache.set(l.chave, l)
     }
   }
-  // Uma edição privada não pode fornecer nomes, URLs ou texto ao leitor.
-  const abertas = painel(db).filter((r) => !!r.publicada && ['Publicada', 'Por validar'].includes(r.estado))
-  const visiveis = new Map(publicadas(db).map((f) => [f.id, f]))
-  const registos = abertas.filter((r) => {
-    const f = visiveis.get(r.id)
-    if (!f) return false
-    const { id, publicada, revista, automatica, ...publica } = f
-    return isDeepStrictEqual(r.trabalho, publica)
-  })
+  const registos = paraAcompanhamento(db)
   const fila: Espera[] = existe(db, 'fila_agente')
     ? JSON.parse(String(db.prepare('SELECT dados FROM fila_agente WHERE id=1').get()?.dados ?? '[]'))
     : []
@@ -130,7 +154,10 @@ export function completarRecolha(db: Base, id: string, autor: string, form: URLS
       (f) => ['Oficial', 'Imprensa'].includes(f.tipo) && endereco(fonte, f.url) === fonte,
     )
     const f = r.trabalho
-    if (!canal || painel(db).some((x) => x.trabalho.fontes.includes(fonte)))
+    if (
+      !canal ||
+      db.prepare("SELECT 1 FROM fichas,json_each(trabalho,'$.fontes') WHERE value=? LIMIT 1").get(fonte)
+    )
       throw new ErroEditorial('Indica uma nova fonte pública do catálogo editorial ativo.')
     const factos = campo('factos')
     if (form.get('conferido') !== 'sim' || !factos || f.factos.includes(factos))
@@ -180,16 +207,7 @@ export function aplicar(db: Base, rev: Revisao, ronda: Ronda) {
   if (!atual?.visivel) return false
   const { automatica, ...visivel } = JSON.parse(String(atual.visivel))
   if (!isDeepStrictEqual(visivel, JSON.parse(String(atual.trabalho)))) return false
-  if (
-    rev.sancao &&
-    painel(db).some(
-      (x) =>
-        x.id !== rev.id &&
-        x.trabalho.sancao &&
-        chaveProcesso(x.trabalho.sancao) === chaveProcesso(rev.sancao!),
-    )
-  )
-    return false
+  if (rev.sancao && fichaComProcesso(db, rev.id, rev.sancao, 'trabalho')) return false
   const agora = new Date().toISOString()
   const dia = new Date(agora).toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
   const campos = [

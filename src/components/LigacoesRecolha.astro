@@ -1,4 +1,5 @@
 ---
+import { saudeFontes } from '../server/saude-fontes'
 import { instante } from '../data/registro'
 import type { Relatorio } from '../server/recolha'
 import type { Dominio } from '../server/ligacoes'
@@ -8,6 +9,13 @@ interface Props {
 }
 const rondas = Astro.props.rondas.filter((r) => r.dominios?.length)
 const quando = Astro.url.searchParams.get('ronda')
+const modo = Astro.url.searchParams.get('saude')
+const medir = modo === 'fontes' || modo === 'dominios'
+const historico = medir ? saudeFontes(rondas, modo) : []
+const taxa = medir
+  ? new Intl.NumberFormat('pt-PT', { style: 'percent', maximumFractionDigits: 1 })
+  : undefined
+
 const atual = rondas.find((r) => r.quando === quando) ?? rondas[0]
 const dominios = (atual?.dominios ?? []).toSorted(
   (a, b) => Number(!!b.falhas) - Number(!!a.falhas) || a.dominio.localeCompare(b.dominio, 'pt'),
@@ -105,6 +113,60 @@ const atividade = ({ alteracoes: a, cache, adiados }: Dominio) =>
       <p class="fine muted">
         Identificador nos logs da Vercel · <code>{atual.ronda}</code>
       </p>
+    )}
+  </details>
+)}
+
+{rondas.length > 0 && (
+  <details id="saude" open={medir}>
+    <summary>Disponibilidade e tempo médio de resposta</summary>
+    <div class="botoes">
+      <a href="/admin?saude=dominios#saude" aria-current={modo === 'dominios' ? 'page' : undefined}>
+        Por domínio
+      </a>
+      <a href="/admin?saude=fontes#saude" aria-current={modo === 'fontes' ? 'page' : undefined}>
+        Por fonte
+      </a>
+    </div>
+    {medir && (
+      <>
+        <p class="fine muted">
+          {rondas.length === 1
+            ? 'Uma recolha com ligações registadas.'
+            : 'Últimas ' + rondas.length + ' recolhas com ligações registadas.'}{' '}
+          A taxa inclui as respostas 304 e exclui a cache local e os adiamentos. O tempo inclui descarga e
+          análise de cada pedido.{' '}
+          {modo === 'fontes' && 'Os dados por fonte começam na primeira ronda com medições individuais.'}
+        </p>
+        {historico.length ? (
+          <div class="tabela" tabindex="0" role="region" aria-label="Histórico de disponibilidade">
+            <table>
+              <thead>
+                <tr>
+                  <th>{modo === 'fontes' ? 'Fonte' : 'Domínio'}</th>
+                  <th>Pedidos</th>
+                  <th>Falhas</th>
+                  <th>Sucesso</th>
+                  <th>Tempo médio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {historico.map((d) => (
+                  <tr>
+                    <th scope="row">{d.nome}</th>
+                    <td>{d.pedidos}</td>
+                    <td>{d.falhas}</td>
+                    <td>{taxa?.format(d.sucesso)}</td>
+                    <td>{d.media} ms</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p>Ainda não há medições para esta vista.</p>
+        )}
+      </>
     )}
   </details>
 )}

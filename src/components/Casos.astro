@@ -7,7 +7,7 @@ const { lista, acompanhamento } = Astro.props as { lista: Publicacao[]; acompanh
 ---
 
 <div class="casos">
-  {lista.map((f) => (
+  {lista.map((f, i) => (
     <a
       href={'/brecha/' + f.id}
       class="case-link"
@@ -15,7 +15,7 @@ const { lista, acompanhamento } = Astro.props as { lista: Publicacao[]; acompanh
       data-risco={acompanhamento ? f.risco : undefined}
       data-dados={acompanhamento ? JSON.stringify(f.dados) : undefined}
     >
-      <Entidade nome={f.entidade} logo={f.logotipo} />
+      <Entidade nome={f.entidade} logo={f.logotipo} diferir={i >= 4 || acompanhamento} />
       <span>
         <small>
           {f.entidade} · {fecha(f.data, true)} {f.automatica && <b class="auto">Por validar</b>}

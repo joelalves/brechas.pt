@@ -4,7 +4,7 @@ import Noticia from '../../components/Noticia.astro'
 import Editor from '../../components/Editor.astro'
 import Icon from '../../components/Icon.astro'
 import { anteriores, completarRecolha } from '../../server/ronda'
-import { pistasPendentes } from '../../server/pistas'
+import { obterPista } from '../../server/pistas'
 import { alterar, criar, historico, obter } from '../../server/editorial'
 import { contexto, ErroEditorial, lerFicha, instante } from '../../data/registro'
 const s = Astro.locals.sessao
@@ -20,7 +20,7 @@ const editar = nova || Astro.url.searchParams.has('editar') || envio
 const ficha = envio ? lerFicha(form!) : (r?.trabalho ?? lerFicha(new URLSearchParams()))
 const pista =
   nova && !form && Astro.url.searchParams.has('pista')
-    ? pistasPendentes(db).find((p) => p.id === Astro.url.searchParams.get('pista'))
+    ? obterPista(db, Astro.url.searchParams.get('pista')!)
     : undefined
 if (pista) {
   ficha.fontes = [pista.fonte]
@@ -53,7 +53,7 @@ if (form) {
     Astro.response.status = conflito ? 409 : 422
   }
 }
-const versoes = r ? anteriores(db,r.id) : new Map()
+const versoes = r ? anteriores(db, r.id) : new Map()
 const eventos = r ? historico(db, r.id) : []
 const link = '/admin/' + id
 const ultima = eventos[0]

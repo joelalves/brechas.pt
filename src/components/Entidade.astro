@@ -1,4 +1,5 @@
 ---
+import { logotipo } from '../data/logotipos'
 import { identificador } from '../data/registro'
 const { nome, logo, diferir } = Astro.props as { nome: string; logo?: string; diferir?: boolean }
 const id = identificador(nome)
@@ -13,32 +14,7 @@ const mapa: Record<string, string> = {
   ctt: 'ctt',
   'tap-air-portugal': 'TAP',
 }
-// Um logótipo escolhido pela redação tem prioridade sobre a correspondência exata.
-const marcas: Record<string, string> = {
-  abanca: 'abanca',
-  appian: 'appian',
-  edelvives: 'edelvives',
-  funko: 'funko',
-  olin: 'olin',
-  'real-valladolid': 'valladolid',
-  avantio: 'avantio',
-  'banco-big': 'bancobig',
-  coral: 'coral',
-  'credito-y-caucion': 'creditoycaucion',
-  linktree: 'linktree',
-  metricool: 'metricool',
-  'suomalainen-kirjakauppa': 'suomalainen',
-  'timon-hotel': 'timonhotel',
-  gofit: 'gofit',
-  'energia-viva': 'energiaviva',
-  'rua-abogados': 'ruaabogados',
-  intelier: 'intelier',
-  sercotel: 'sercotel',
-  wonderbox: 'wonderbox',
-  'ilustre-colegio-de-la-abogacia-de-madrid': 'icam',
-  'ilustre-colegio-de-abogados-de-valencia': 'icav',
-}
-const ficheiro = logo || (Object.hasOwn(marcas, id) ? '/logos/' + marcas[id] + '.png' : '')
+const { imagem, webp } = logotipo(id, logo)
 const letras =
   (Object.hasOwn(mapa, id) ? mapa[id] : '') ||
   nome
@@ -49,15 +25,18 @@ const letras =
     .toUpperCase()
 ---
 
-{ficheiro ? (
-  <img
-    src={ficheiro}
-    class="ent-symbol logo"
-    width="36"
-    height="36"
-    alt=""
-    loading={diferir ? 'lazy' : undefined}
-  />
+{imagem ? (
+  <picture class="marca-entidade">
+    {webp && <source type="image/webp" srcset={webp} />}
+    <img
+      src={imagem}
+      class="ent-symbol logo"
+      width="36"
+      height="36"
+      alt=""
+      loading={diferir ? 'lazy' : undefined}
+    />
+  </picture>
 ) : (
   <span class={'ent-symbol e-' + id} aria-hidden="true">
     {letras}

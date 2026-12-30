@@ -65,34 +65,38 @@ function verificar(db: Base, relatorio: Relatorio) {
   }
 }
 
-async function ler<T>(local: Base | undefined, acao: (db: Base) => Promise<T> | T, log?: LogPedido) {
-  if (local) return acao(local)
-  const leitura = await abrirRecolha(log)
-  try {
-    return await acao(leitura.db)
-  } finally {
-    leitura.db.close()
+// A imagem e o ETag da reserva confirmada pertencem exclusivamente a esta ronda.
+// Outra edição durante a leitura das fontes invalida o PUT condicional. Só se
+// repete a aplicação das decisões sobre a cópia nova, sem consultar fontes ou IA.
+function sessao(local?: Base, log?: LogPedido) {
+  let edicao: Awaited<ReturnType<typeof abrirRecolha>> | undefined
+  function fechar() {
+    edicao?.db.close()
+    edicao = undefined
   }
-}
-
-// Repetir apenas a operação sobre a imagem privada em memória em caso de conflito de ETag.
-// A consulta das fontes é executada uma única vez, fora deste ciclo.
-async function imagem<T>(local: Base | undefined, acao: (db: Base) => T, log?: LogPedido, limpeza = false) {
-  if (local) return acao(local)
-  for (let tentativa = 0; ; tentativa++) {
-    if (!limpeza) log?.fase('leitura')
-    const edicao = await abrirRecolha(log)
-    try {
-      const resultado = acao(edicao.db)
-      if (!limpeza) log?.fase('escrita')
-      await edicao.confirmar()
-      return resultado
-    } catch (e) {
-      if (!(e instanceof Conflito) || tentativa) throw e
-    } finally {
-      edicao.db.close()
+  async function copia() {
+    return (edicao ??= await abrirRecolha(log))
+  }
+  async function abrir() {
+    return local ?? (await copia()).db
+  }
+  async function gravar<T>(acao: (db: Base) => T, limpeza = false) {
+    if (local) return acao(local)
+    for (let tentativa = 0; ; tentativa++) {
+      if (!limpeza) log?.fase('leitura')
+      try {
+        const atual = await copia()
+        const resultado = acao(atual.db)
+        if (!limpeza) log?.fase('escrita')
+        await atual.confirmar()
+        return resultado
+      } catch (e) {
+        fechar()
+        if (!(e instanceof Conflito) || tentativa) throw e
+      }
     }
   }
+  return { abrir, gravar, fechar }
 }
 
 function identidade() {
@@ -109,46 +113,44 @@ export async function executarRecolha(log?: LogPedido, hora?: string, local?: Ba
     return 'pausa' as const
   }
   const id = log?.id ?? randomUUID()
-  const ignorar = await imagem(local, (db) => reservar(db, id, hora), log)
-  if (ignorar) {
-    log?.ignorarRecolha(ignorar === 'em curso' ? 'em_curso' : 'ja_concluida')
-    return ignorar
-  }
-  let gravada = false
+  const imagem = sessao(local, log)
+  let reservada = false
   try {
+    const ignorar = await imagem.gravar((db) => reservar(db, id, hora))
+    if (ignorar) {
+      log?.ignorarRecolha(ignorar === 'em curso' ? 'em_curso' : 'ja_concluida')
+      return ignorar
+    }
+    reservada = true
     log?.fase('leitura')
-    const ronda = await ler(
-      local,
-      (db) => {
-        exigirReserva(db, id)
-        log?.iniciarRecolha(iniciativa)
-        return preparar(db, id, hora, identidade())
-      },
-      log,
-    )
+    const db = await imagem.abrir()
+    exigirReserva(db, id)
+    log?.iniciarRecolha(iniciativa)
+    const ronda = await preparar(db, id, hora, identidade())
     log?.contarFontes(ronda.resultados)
-    const relatorio = await imagem(
-      local,
-      (db) => {
-        log?.fase('integracao')
-        exigirReserva(db, id)
-        // Integrar pode acrescentar pistas. Não as duplicar ao repetir uma escrita.
-        const resultados = ronda.resultados.map((canal) => ({ ...canal, pistas: canal.pistas?.slice() }))
-        const r = integrar(db, resultados, hora ? 'horária' : 'manual', false, ronda)
-        // No Blob, a mesma escrita condicional guarda o resultado e liberta a reserva.
-        if (!libertar(db, id)) throw new Conflito()
-        return r
-      },
-      log,
-    )
-    gravada = true
-    await ler(local, (db) => verificar(db, relatorio), log)
+    const relatorio = await imagem.gravar((atual) => {
+      log?.fase('integracao')
+      exigirReserva(atual, id)
+      // Integrar pode acrescentar pistas. Não as duplicar ao repetir uma escrita.
+      const resultados = ronda.resultados.map((canal) => ({ ...canal, pistas: canal.pistas?.slice() }))
+      const r = integrar(atual, resultados, hora ? 'horária' : 'manual', false, ronda)
+      if (!libertar(atual, id)) throw new Conflito()
+      return r
+    })
+    reservada = false
+    // A confirmação exige sempre nova leitura independente do armazenamento.
+    imagem.fechar()
+    log?.fase('leitura')
+    verificar(await imagem.abrir(), relatorio)
     log?.integracao(relatorio)
     if (relatorio.fontes.every((f) => f.falhou)) log?.fase('fontes')
     return relatorio
   } finally {
-    // Contabilizar também a limpeza sem substituir a fase da falha original.
-    // Se o armazenamento falhar também na limpeza, o prazo limita o bloqueio.
-    if (!gravada) await imagem(local, (db) => libertar(db, id), log, true).catch(() => {})
+    imagem.fechar()
+    // A limpeza usa uma imagem nova e preserva a fase original da falha.
+    if (reservada) {
+      await imagem.gravar((db) => libertar(db, id), true).catch(() => {})
+      imagem.fechar()
+    }
   }
 }

@@ -5,11 +5,13 @@ import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
 import Paginas from '../../components/Paginas.astro'
 import { paginaPainel } from '../../server/editorial'
+import { tamanhoBase } from '../../server/db'
+import { capacidadeBlob } from '../../server/limite-blob'
 import { estados, instante } from '../../data/registro'
-import { pistasPendentes } from '../../server/pistas'
+import { contarPistas } from '../../server/pistas'
 import { executarRecolha } from '../../server/execucao'
 import { permitido } from '../../server/observacao'
-import { relatorios } from '../../server/recolha'
+import { relatorios, type Relatorio } from '../../server/recolha'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
 if (Astro.locals.form?.get('acao') === 'recolher') {
@@ -23,8 +25,25 @@ if (Astro.locals.form?.get('acao') === 'recolher') {
   return Astro.redirect('/admin#recolha', 303)
 }
 const [ultima, ...anteriores] = relatorios(Astro.locals.db!)
+const bytes = tamanhoBase(Astro.locals.db!)
+const capacidade = capacidadeBlob(bytes)
+const avisos = {
+  aviso_60: 'Acompanhar o crescimento.',
+  analisar_75: 'Rever a evolução do arquivo e a retenção de dados.',
+  preparar_migracao_85: 'Preparar a migração da base de dados.',
+  critico_95: 'Capacidade crítica. As próximas gravações podem falhar.',
+  limite_excedido: 'A imagem excede o limite de gravação.',
+}
 const triagem = ultima?.triagemPistas
 const quantidade = (n: number, forma: string) => n + ' ' + forma + (n === 1 ? '' : 's')
+function consumo(ia: Relatorio['ia']) {
+  if (!ia) return ''
+  return (
+    (ia.tokensEntrada === undefined ? '' : ' · ' + ia.tokensEntrada + ' tokens de entrada') +
+    (ia.tokensCache === undefined ? '' : ' (' + ia.tokensCache + ' em cache)') +
+    (ia.tokensSaida === undefined ? '' : ' · ' + ia.tokensSaida + ' tokens de saída')
+  )
+}
 const pendentes = 'Por validar'
 const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals.db!, Astro.url.searchParams)
 ---
@@ -42,12 +61,17 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
       </a>
     </div>
     <div class="botoes">
-      <a href="/admin/pistas">Pistas por verificar ({pistasPendentes(Astro.locals.db!).length})</a>
+      <a href="/admin/pistas">Pistas por verificar ({contarPistas(Astro.locals.db!)})</a>
       <a href="/admin/avisos">
         <Icon name="candado" size={16} /> Comunicações confidenciais
       </a>
       <a href="/estatisticas">Consultar estatísticas</a>
     </div>
+    <p class:list={['fine', capacidade.alerta ? 'erro' : 'muted']} role="status">
+      Base de dados · {(bytes / 1048576).toLocaleString('pt-PT', { maximumFractionDigits: 2 })} MiB de{' '}
+      {capacidade.limite_bytes / 1048576} MiB · {capacidade.ocupacao_pct.toLocaleString('pt-PT')}%
+      {capacidade.alerta && ' · ' + avisos[capacidade.alerta]}
+    </p>
     <section class="box coleta" id="recolha" aria-label="Recolha automática">
       <div class="between">
         <div>
@@ -87,6 +111,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
             <p class="fine muted">
               Análise editorial · {ultima.ia.modelo} · {ultima.ia.analisados} artigos analisados ·{' '}
               {ultima.ia.pendentes} por analisar · {ultima.ia.pedidos} pedidos
+              {consumo(ultima.ia)}
               {ultima.ia.pendentes > 0 && ' · ' + ultima.ia.estado.replaceAll('_', ' ')}
             </p>
           )}
@@ -131,6 +156,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
               <p>
                 {instante(r.quando)} · {r.iniciativa} · {r.publicadas} publicadas · {r.atualizadas ?? 0}{' '}
                 atualizadas · {r.fontes.filter((f) => f.falhou).length} fontes indisponíveis
+                {consumo(r.ia)}
                 {r.triagemPistas &&
                   ' · ' +
                     (r.triagemPistas.arquivadas === 1

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { Resultado } from './fontes.ts'
 import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { fonteConsultada, porDominio, type Dominio } from './ligacoes.ts'
+import { capacidadeBlob } from './limite-blob.ts'
 import type { Relatorio } from './recolha.ts'
 
 type Motivo = 'pausa' | 'fora_do_horario' | 'ja_concluida' | 'em_curso'
@@ -58,6 +59,7 @@ function contagensPistas(triagem: Relatorio['triagemPistas']) {
 function metricasBlob() {
   return {
     tamanho_bytes: 0,
+    recusado_bytes: undefined as number | undefined,
     get_200: 0,
     cache_304: 0,
     escrita_304: 0,
@@ -120,9 +122,13 @@ export class LogPedido {
   }
 
   // Tamanho da última versão observada. Uma revalidação ou partilha não transfere o corpo.
-  blob(operacao: 'leitura' | 'cache' | 'validacao' | 'partilha' | 'gravacao', tamanho: number) {
+  blob(operacao: 'leitura' | 'cache' | 'validacao' | 'partilha' | 'gravacao' | 'limite', tamanho: number) {
     if (!Number.isSafeInteger(tamanho) || tamanho <= 0) return
     const m = (this.armazenamento ??= metricasBlob())
+    if (operacao === 'limite') {
+      m.recusado_bytes = tamanho
+      return
+    }
     m.tamanho_bytes = tamanho
     if (operacao === 'leitura') {
       m.get_200++
@@ -294,7 +300,11 @@ export class LogPedido {
       this.ia?.pendentes ||
       (this.ia && !['sem_novidades', 'concluida'].includes(this.ia.estado))
     )
-    const nivel = status >= 500 || todas ? 'error' : status >= 400 || parcial ? 'warning' : 'info'
+    const m = this.armazenamento
+    const capacidade = m && capacidadeBlob(m.recusado_bytes ?? m.tamanho_bytes)
+    // Um aviso na operação de escrita ou recolha, sem gerar alertas a cada visita pública.
+    const aviso = capacidade?.alerta && (this.iniciativa || m?.gravacoes || m?.recusado_bytes)
+    const nivel = status >= 500 || todas ? 'error' : status >= 400 || parcial || aviso ? 'warning' : 'info'
     // A recolha só comunica o balanço depois de reler a versão gravada.
     const gravada = !!this.balanco && (status < 400 || (status === 503 && todas && this.etapa === 'fontes'))
     if (gravada) {
@@ -328,7 +338,7 @@ export class LogPedido {
       ficheiro: this.ficheiro,
       acao: this.acao,
       resultados: this.resultados,
-      blob: this.armazenamento,
+      blob: m && { ...m, ...capacidade },
       iniciativa: this.iniciativa,
       fontes: this.fontes,
       ligacoes: this.dominios?.reduce(

@@ -128,3 +128,7 @@ Quando existe uma operação de armazenamento medida, a linha final do pedido in
 Os contadores medem operações lógicas da aplicação e excluem cabeçalhos e tráfego interno do SDK. Para estimar a proporção de revalidações públicas que evitaram a descarga, considerar apenas pedidos de leitura pública que consultaram o Blob e dividir a soma de `cache_304` pela soma de `get_200` e `cache_304`. Excluir pedidos de edição e recolha. O bloco contém apenas números.
 
 Consultar o [ensaio local da fase 2](docs/DESEMPENHO-FASE-2.md) para os cenários, limites e testes de regressão.
+
+O [balanço das fases 2 e 3](docs/DESEMPENHO-FASES-2-3.md) inclui os ensaios de concorrência, o arquivo reversível de pistas, os recursos do navegador e um roteiro para testar em Preview. No bloco `blob`, `ocupacao_pct` mede a ocupação em relação a `limite_bytes`. O campo opcional `alerta` indica o limiar atingido. Se a operação for recusada por tamanho, consultar também `recusado_bytes`.
+
+O build gera os WebP a partir dos PNG locais indicados em `src/data/logotipos.ts`. Para acrescentar um logótipo, guardar o original em `public/logos`, atualizar o mapa e executar `npm test`. O serviço de imagem em tempo de execução está em modo de passagem direta. Se forem necessárias transformações de imagens dinâmicas no futuro, rever esta configuração.

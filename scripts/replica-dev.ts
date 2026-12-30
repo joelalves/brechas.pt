@@ -4,7 +4,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { parse, type ElementNode, type DocumentNode } from 'ultrahtml'
 import { querySelectorAll } from 'ultrahtml/selector'
 import { decodeHTML } from 'entities'
-import { abrir, transacao } from '../src/server/db.ts'
+import { LIMITE_BLOB } from '../src/server/limite-blob.ts'
+import { abrir, transacao, indexarPainel } from '../src/server/db.ts'
 import { publicadas } from '../src/server/editorial.ts'
 import { linhaPublica } from '../src/data/publico.ts'
 import { validar, type Ficha } from '../src/data/registro.ts'
@@ -230,8 +231,9 @@ export async function replicar(obter = ler) {
       copia.filter((f) => !!f.emInvestigacao === investigacao).map((f) => linhaPublica(f, origem))
     comparar(exportar(false), registo)
     comparar(exportar(true), pendentes)
+    indexarPainel(db)
     const dados = Buffer.from(db.serialize())
-    ok(dados.byteLength <= 8 * 1024 * 1024)
+    ok(dados.byteLength <= LIMITE_BLOB)
     return { dados, registo: registo.length, acompanhamento: pendentes.length }
   } finally {
     db.close()

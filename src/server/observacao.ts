@@ -347,7 +347,7 @@ export async function observar(
     manual?: boolean
     fila?: Espera[]
     ia?: { token?: string }
-    pistas?: { pendentes: PistaPendente[]; arquivadas: Set<string> }
+    pistas?: { pendentes: PistaPendente[]; arquivadas: Set<string> | ((ids: string[]) => Set<string>) }
   } = {},
 ) {
   const inicio = performance.now()
@@ -486,12 +486,23 @@ export async function observar(
     semNovidade: new Map(),
   }
   const filaEditorial = new Set<string>()
+  let arquivadas: Set<string> | undefined
   if (opcoes.pistas) {
     // O mesmo URL pode estar no índice, no backoffice e na fila de retoma.
     // Preferir os metadados atuais e fazer no máximo uma leitura por URL.
     const novas = resultados.flatMap((r) => (r.pistas ?? []).map((p) => ({ ...p, canal: r.id })))
-    for (const p of [...opcoes.pistas.pendentes, ...novas]) {
-      if (opcoes.pistas.arquivadas.has(p.id)) continue
+    const pistas = [...opcoes.pistas.pendentes, ...novas]
+    const arquivo = opcoes.pistas.arquivadas
+    arquivadas =
+      typeof arquivo === 'function'
+        ? arquivo([
+            ...pistas.map((p) => p.id),
+            ...[...candidatos.keys()].map(idPublica),
+            ...(opcoes.fila ?? []).map((r) => idPublica(r.url)),
+          ])
+        : arquivo
+    for (const p of pistas) {
+      if (arquivadas.has(p.id)) continue
       const l = retomarPista(p, fontes, hoje)
       if (!l) continue
       triagem.emLeitura.add(p.id)
@@ -593,7 +604,7 @@ export async function observar(
   for (const l of candidatos.values()) {
     // Uma pista arquivada à mão não volta pela fila de retoma. As fontes
     // das notícias públicas continuam elegíveis para correções posteriores.
-    if (opcoes.pistas?.arquivadas.has(idPublica(l.url)) && !ligacoesAtuais.has(l.url)) continue
+    if (arquivadas?.has(idPublica(l.url)) && !ligacoesAtuais.has(l.url)) continue
     const anterior = anteriores.get(chave(l))
     if (
       anterior?.dia === hoje &&

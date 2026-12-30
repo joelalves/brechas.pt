@@ -87,7 +87,7 @@ const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1'
           <span>Casos</span>
         )}
       </div>
-      {resultado.slice((atual - 1) * 15, atual * 15).map((f) => (
+      {resultado.slice((atual - 1) * 15, atual * 15).map((f, i) => (
         <a
           class="linha entry"
           href={vista === 'brechas' ? '/brecha/' + f.id : '/entidade/' + identificador(f.entidade)}
@@ -96,7 +96,7 @@ const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1'
         >
           <time datetime={f.data}>{fecha(f.data, true)}</time>
           <div class="entity">
-            <Entidade nome={f.entidade} logo={f.logotipo} />
+            <Entidade nome={f.entidade} logo={f.logotipo} diferir={i >= 5} />
             <div>
               <strong>
                 {f.entidade}{' '}

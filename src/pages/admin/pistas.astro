@@ -1,4 +1,5 @@
 ---
+import Paginas from '../../components/Paginas.astro'
 import Pagina from '../../components/Pagina.astro'
 import Icon from '../../components/Icon.astro'
 import catalogo from '../../../docs/brechas-pt-fontes.json'
@@ -6,7 +7,7 @@ import { fonteHoraria } from '../../data/pesquisa'
 import { fecha, instante } from '../../data/registro'
 import { recolher } from '../../server/fontes'
 import { integrar, relatorios } from '../../server/recolha'
-import { arquivarPista, pistasPendentes } from '../../server/pistas'
+import { arquivarPista, paginaPistas } from '../../server/pistas'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
 const db = Astro.locals.db!
@@ -23,11 +24,16 @@ if (form) {
     log?.integracao(relatorio)
     return Astro.redirect('/admin/pistas', 303)
   }
-  if (acao === 'arquivar' && arquivarPista(db, form.get('id') ?? ''))
-    return Astro.redirect('/admin/pistas', 303)
+  if (acao === 'arquivar' && arquivarPista(db, form.get('id') ?? '')) {
+    const n = Number(Astro.url.searchParams.get('pagina'))
+    return Astro.redirect(
+      Number.isSafeInteger(n) && n > 1 ? '/admin/pistas?pagina=' + n + '#pendentes' : '/admin/pistas',
+      303,
+    )
+  }
   Astro.response.status = 422
 }
-const pistas = pistasPendentes(db)
+const { pistas, pagina } = paginaPistas(db, Astro.url.searchParams.get('pagina'))
 const recente = relatorios(db).find((r) =>
   r.fontes.some((f) => f.nome.startsWith('RansomFeed') || f.nome.startsWith('Hacker News')),
 )
@@ -106,8 +112,8 @@ const recente = relatorios(db).find((r) =>
       </div>
     )}
   </section>
-  <section class="leitura">
-    <h2>Por analisar · {pistas.length}</h2>
+  <section class="leitura" id="pendentes">
+    <h2>Por analisar · {pagina.total}</h2>
     {!pistas.length && (
       <p>
         Não há pistas pendentes. As referências já associadas a uma ficha ou arquivadas ficam fora desta
@@ -138,6 +144,7 @@ const recente = relatorios(db).find((r) =>
         </form>
       </article>
     ))}
+    <Paginas pagina={pagina} destino="pendentes" filtros={{}} rotulo="Páginas de pistas" />
   </section>
 </Pagina>
 <style>

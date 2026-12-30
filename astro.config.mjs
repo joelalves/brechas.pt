@@ -1,4 +1,4 @@
-import { defineConfig } from 'astro/config'
+import { defineConfig, passthroughImageService } from 'astro/config'
 import node from '@astrojs/node'
 import vercel from '@astrojs/vercel'
 
@@ -27,6 +27,8 @@ const allowedDomains = [
 export default defineConfig({
   output: 'server',
   adapter: cloud ? vercel() : node({ mode: 'standalone' }),
+  // Os ícones e logótipos são pré-renderizados. A função não transforma imagens em cada pedido.
+  image: { service: passthroughImageService() },
   devToolbar: { enabled: false },
   build: { inlineStylesheets: 'never' },
   security: { checkOrigin: true, ...(allowedDomains.length ? { allowedDomains } : {}) },

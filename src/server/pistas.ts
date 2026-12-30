@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto'
+import { compactarPistas } from './arquivo-pistas.ts'
+import { paginacao } from '../data/paginacao.ts'
 import { normalizar } from '../data/busqueda.ts'
 import type { Base } from './db.ts'
 import type { Resultado } from './fontes.ts'
@@ -176,19 +178,28 @@ function existe(db: Base) {
 // O contexto é privado. Só o leitor do catálogo pode voltar a abrir uma referência.
 // As filas anteriores à migração podem não ter o identificador do canal.
 export function filaPistas(db: Base) {
-  const arquivadas = new Set<string>()
   const pendentes: PistaPendente[] = pistasPendentes(db)
-  if (existe(db)) {
-    for (const p of db.prepare('SELECT id FROM pistas WHERE arquivada=1').all()) arquivadas.add(String(p.id))
-    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='triagem_pistas'").get()) {
-      const canais = new Map(
-        db
-          .prepare('SELECT id,canal FROM triagem_pistas WHERE motivo IS NULL')
-          .all()
-          .map((r) => [String(r.id), r.canal ? String(r.canal) : undefined]),
-      )
-      for (const p of pendentes) p.canal = canais.get(p.id)
-    }
+  if (
+    pendentes.length &&
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='triagem_pistas'").get()
+  ) {
+    const canais = new Map(
+      db
+        .prepare(
+          'SELECT id,canal FROM triagem_pistas WHERE motivo IS NULL AND id IN (SELECT value FROM json_each(?))',
+        )
+        .all(JSON.stringify(pendentes.map((p) => p.id)))
+        .map((r) => [String(r.id), r.canal ? String(r.canal) : undefined]),
+    )
+    for (const p of pendentes) p.canal = canais.get(p.id)
+  }
+  // Uma única consulta às chaves candidatas, sem carregar o histórico inteiro.
+  function arquivadas(ids: string[]) {
+    if (!ids.length || !existe(db)) return new Set<string>()
+    const linhas = db
+      .prepare('SELECT id FROM pistas WHERE arquivada=1 AND id IN (SELECT value FROM json_each(?))')
+      .all(JSON.stringify(ids))
+    return new Set(linhas.map((r) => String(r.id)))
   }
   return { pendentes, arquivadas }
 }
@@ -196,7 +207,6 @@ export function filaPistas(db: Base) {
 // Resolver só após as escritas editoriais e na mesma transação. Não confiar
 // numa versão da ficha que tenha mudado enquanto o leitor consultava os canais.
 export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): TriagemPistas {
-  const associadas = identificadas(db)
   const analisadas = new Set<string>()
   const resumo = {
     analisadas: 0,
@@ -206,30 +216,40 @@ export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): Tri
     semNovidade: 0,
     irrelevantes: 0,
   }
+  const abertas = db
+    .prepare('SELECT id,artigo FROM pistas LEFT JOIN triagem_pistas USING(id) WHERE arquivada=0')
+    .all()
+  if (!abertas.length) {
+    compactarPistas(db)
+    return resumo
+  }
+  const associadas = identificadas(db)
   const versoes = new Map(
-    db
-      .prepare(
-        `SELECT id,versao FROM fichas WHERE publicada IS NOT NULL
+    plano.semNovidade.size
+      ? db
+          .prepare(
+            `SELECT id,versao FROM fichas WHERE publicada IS NOT NULL
       AND estado IN ('Publicada','Por validar') AND json_remove(visivel,'$.automatica')=trabalho`,
-      )
-      .all()
-      .map((row) => [String(row.id), Number(row.versao)]),
+          )
+          .all()
+          .map((row) => [String(row.id), Number(row.versao)] as const)
+      : [],
   )
   const encerrar = db.prepare('UPDATE pistas SET arquivada=1 WHERE id=? AND arquivada=0')
   const registar = db.prepare(`INSERT INTO triagem_pistas(id,ronda,motivo) VALUES (?,?,?)
     ON CONFLICT(id) DO UPDATE SET ronda=excluded.ronda, motivo=excluded.motivo`)
   const publicos = new Set(
-    db
-      .prepare(
-        "SELECT DISTINCT value FROM fichas, json_each(visivel, '$.fontes') WHERE publicada IS NOT NULL",
-      )
-      .all()
-      .map((row) => chaveArtigo(row.value))
-      .filter(Boolean),
+    abertas.some((p) => p.artigo)
+      ? db
+          .prepare(
+            "SELECT DISTINCT value FROM fichas, json_each(visivel, '$.fontes') WHERE publicada IS NOT NULL",
+          )
+          .all()
+          .map((row) => chaveArtigo(row.value))
+          .filter(Boolean)
+      : [],
   )
-  for (const p of db
-    .prepare('SELECT id,artigo FROM pistas LEFT JOIN triagem_pistas USING(id) WHERE arquivada=0')
-    .all()) {
+  for (const p of abertas) {
     const id = String(p.id)
     const ref = plano.semNovidade.get(id)
     if (plano.analisadas.has(id)) analisadas.add(id)
@@ -252,6 +272,7 @@ export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): Tri
       resumo[motivo]++
     }
   }
+  compactarPistas(db)
   resumo.analisadas = analisadas.size
   return resumo
 }
@@ -263,15 +284,17 @@ export function guardarPistas(
   plano?: PlanoPistas,
 ) {
   db.exec(
-    'CREATE TABLE IF NOT EXISTS pistas (id TEXT PRIMARY KEY, titulo TEXT NOT NULL, data TEXT NOT NULL, fonte TEXT NOT NULL, arquivada INTEGER NOT NULL DEFAULT 0) STRICT',
+    'CREATE TABLE IF NOT EXISTS pistas (id TEXT PRIMARY KEY, titulo TEXT NOT NULL, data TEXT NOT NULL, fonte TEXT NOT NULL, arquivada INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID',
   )
+  db.exec('CREATE INDEX IF NOT EXISTS pistas_abertas ON pistas(data DESC,id DESC) WHERE arquivada=0')
   db.exec(`CREATE TABLE IF NOT EXISTS triagem_pistas (
     id TEXT PRIMARY KEY REFERENCES pistas(id), canal TEXT, artigo TEXT, ronda TEXT, motivo TEXT
-  ) STRICT`)
+  ) STRICT, WITHOUT ROWID`)
   const contexto = db.prepare(`INSERT INTO triagem_pistas(id,canal,artigo) VALUES (?,?,?)
     ON CONFLICT(id) DO UPDATE SET artigo=excluded.artigo
     WHERE triagem_pistas.artigo IS NULL AND excluded.artigo IS NOT NULL`)
-  const associadas = identificadas(db)
+  const associadas =
+    plano && !resultados.some((r) => r.pistas?.length) ? new Set<string>() : identificadas(db)
   const ignorar = plano ? new Set<string>() : associadas
   for (const r of resultados) for (const id of r.estrangeiras ?? []) ignorar.add(id)
   if (ignorar.size)
@@ -307,21 +330,44 @@ export function guardarPistas(
   return novas
 }
 
+// Os rascunhos podem associar referências entre rondas. Excluir as associações
+// da versão pública e de trabalho antes de contar ou escolher uma página.
+const abertas = 'arquivada=0 AND id NOT IN (SELECT value FROM json_each(?))'
+const ordenadas = 'SELECT id,titulo,data,fonte FROM pistas WHERE ' + abertas + ' ORDER BY data DESC, id DESC'
+
+function excluir(db: Base) {
+  if (!existe(db) || !db.prepare('SELECT 1 FROM pistas WHERE arquivada=0 LIMIT 1').get()) return
+  return JSON.stringify([...identificadas(db)])
+}
+function contar(db: Base, ids: string | undefined) {
+  return ids ? Number(db.prepare('SELECT count(*) AS n FROM pistas WHERE ' + abertas).get(ids)!.n) : 0
+}
+function lerPista(r: Record<string, unknown>): Pista {
+  return { id: String(r.id), titulo: String(r.titulo), data: String(r.data), fonte: String(r.fonte) }
+}
+export function contarPistas(db: Base) {
+  return contar(db, excluir(db))
+}
+export function obterPista(db: Base, id: string) {
+  if (!existe(db)) return
+  const r = db.prepare('SELECT id,titulo,data,fonte FROM pistas WHERE arquivada=0 AND id=?').get(id)
+  if (r && !identificadas(db).has(id)) return lerPista(r)
+}
+export function paginaPistas(db: Base, numero: string | null) {
+  const ids = excluir(db)
+  const pagina = paginacao(contar(db, ids), numero, 25)
+  const pistas =
+    ids && pagina.total
+      ? db
+          .prepare(ordenadas + ' LIMIT ? OFFSET ?')
+          .all(ids, pagina.fim - pagina.inicio, pagina.inicio)
+          .map(lerPista)
+      : []
+  return { pistas, pagina }
+}
 export function pistasPendentes(db: Base): Pista[] {
-  if (!existe(db)) return []
-  const rows = db
-    .prepare('SELECT id,titulo,data,fonte FROM pistas WHERE arquivada=0 ORDER BY data DESC, id DESC')
-    .all()
-  if (!rows.length) return []
-  const conhecidas = identificadas(db)
-  return rows
-    .filter((r) => !conhecidas.has(String(r.id)))
-    .map((r) => ({
-      id: String(r.id),
-      titulo: String(r.titulo),
-      data: String(r.data),
-      fonte: String(r.fonte),
-    }))
+  const ids = excluir(db)
+  return ids ? db.prepare(ordenadas).all(ids).map(lerPista) : []
 }
 export function arquivarPista(db: Base, id: string) {
   return (

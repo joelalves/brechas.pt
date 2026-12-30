@@ -1,4 +1,5 @@
 ---
+import Favoritos from '../components/Favoritos.astro'
 import Pagina from '../components/Pagina.astro'
 import Casos from '../components/Casos.astro'
 import Riesgo from '../components/Riesgo.astro'
@@ -47,3 +48,4 @@ const nomes = unica(lista.map((f) => f.entidade)).map((nome) => ({ nome, id: ide
     </div>
   </section>
 </Pagina>
+<Favoritos />

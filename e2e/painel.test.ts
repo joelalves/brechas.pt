@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { abrir } from '../src/server/db.ts'
+import { abrir, indexarPainel, tamanhoBase } from '../src/server/db.ts'
 import { paginaPainel, painel } from '../src/server/editorial.ts'
 import { instante } from '../src/data/registro.ts'
 import { normalizar } from '../src/data/busqueda.ts'
@@ -66,4 +66,36 @@ test('formatação do painel preserva a hora de Lisboa na mudança de hora', () 
       }),
     )
   }
+})
+
+test('índices do painel evitam ordenações temporárias sem alterar empates nem crescer junto ao limite', (t) => {
+  const db = abrir(':memory:')
+  t.after(() => db.close())
+  const inserir = db.prepare(
+    "INSERT INTO fichas(id,estado,versao,atualizada,trabalho) VALUES(?,'Publicada',1,?,?)",
+  )
+  for (let i = 0; i < 80; i++) inserir.run('caso-' + i, '2026-03-01T10:00:00Z', JSON.stringify(amostra[0]))
+  const consultar = () => paginaPainel(db, new URLSearchParams('estado=Publicada&pagina=2')).lista
+  const ordem = consultar()
+  indexarPainel(db)
+  const bytes = tamanhoBase(db)
+  indexarPainel(db)
+  assert.equal(bytes, db.serialize().length)
+  assert.deepEqual(consultar(), ordem)
+  for (const condicao of ['', "WHERE estado='Publicada'"]) {
+    const plano = db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT id FROM fichas ${condicao} ORDER BY atualizada DESC,rowid DESC LIMIT 25`,
+      )
+      .all()
+    assert.ok(plano.some((p) => String(p.detail).includes('INDEX fichas_')))
+    assert.ok(plano.every((p) => !String(p.detail).includes('TEMP B-TREE')))
+  }
+  const cheia = abrir(':memory:')
+  t.after(() => cheia.close())
+  cheia.exec('CREATE TABLE carga(dados BLOB);INSERT INTO carga VALUES(zeroblob(6291456))')
+  const original = tamanhoBase(cheia)
+  indexarPainel(cheia)
+  assert.equal(tamanhoBase(cheia), original)
+  assert.equal(cheia.prepare("SELECT 1 FROM sqlite_master WHERE name='fichas_data'").get(), undefined)
 })

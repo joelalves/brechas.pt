@@ -80,7 +80,10 @@ export async function put(caminho, buffer, opcoes) {
   assert.equal(opcoes.access, 'private')
   assert.equal(opcoes.addRandomSuffix, false)
   assert.equal(opcoes.allowOverwrite, !!dados)
-  assert.equal(opcoes.ifMatch, dados ? String(versao) : undefined)
+  if (dados) {
+    assert.ok(opcoes.ifMatch)
+    if (opcoes.ifMatch !== String(versao)) throw new BlobPreconditionFailedError()
+  } else assert.equal(opcoes.ifMatch, undefined)
   if (falha === 'escrita') throw Error('Indisponível')
   if (falha === 'concorrencia') throw new BlobPreconditionFailedError()
   dados = Buffer.from(buffer)
