@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse, renderSync } from 'ultrahtml'
-import { querySelector } from 'ultrahtml/selector'
+import { querySelector, querySelectorAll } from 'ultrahtml/selector'
 import { arquivo } from '../src/server/arquivo.ts'
 import { fontesAtivas } from '../src/server/observacao.ts'
 const ativos = fontesAtivas()
@@ -344,6 +344,7 @@ test('função Astro da Vercel', async (t) => {
     assert.match(ficha.html, /Em investigação editorial/)
     assert.match(ficha.html, /id_post=41572/)
     assert.doesNotMatch(ficha.html, /href="\/entidade\/ccdr-centro"/)
+    assert.doesNotMatch(ficha.html, /id="outros-casos"/)
     const procura = (await pedido('/?q=CCDRC')).html
     assert.ok(procura.includes(rota))
     assert.doesNotMatch(procura, /Não encontrámos resultados/)
@@ -695,6 +696,38 @@ test('função Astro da Vercel', async (t) => {
     assert.ok(a.result.structuredContent.total > 0)
     assert.deepEqual(a.result, b.result)
     assert.equal(leituras(), inicio + 1)
+  })
+  await t.test('cronologia com fontes, ajuda de risco e cartões do mesmo setor', async () => {
+    const id = 'municipio-de-lisboa-2021-07-01'
+    const registo = JSON.parse((await pedido('/dados/registo.json')).html)
+    const lisboa = registo.find((f) => f.id === id)
+    const ficha = await pedido('/brecha/' + id)
+    assert.equal(ficha.status, 200)
+    const dom = parse(ficha.html)
+    assert.ok(querySelector(dom, 'button[popovertarget="ajuda-risco"]'))
+    assert.ok(querySelector(dom, '#ajuda-risco[popover]'))
+    assert.ok(querySelector(dom, '.ultima-novidade a[href="#cronologia"]'))
+    const dias = querySelectorAll(dom, '.cronologia > li')
+    const datas = dias.map((d) => querySelector(d, 'time').attributes.datetime)
+    assert.equal(datas.length, 6)
+    assert.deepEqual(datas, [...new Set(datas)].sort().reverse())
+    assert.equal(datas[0], '2026-09-10')
+    assert.equal(querySelector(dom, '.ultima-novidade time').attributes.datetime, datas[0])
+    for (const dia of dias) assert.match(querySelector(dia, 'a').attributes.href, /^https:\/\//)
+    const cartoes = querySelectorAll(dom, '.mesmo-setor > li')
+    assert.ok(cartoes.length > 0 && cartoes.length <= 6)
+    const entidades = new Set([lisboa.entidade])
+    for (const cartao of cartoes) {
+      const links = querySelectorAll(cartao, 'a')
+      assert.equal(links.length, 1)
+      const outro = registo.find((f) => '/brecha/' + f.id === links[0].attributes.href)
+      assert.equal(outro.setor, lisboa.setor)
+      assert.ok(!entidades.has(outro.entidade))
+      entidades.add(outro.entidade)
+      assert.ok(querySelector(cartao, '.risk'))
+      assert.equal(querySelector(cartao, 'time').attributes.datetime, outro.data)
+      assert.ok(querySelectorAll(cartao, '.dados svg').length <= 5)
+    }
   })
   await t.test('coimas, ligações legais e modelos em produção só usam a versão pública', async () => {
     const antes = revisao()

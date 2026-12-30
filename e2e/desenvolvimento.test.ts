@@ -129,6 +129,32 @@ test('só se copiam os campos públicos e uma página incoerente interrompe a c�
     db.close()
   }
   await assert.rejects(replicar(async (p) => (p.startsWith('/brecha/') ? '' : ler(p))))
+  const moderna = (await ler('/brecha/caso-teste')).replace(
+    '<p>Factos &amp; fontes</p><p>Impacto</p>',
+    '<p data-campo="factos"><strong data-destaque="sim">Factos</strong> &amp; fontes.</p>' +
+      '<p data-campo="factos">Segundo parágrafo.</p><p data-campo="impacto">Impacto</p>' +
+      '<ol class="cronologia"><li><time datetime="2026-12-23"></time>' +
+      '<div data-marco><span>Nova informação.</span><a href="' +
+      exemplo.fontes[0] +
+      '">Fonte</a></div></li></ol>' +
+      '<h2>Resposta da entidade</h2><p data-campo="resposta">Resposta.</p><p data-campo="resposta">Fim.</p>',
+  )
+  const copiar = (artigo: string) => replicar(async (p) => (p.startsWith('/brecha/') ? artigo : ler(p)))
+  const nova = await copiar(moderna)
+  const replica = abrir(':memory:')
+  try {
+    replica.deserialize(nova.dados)
+    const [f] = publicadas(replica)
+    assert.equal(f.factos, 'Factos & fontes.\n\nSegundo parágrafo.')
+    assert.equal(f.impacto, 'Impacto')
+    assert.equal(f.resposta, 'Resposta.\n\nFim.')
+    assert.deepEqual(f.destaques, ['Factos'])
+    assert.deepEqual(f.marcos, [{ dia: '2026-12-23', texto: 'Nova informação.', fonte: exemplo.fontes[0] }])
+    assert.deepEqual(linhaPublica(f, origem), linha)
+  } finally {
+    replica.close()
+  }
+  await assert.rejects(copiar(moderna.replace('data-campo="impacto"', '')))
   await assert.rejects(
     replicar(async (p) =>
       p === '/dados/registo.json'

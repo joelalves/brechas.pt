@@ -138,6 +138,18 @@ const campos = [
         </label>
       </div>
       <label>
+        Acontecimentos com fonte
+        <small class="muted fine">
+          Um por linha, com a data, uma ligação da lista de fontes e uma descrição até 160 caracteres. Separa
+          os campos com |. O incidente, a deteção, a divulgação e as decisões já aparecem automaticamente.
+        </small>
+        <textarea
+          name="marcos"
+          rows="4"
+          placeholder="AAAA-MM-DD | https://… | Acontecimento documentado."
+        >{f.marcos?.map((m) => [m.dia, m.fonte, m.texto].join(' | ')).join('\n')}</textarea>
+      </label>
+      <label>
         Fornecedor envolvido
         <input name="fornecedor" value={info.fornecedor} maxlength="100" />
       </label>
@@ -178,6 +190,13 @@ const campos = [
         <textarea name={nome} rows="4" maxlength="4000" placeholder={ajuda}>{f[nome]}</textarea>
       </label>
     ))}
+    <label>
+      Excertos a negrito
+      <small class="muted fine">
+        Copia um excerto por linha dos factos, do impacto ou da resposta. Até 12 excertos de 160 caracteres.
+      </small>
+      <textarea name="destaques" rows="3">{f.destaques?.join('\n')}</textarea>
+    </label>
   </div>
   <details class="box detalhes" open={!!s}>
     <summary>Coima e decisão · {situacao(s)}</summary>

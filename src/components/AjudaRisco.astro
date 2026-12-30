@@ -1,0 +1,111 @@
+---
+import Riesgo from './Riesgo.astro'
+import { riesgos, explicacoesRisco } from '../data/registro'
+interface Props {
+  nivel: string
+}
+const { nivel } = Astro.props
+---
+
+<div class="rating">
+  <a href="/criterios#risco">Risco estimado</a>
+  <Riesgo {nivel} />
+  <button
+    type="button"
+    class="ajuda-risco"
+    popovertarget="ajuda-risco"
+    aria-label="O que significa o risco estimado?"
+  >
+    ?
+  </button>
+  <div id="ajuda-risco" popover role="dialog" aria-labelledby="titulo-risco">
+    <div class="between">
+      <strong id="titulo-risco">Como avaliamos o risco</strong>
+      <button
+        type="button"
+        popovertarget="ajuda-risco"
+        popovertargetaction="hide"
+        aria-label="Fechar explicação"
+      >
+        ×
+      </button>
+    </div>
+    <p>Estimamos o impacto para as pessoas a partir dos dados em causa. Esta avaliação é editorial.</p>
+    <dl>
+      {riesgos.map((r, i) => (
+        <div>
+          <dt>
+            <Riesgo nivel={r} />
+          </dt>
+          <dd>{explicacoesRisco[i]}</dd>
+        </div>
+      ))}
+    </dl>
+    <a href="/criterios#risco">Consultar os critérios</a>
+  </div>
+</div>
+<style>
+  .rating {
+    gap: 8px;
+    align-items: center;
+  }
+  button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    font: 600 16px var(--sans);
+    padding: 0;
+    cursor: pointer;
+  }
+  button:hover {
+    border-color: var(--green);
+    color: var(--green);
+  }
+  #ajuda-risco {
+    margin: auto;
+    width: min(460px, 92vw);
+    max-height: 85dvh;
+    padding: 22px;
+    background: var(--surface);
+    color: var(--sub);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--elev);
+    font: 15px/1.48 var(--sans);
+  }
+  #ajuda-risco::backdrop {
+    background: rgb(0 0 0 / 28%);
+  }
+  #titulo-risco {
+    font-size: 19px;
+    color: var(--ink);
+  }
+  #ajuda-risco p {
+    margin: 12px 0;
+  }
+  #ajuda-risco dl {
+    margin: 0 0 14px;
+  }
+  #ajuda-risco dl div {
+    border-top: 1px solid var(--line);
+    padding: 10px 0;
+  }
+  #ajuda-risco dd {
+    margin: 4px 0 0;
+    color: var(--sub);
+  }
+  #ajuda-risco a {
+    color: var(--green);
+  }
+  @supports not selector(:popover-open) {
+    .ajuda-risco,
+    #ajuda-risco {
+      display: none;
+    }
+  }
+</style>

@@ -1,6 +1,6 @@
 ---
 import Layout from '../components/Layout.astro'
-import { riesgos } from '../data/registro'
+import { riesgos, explicacoesRisco } from '../data/registro'
 ---
 
 <Layout title="Critérios e privacidade">
@@ -78,19 +78,20 @@ import { riesgos } from '../data/registro'
       combinar pesam mais do que o número de registos.
     </p>
     <dl>
-      {[
-        'Possibilidade de fraude imediata ou danos graves, como a exposição de credenciais ativas ou informação clínica identificável.',
-        'Combinação de identificadores, contactos ou documentos que facilita fraude dirigida.',
-        'Contactos ou informação operacional que pode facilitar mensagens fraudulentas, com impacto ainda limitado ou em apuramento.',
-        'Informação pouco sensível e de alcance restrito, com poucas possibilidades de abuso conhecidas.',
-        'A fonte ainda não permite estimar as consequências com confiança.',
-      ].map((t, i) => (
+      {explicacoesRisco.map((t, i) => (
         <div>
           <dt>{riesgos[i]}</dt>
           <dd>{t}</dd>
         </div>
       ))}
     </dl>
+    <h2 id="cronologia">Como se lê a cronologia?</h2>
+    <p>
+      A cronologia reúne os acontecimentos documentados na ficha, do mais recente ao mais antigo. Quando há
+      vários dias, o topo da notícia destaca a última atualização. A data de uma decisão corresponde à
+      publicação da fonte. As revisões de texto e as verificações automáticas não contam como novos
+      acontecimentos.
+    </p>
     <h2>Entidades e datas</h2>
     <p>
       A equipa pode distinguir empresas de instituições na ficha. Por omissão, a administração pública, os

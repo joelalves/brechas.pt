@@ -1,7 +1,7 @@
 import type { Ficha } from '../src/data/registro.ts'
 
 // A data refere-se ao aviso ou à fonte citada. Não é necessariamente o dia da intrusão.
-export const amostra: Omit<Ficha, 'sancao'>[] = [
+export const amostra: Omit<Ficha, 'sancao' | 'marcos' | 'destaques'>[] = [
   {
     entidade: 'Dominios.pt',
     titulo: 'Acesso a dados de clientes e pedidos de suporte',

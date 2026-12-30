@@ -9,7 +9,10 @@ import { textoCoima, valorAtual } from '../data/sancoes'
 import { guiaDe } from '../data/guias'
 import Verificar from './Verificar.astro'
 import Icon from './Icon.astro'
-import Riesgo from './Riesgo.astro'
+import AjudaRisco from './AjudaRisco.astro'
+import Cronologia from './Cronologia.astro'
+import Paragrafos from './Paragrafos.astro'
+import { cronologia } from '../server/cronologia'
 import Entidade from './Entidade.astro'
 const { f, previa = false } = Astro.props as {
   f: Ficha & { automatica?: boolean; revista?: string }
@@ -17,13 +20,8 @@ const { f, previa = false } = Astro.props as {
 }
 const info = contexto(f)
 const penal = multaPenal(f)
-const linha = [
-  ['Incidente', info.incidente],
-  ['Deteção', info.detecao],
-  ['Divulgação ou entrada no catálogo', f.data],
-]
-  .filter(([, data]) => data)
-  .sort((a, b) => a[1].localeCompare(b[1]))
+const dias = cronologia(f)
+const ultima = dias.length > 1 ? dias[0] : undefined
 const passos = (texto: string) =>
   texto
     .split('\n')
@@ -69,10 +67,16 @@ const passos = (texto: string) =>
     <div class="meta">
       {f.data && <time datetime={f.data}>Divulgação · {fecha(f.data)}</time>}
       <span>{f.certeza}</span>
-      <a href="/criterios#risco" class="rating">
-        Risco estimado <Riesgo nivel={f.risco} />
-      </a>
+      <AjudaRisco nivel={f.risco} />
     </div>
+    {ultima && (
+      <p class="ultima-novidade">
+        <strong>
+          Última atualização · <time datetime={ultima[0]}>{fecha(ultima[0])}</time>
+        </strong>{' '}
+        {ultima[1].map((e) => e.texto).join(' ')} <a href="#cronologia">Ver cronologia ↓</a>
+      </p>
+    )}
     <div class="atalhos-noticia">
       <a href="#coima" class:list={['estado-coima', { 'com-valor': valorAtual(f.sancao) !== null }]}>
         {textoCoima(f.sancao)} <span aria-hidden="true">↓</span>
@@ -86,7 +90,7 @@ const passos = (texto: string) =>
   <div class="story-body">
     <div class="copy">
       <h2>{f.emInvestigacao ? 'O que se sabe até agora' : 'O que aconteceu'}</h2>
-      <p>{f.factos || 'Por preencher'}</p>
+      <Paragrafos campo="factos" texto={f.factos || 'Por preencher'} destaques={f.destaques} />
       <h2>Que dados estão em causa?</h2>
       <div class="tags">
         {f.dados.map((d) => (
@@ -96,7 +100,7 @@ const passos = (texto: string) =>
           </span>
         ))}
       </div>
-      <p>{f.impacto || 'Por preencher'}</p>
+      <Paragrafos campo="impacto" texto={f.impacto || 'Por preencher'} destaques={f.destaques} />
       <section class="now">
         <h2>O que fazer agora</h2>
         <ol>
@@ -126,15 +130,8 @@ const passos = (texto: string) =>
           <li>{s}</li>
         ))}
       </ul>
-      <h2>Cronologia</h2>
-      <ol class="cronologia">
-        {linha.map(([nome, d]) => (
-          <li>
-            <time datetime={d}>{fecha(d, true)}</time> · {nome}
-          </li>
-        ))}
-      </ol>
-      {linha.length < 2 && (
+      {(ultima || dias[0]?.[1].length > 1) && <Cronologia {dias} />}
+      {!info.incidente && !info.detecao && !f.emInvestigacao && (
         <p class="fine muted">As datas do incidente e da deteção ainda não estão documentadas nesta ficha.</p>
       )}
       {info.regiao && (
@@ -158,7 +155,7 @@ const passos = (texto: string) =>
       {f.resposta && (
         <>
           <h2>Resposta da entidade</h2>
-          <p>{f.resposta}</p>
+          <Paragrafos campo="resposta" texto={f.resposta} destaques={f.destaques} />
         </>
       )}
       <section id="coima" class="coima-caso">
@@ -232,6 +229,24 @@ const passos = (texto: string) =>
   </div>
 </article>
 <style>
+  .ultima-novidade {
+    margin-top: 20px;
+    padding: 14px 18px;
+    border-left: 3px solid var(--red);
+    background: var(--surface);
+    font: 400 16px/1.55 var(--sans);
+    overflow-wrap: anywhere;
+  }
+  .ultima-novidade strong {
+    display: block;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+  .ultima-novidade a {
+    color: var(--green);
+    font-size: 15px;
+  }
+
   .tags span :global(svg) {
     vertical-align: -2px;
     margin-right: 2px;

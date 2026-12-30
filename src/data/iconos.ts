@@ -1,4 +1,11 @@
 export const icons = {
+  contactos: 'M3 5h18v14H3ZM3 6l9 7 9-7',
+  documentos: 'M2 5h20v14H2ZM14 10h5m-5 4h3M6 15a3 3 0 0 1 5 0M10 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0Z',
+  'palavras-passe': 'M14 11a5.5 5.5 0 1 1-2-2L21 3l1 4-3 2-1 3-3-1ZM6 15h.5',
+  cartoes: 'M2 5h20v14H2ZM2 9h20M6 15h4',
+  iban: 'M2 9l10-6 10 6H2Zm3 3v6m5-6v6m4-6v6m5-6v6M2 21h20',
+  saude: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6Z',
+  encomendas: 'M3 7l9-4 9 4v10l-9 4-9-4ZM3 7l9 4 9-4M12 11v10M8 5l9 4',
   utilizador:
     'M20.5 12a8.5 8.5 0 1 1-17 0 8.5 8.5 0 1 1 17 0ZM14.8 10a2.8 2.8 0 1 1-5.6 0 2.8 2.8 0 1 1 5.6 0ZM6.5 18.3c1.5-4 9.5-4 11 0',
   mensagens: 'M3 4h12v8.5H8.5l-3 3v-3H3ZM18 8.5h3V17h-2.5v3l-3-3H10v-1.5',

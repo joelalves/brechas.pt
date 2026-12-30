@@ -32,7 +32,23 @@ const linhas = (n: No, s: string) =>
 function noticia(r: Linha, html: string): Ficha {
   const doc: DocumentNode = parse(html)
   const todos = (s: string) => elementos(doc, s)
-  const [factos, impacto] = todos('.copy > p')
+  // Ler a versão com parágrafos e continuar a aceitar o modelo anterior durante a transição.
+  const [primeiro, segundo] = todos('.copy > p')
+  const identificados = todos('.copy > p[data-campo]').length > 0
+  const campo = (nome: string) =>
+    todos('.copy > p[data-campo="' + nome + '"]')
+      .map((p) => texto(p).trim())
+      .join('\n\n')
+  const factos = identificados ? campo('factos') : primeiro && texto(primeiro).trim()
+  const impacto = identificados ? campo('impacto') : segundo && texto(segundo).trim()
+  const destaques = [...new Set(todos('.copy strong[data-destaque]').map(texto))]
+  const marcos = todos('.cronologia li').flatMap((dia) =>
+    elementos(dia, '[data-marco]').map((item) => ({
+      dia: elementos(dia, 'time')[0].attributes.datetime,
+      texto: texto(elementos(item, 'span')[0]).trim(),
+      fonte: decodeHTML(elementos(item, 'a')[0].attributes.href),
+    })),
+  )
   const [empresa, utilizador] = todos('.copy > ul')
   ok(factos && impacto && empresa && utilizador && todos('.copy > ul').length === 2)
   comparar(linhas(doc, '.story h1'), r.titulo)
@@ -42,6 +58,12 @@ function noticia(r: Linha, html: string): Ficha {
   )
   const corpo = todos('.copy')[0].children.filter((n): n is ElementNode => n.type === 1)
   const resposta = corpo.findIndex((n) => n.name === 'h2' && texto(n).trim() === 'Resposta da entidade')
+  const esclarecimento = identificados
+    ? campo('resposta')
+    : resposta >= 0
+      ? texto(corpo[resposta + 1]).trim()
+      : ''
+  ok(resposta < 0 || esclarecimento)
   const cert = corpo.find((n) => n.name === 'p' && texto(n).includes('Certificação documentada'))
   const a = cert && elementos(cert, 'a')[0]
   const {
@@ -74,8 +96,10 @@ function noticia(r: Linha, html: string): Ficha {
     dados,
     fontes,
     contextoEditado: 'sim',
-    factos: texto(factos).trim(),
-    impacto: texto(impacto).trim(),
+    factos,
+    impacto,
+    ...(destaques.length ? { destaques } : {}),
+    ...(marcos.length ? { marcos } : {}),
     agora: linhas(doc, '.now li'),
     empresa: linhas(empresa, 'li'),
     utilizador: linhas(utilizador, 'li'),
@@ -89,7 +113,7 @@ function noticia(r: Linha, html: string): Ficha {
           fonteCertificado: decodeHTML(a.attributes.href),
         }
       : {}),
-    ...(resposta >= 0 ? { resposta: texto(corpo[resposta + 1]).trim() } : {}),
+    ...(esclarecimento ? { resposta: esclarecimento } : {}),
     ...(r.estado === 'Em investigação' ? { emInvestigacao: 'sim' } : {}),
     sancao:
       r.coima_estado === 'desconhecida'

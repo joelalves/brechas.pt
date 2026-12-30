@@ -2,14 +2,22 @@
 
 ## Comparar a versão de desenvolvimento
 
-A branch `dev` integra as alterações do projeto original até [9068234](https://github.com/midudev/brechas.es/commit/9068234fed86dc74cfd141ec2137fc7d8ba80ba0). O [guia de DEV](docs/VERCEL.md#replica-dev) explica o isolamento da base e como obter uma nova cópia.
+A branch `dev` integra o histórico do original até [914ae67](https://github.com/midudev/brechas.es/commit/914ae67642166f456995cd994ee1c5011eb3a358). Os nove commits desde `9068234` trazem a cronologia, melhorias de leitura e oito logótipos. As duas otimizações do gerador de imagens para redes sociais são específicas do build espanhol. Em Portugal mantemos o build Astro para Vercel, os conteúdos em português e a base SQLite em Blob. O [guia de DEV](docs/VERCEL.md#replica-dev) explica o isolamento da base e como obter uma nova cópia.
 
 | Área | O que comparar com a produção |
 | --- | --- |
 | Registo | Os seis tipos de dados encontram-se em **Filtros → Dados**. A lista destaca o dado selecionado em cada resultado. |
 | Notícias | Ligações aos novos guias para nome de utilizador, mensagens privadas, dados económicos, denúncias ou sanções, IP ou localização e assinatura. Os termos originais das fontes mantêm-se nas exportações. |
-| Identidade visual | Sete logótipos adicionais, sem importar incidentes espanhóis. |
+| Cronologia | Na [ficha de Lisboa](https://brechas-pt-git-dev-brechas.vercel.app/brecha/municipio-de-lisboa-2021-07-01#cronologia) comparar a divulgação com as decisões posteriores. Os acontecimentos aparecem agrupados por dia, do mais recente ao mais antigo, com as ligações às fontes. |
+| Leitura | Verificar os parágrafos, os destaques e o botão de ajuda junto do risco. Os cartões apresentam até seis entidades do mesmo setor. Se não existir outra entidade nesse setor, a página sugere até três casos próximos no tempo. As alegações em investigação ficam fora desta seleção. |
+| Identidade visual | Oito novos logótipos, sem importar incidentes espanhóis. |
 | Recolha | Verifica frases de exposição e exclusão em `e2e/desenvolvimento.test.ts`. O adaptador para Portugal mantém o armazenamento em SQLite e Blob. A alteração do índice de Cloudflare do projeto espanhol aplica-se apenas à arquitetura original. |
+
+### Edição das fichas
+
+No backoffice, em **Acontecimentos com fonte**, introduz até 20 linhas no formato `AAAA-MM-DD | https://… | Acontecimento documentado.` Usa uma das ligações da ficha e uma descrição de até 160 caracteres. O portal inclui automaticamente as datas públicas do caso e das decisões. As notas internas e as revisões editoriais ficam fora da cronologia.
+
+Em **Excertos a negrito**, indica até 12 excertos literais dos factos, impacto ou resposta, um por linha, com até 160 caracteres cada. Sem seleção manual, o portal pode realçar a primeira frase completa dos factos. Estes campos são opcionais e não exigem migração da base nem alterações à API pública. A réplica de DEV aceita o formato anterior e o atual.
 
 ## Ambiente
 

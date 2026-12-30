@@ -8,10 +8,18 @@ import {
   type Sancao,
 } from './sancoes.ts'
 import { dadosParaFiltro } from './categorias.ts'
+import { paragrafos } from './paragrafos.ts'
 import { enlaceWeb } from './enlace-web.ts'
 import { normalizar, palabras, contiene } from './busqueda.ts'
 
 export const riesgos = ['Muito alto', 'Alto', 'Médio', 'Baixo', 'Por avaliar'] as const
+export const explicacoesRisco = [
+  'Possibilidade de fraude imediata ou danos graves, como a exposição de credenciais ativas ou informação clínica identificável.',
+  'Combinação de identificadores, contactos ou documentos que facilita fraude dirigida.',
+  'Contactos ou informação operacional que pode facilitar mensagens fraudulentas, com impacto ainda limitado ou em apuramento.',
+  'Informação pouco sensível e de alcance restrito, com poucas possibilidades de abuso conhecidas.',
+  'A fonte ainda não permite estimar as consequências com confiança.',
+] as const
 export const certezas = ['Exposição confirmada', 'Alcance em análise', 'Exposição por confirmar'] as const
 export const estados = [
   'Rascunho',
@@ -58,6 +66,8 @@ const extras = [
   'logotipo',
 ] as const
 export interface Ficha extends Partial<Record<(typeof extras)[number], string>> {
+  marcos?: { dia: string; texto: string; fonte: string }[]
+  destaques?: string[]
   sancao?: Sancao | null
   contextoEditado?: 'sim'
   titulo: string
@@ -128,7 +138,14 @@ export function lerFicha(form: URLSearchParams): Ficha {
     acompanhamento: campo('coimaAcompanhamento'),
     nota: campo('coimaNota'),
   }
+  const destaques = lista('destaques', /\n/)
+  const marcos = lista('marcos', /\n/).map((linha) => {
+    const [dia, fonte = '', ...texto] = linha.split('|')
+    return { dia: dia.trim(), fonte: fonte.trim(), texto: texto.join('|').trim() }
+  })
   return {
+    ...(destaques.length ? { destaques } : {}),
+    ...(marcos.length ? { marcos } : {}),
     ...(Object.values(sancao).some(Boolean) ? { sancao } : form.has('coimaEstado') ? { sancao: null } : {}),
     titulo: campo('titulo'),
     entidade: campo('entidade'),
@@ -200,7 +217,24 @@ export function validar(f: Ficha, completa = true) {
   if (f.canal) ligacao(f.canal)
   if (f.tipo && !['Empresa', 'Instituição'].includes(f.tipo)) erro('Seleciona a natureza da entidade.')
   if (f.regiao && !regioes.includes(f.regiao)) erro('Seleciona um distrito ou região autónoma.')
-  for (const d of [f.incidente, f.detecao]) {
+  if ((f.marcos?.length ?? 0) > 20) erro('Indica até 20 acontecimentos na cronologia.')
+  for (const m of f.marcos ?? []) {
+    if (!m.dia || !m.texto || m.texto.length > 160 || !f.fontes.includes(m.fonte))
+      erro(
+        'Indica a data, o endereço de uma das fontes da ficha e um texto até 160 caracteres para cada acontecimento.',
+      )
+  }
+  if (f.destaques?.length) {
+    const blocos = [f.factos, f.impacto, f.resposta ?? ''].flatMap(paragrafos)
+    if (
+      f.destaques.length > 12 ||
+      f.destaques.some((s) => !s || s.length > 160 || !blocos.some((p) => p.includes(s)))
+    )
+      erro(
+        'Escolhe até 12 excertos exatos, cada um com até 160 caracteres de um parágrafo dos factos, impacto ou resposta.',
+      )
+  }
+  for (const d of [f.incidente, f.detecao, ...(f.marcos ?? []).map((m) => m.dia)]) {
     if (
       d &&
       (!/^\d{4}-\d{2}-\d{2}$/.test(d) ||

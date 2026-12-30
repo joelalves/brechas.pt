@@ -50,6 +50,8 @@ test('HTTP em produção com base temporária', async (t) => {
     ...f,
     titulo: 'Aviso de Évora',
     data: '2022-10-12',
+    marcos: '2022-10-13 | ' + f.fontes[0] + ' | A entidade publicou um esclarecimento.',
+    destaques: 'extraíram dados de clientes',
     dados: f.dados.join(', '),
     fontes: f.fontes.join('\n'),
   }
@@ -192,6 +194,10 @@ test('HTTP em produção com base temporária', async (t) => {
     assert.equal(pagina.status, 200)
     const html = await pagina.text()
     assert.match(html, /Comunicado de Évora/)
+    assert.match(html, /<strong [^>]*data-destaque[^>]*>extraíram dados de clientes<\/strong>/)
+    assert.match(html, /href="#cronologia"/)
+    assert.match(html, /A entidade publicou um esclarecimento\./)
+    assert.match(html, /popovertarget="ajuda-risco"/)
     assert.doesNotMatch(html, /Observação confidencial/)
     for (const termo of [
       'Para a organização',
@@ -206,10 +212,21 @@ test('HTTP em produção com base temporária', async (t) => {
     assert.doesNotMatch(await (await get('/?q=evora&ano=2023')).text(), /Comunicado de Évora/)
   })
   await t.test('a revisão privada conserva a versão publicada até à substituição', async () => {
-    assert.equal((await agir(7, 'guardar', { ...campos, titulo: 'Atualização do aviso' })).status, 303)
+    assert.equal(
+      (
+        await agir(7, 'guardar', {
+          ...campos,
+          titulo: 'Atualização do aviso',
+          marcos: '2022-10-15 | ' + f.fontes[0] + ' | Facto ainda em revisão.',
+        })
+      ).status,
+      303,
+    )
     const html = await (await get(publica)).text()
     assert.match(html, /Comunicado de Évora/)
     assert.doesNotMatch(html, /Atualização do aviso/)
+    assert.doesNotMatch(html, /Facto ainda em revisão/)
+    assert.match(html, /A entidade publicou um esclarecimento\./)
     await verificarCanais(true)
     assert.match(await (await get('/relatorio/2022')).text(), /Comunicado de Évora/)
     assert.match(await (await get('/brechas/2022/setor-tecnologia')).text(), /Comunicado de Évora/)

@@ -1,0 +1,33 @@
+---
+import { abertura, paragrafos, realcar } from '../data/paragrafos'
+interface Props {
+  campo: 'factos' | 'impacto' | 'resposta'
+  texto: string
+  destaques?: string[]
+}
+const { texto, campo, destaques } = Astro.props
+const excertos = destaques ?? (campo === 'factos' ? abertura(texto) : [])
+---
+
+{paragrafos(texto).map((p) => (
+  <p data-campo={campo}>
+    {realcar(p, excertos).map((parte, i) =>
+      i % 2 ? <strong data-destaque={destaques?.length ? 'sim' : undefined}>{parte}</strong> : parte,
+    )}
+  </p>
+))}
+
+<style>
+  p[data-campo] {
+    text-wrap: pretty;
+    overflow-wrap: anywhere;
+    line-height: 1.68;
+    color: var(--sub);
+  }
+  p[data-campo] + p[data-campo] {
+    margin-top: 1.1em;
+  }
+  strong {
+    color: var(--ink);
+  }
+</style>

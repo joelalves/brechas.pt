@@ -1,0 +1,100 @@
+---
+import { dominio, fecha } from '../data/registro'
+import Icon from './Icon.astro'
+import type { cronologia } from '../server/cronologia'
+interface Props {
+  dias: ReturnType<typeof cronologia>
+}
+const { dias } = Astro.props
+---
+
+<h2 id="cronologia">Cronologia</h2>
+<ol class="cronologia">
+  {dias.map(([dia, eventos], i) => (
+    <li>
+      <p class="dia">
+        <time datetime={dia}>{fecha(dia)}</time>
+        {i === 0 && dias.length > 1 && <strong>Mais recente</strong>}
+      </p>
+      {eventos.map(({ texto, fontes, editorial }) => (
+        <div class="acontecimento" data-marco={editorial || undefined}>
+          <span>{texto}</span>{' '}
+          {fontes.map((url, indice) => (
+            <>
+              {indice > 0 && ' · '}
+              <a href={url} rel="noreferrer">
+                {fontes.length > 1 && indice + 1 + '. '}
+                {dominio(url)} <Icon name="fora" size={14} />
+              </a>
+            </>
+          ))}
+        </div>
+      ))}
+    </li>
+  ))}
+</ol>
+
+<style>
+  ol.cronologia {
+    padding: 0;
+    margin-bottom: 20px;
+    list-style: none;
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+    color: var(--sub);
+  }
+  .cronologia li {
+    position: relative;
+    margin: 0;
+    padding: 0 0 22px 26px;
+  }
+  .cronologia li:last-child {
+    padding-bottom: 0;
+  }
+  .cronologia li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 5px;
+    top: 10px;
+    bottom: -6px;
+    width: 1px;
+    background: var(--line);
+  }
+  .cronologia li::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 5px;
+    width: 11px;
+    height: 11px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--papel);
+    border: 2px solid var(--muted);
+  }
+  .cronologia li:first-child::after {
+    border-color: var(--red);
+    background: var(--red);
+  }
+  .dia {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .dia strong {
+    color: var(--red);
+  }
+  .acontecimento {
+    margin-top: 5px;
+  }
+  .acontecimento a {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 3px;
+    max-width: 100%;
+    font-size: 14px;
+    color: var(--green);
+  }
+</style>

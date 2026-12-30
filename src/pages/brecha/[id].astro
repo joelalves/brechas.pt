@@ -1,25 +1,15 @@
 ---
-import Coima from '../../components/Coima.astro'
+import MesmoSetor from '../../components/MesmoSetor.astro'
 import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
 import Noticia from '../../components/Noticia.astro'
 import { textoCoima } from '../../data/sancoes'
-import { cercanas } from '../../data/cercanas'
-import { fecha } from '../../data/registro'
 
 const lista = Astro.locals.publicacoes ?? []
 const ficha =
   lista.find((f) => f.id === Astro.params.id) ??
   Astro.locals.emInvestigacao?.find((f) => f.id === Astro.params.id)
 if (!ficha) return Astro.rewrite('/404')
-const proximas = cercanas(
-  lista.map((f) => ({ ...f, empresa: f.entidade, fechaMs: Date.parse(f.data) })),
-  { empresa: ficha.entidade, fechaMs: Date.parse(ficha.data) },
-  lista.length,
-)
-const outras = proximas
-  .sort((a, b) => Number(b.setor === ficha.setor) - Number(a.setor === ficha.setor))
-  .slice(0, 3)
 ---
 
 <Layout
@@ -33,22 +23,5 @@ const outras = proximas
     <Icon name="voltar" /> Todos os incidentes
   </a>
   <Noticia f={ficha} />
-  {!ficha.emInvestigacao && outras.length > 0 && (
-    <div class="related">
-      <h2>Incidentes relacionados</h2>
-      <p class="fine">Por setor e proximidade da data de divulgação.</p>
-      {outras.map((o) => (
-        <a class="case-link" href={'/brecha/' + o.id}>
-          <span>
-            <small>
-              {o.entidade} · {fecha(o.data, true)}
-            </small>
-            {o.titulo} {o.automatica && <small class="auto">Por validar</small>}
-            <Coima sancao={o.sancao} />
-          </span>
-          <Icon name="direita" />
-        </a>
-      ))}
-    </div>
-  )}
+  {!ficha.emInvestigacao && <MesmoSetor {ficha} />}
 </Layout>

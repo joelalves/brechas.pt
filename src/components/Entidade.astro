@@ -1,6 +1,6 @@
 ---
 import { identificador } from '../data/registro'
-const { nome, logo } = Astro.props as { nome: string; logo?: string }
+const { nome, logo, diferir } = Astro.props as { nome: string; logo?: string; diferir?: boolean }
 const id = identificador(nome)
 const mapa: Record<string, string> = {
   'irn-automovel-online': 'IRN',
@@ -15,6 +15,14 @@ const mapa: Record<string, string> = {
 }
 // Um logótipo escolhido pela redação tem prioridade sobre a correspondência exata.
 const marcas: Record<string, string> = {
+  avantio: 'avantio',
+  'banco-big': 'bancobig',
+  coral: 'coral',
+  'credito-y-caucion': 'creditoycaucion',
+  linktree: 'linktree',
+  metricool: 'metricool',
+  'suomalainen-kirjakauppa': 'suomalainen',
+  'timon-hotel': 'timonhotel',
   gofit: 'gofit',
   'energia-viva': 'energiaviva',
   'rua-abogados': 'ruaabogados',
@@ -36,7 +44,14 @@ const letras =
 ---
 
 {ficheiro ? (
-  <img src={ficheiro} class="ent-symbol logo" width="36" height="36" alt="" />
+  <img
+    src={ficheiro}
+    class="ent-symbol logo"
+    width="36"
+    height="36"
+    alt=""
+    loading={diferir ? 'lazy' : undefined}
+  />
 ) : (
   <span class={'ent-symbol e-' + id} aria-hidden="true">
     {letras}

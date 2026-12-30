@@ -1,0 +1,151 @@
+---
+import { cercanas } from '../data/cercanas'
+import { fecha, type Publicacao } from '../data/registro'
+import { guiaDe } from '../data/guias'
+import { icons, type IconName } from '../data/iconos'
+import Entidade from './Entidade.astro'
+import Icon from './Icon.astro'
+import Riesgo from './Riesgo.astro'
+import Coima from './Coima.astro'
+interface Props {
+  ficha: Publicacao
+}
+const { ficha } = Astro.props
+const outras = (Astro.locals.publicacoes ?? []).filter(
+  (f) => f.entidade !== ficha.entidade && f.id !== ficha.id && !f.emInvestigacao,
+)
+const setor = outras.filter((f) => f.setor === ficha.setor)
+// Conservar a navegação por data quando ainda não há outro caso neste setor.
+const casos = cercanas(
+  (setor.length ? setor : outras).map((f) => ({ f, empresa: f.entidade, fechaMs: Date.parse(f.data) })),
+  { empresa: ficha.entidade, fechaMs: Date.parse(ficha.data) },
+  setor.length ? 6 : 3,
+)
+const sensiveis = new Set(['saude', 'cartoes', 'palavras-passe', 'iban', 'documentos', 'economicos'])
+function categorias(dados: string[]) {
+  const ids = [...new Set(dados.map((d) => guiaDe(d)?.id))].filter(
+    (id): id is IconName => !!id && Object.hasOwn(icons, id),
+  )
+  return ids.sort((a, b) => Number(sensiveis.has(b)) - Number(sensiveis.has(a)))
+}
+---
+
+{casos.length > 0 && (
+  <section class="related" aria-labelledby="outros-casos">
+    <h2 id="outros-casos">
+      {setor.length ? 'Outros incidentes · ' + ficha.setor : 'Incidentes relacionados'}
+    </h2>
+    {!setor.length && <p class="fine">Por proximidade da data de divulgação, noutros setores.</p>}
+    <ul class="mesmo-setor">
+      {casos.map(({ f }) => {
+        const dados = categorias(f.dados)
+        const visiveis = dados.length > 5 ? 4 : dados.length
+        return (
+          <li>
+            <div class="topo">
+              <Entidade nome={f.entidade} logo={f.logotipo} diferir />
+              <Riesgo nivel={f.risco} />
+            </div>
+            <a href={'/brecha/' + f.id}>{f.entidade}</a>
+            <p>{f.titulo}</p>
+            <Coima sancao={f.sancao} />
+            <div class="dados" aria-hidden="true" title={f.dados.join(', ')}>
+              {dados.slice(0, visiveis).map((id) => (
+                <span class:list={{ sensivel: sensiveis.has(id) }}>
+                  <Icon name={id} size={20} />
+                </span>
+              ))}
+              {dados.length > visiveis && <span>+{dados.length - visiveis}</span>}
+              {!dados.length && <span>{f.dados[0] || 'Dados por especificar'}</span>}
+            </div>
+            <span class="so-leitura">Dados em causa · {f.dados.join(', ')}</span>
+            <div class="rodape">
+              <time datetime={f.data}>{fecha(f.data, true)}</time>
+              {f.automatica && <small class="auto">Por validar</small>}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  </section>
+)}
+
+<style>
+  .mesmo-setor {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+    gap: 14px;
+    padding: 0;
+    list-style: none;
+    margin: 18px 0 0;
+  }
+  li {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 20px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    overflow-wrap: anywhere;
+  }
+  .topo,
+  .rodape {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .topo {
+    margin-bottom: 14px;
+  }
+  a {
+    font-size: 16px;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 16px;
+  }
+  li:hover,
+  li:focus-within {
+    border-color: var(--green);
+  }
+  li:hover a {
+    color: var(--green);
+  }
+  a:focus-visible::after {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+  }
+  p {
+    margin: 8px 0 12px;
+    font: 400 21px/1.3 var(--serif);
+    color: var(--ink);
+    text-wrap: pretty;
+  }
+  .dados {
+    display: flex;
+    align-items: center;
+    margin-top: auto;
+    padding-top: 16px;
+    gap: 8px;
+    color: var(--muted);
+    font-size: 14px;
+  }
+  .sensivel {
+    color: var(--red);
+  }
+  .rodape {
+    border-top: 1px solid var(--line);
+    margin-top: 12px;
+    padding-top: 12px;
+    color: var(--sub);
+    font-size: 14px;
+  }
+</style>
