@@ -5,6 +5,8 @@ import { transacao, type Base } from './db.ts'
 import { obter, fichaComProcesso, type Registo } from './editorial.ts'
 import { endereco, fontesAtivas, observar, type Leitura, type Espera } from './observacao.ts'
 import { enriquecer, resumo, type Revisao } from './provas.ts'
+import { emDev } from './ambiente.ts'
+import { guardarRevisoesGrok, pesquisaGrok } from './revisao-grok.ts'
 import { filaPistas } from './pistas.ts'
 import type { PlanoMarcas } from './marcas.ts'
 
@@ -56,8 +58,7 @@ export function paraAcompanhamento(db: Base) {
   return registos
 }
 
-export async function preparar(db: Base, id: string, hora?: string, oidc?: string): Promise<Ronda> {
-  const inicio = new Date().toISOString()
+function cacheAgente(db: Base) {
   const cache = new Map<string, Leitura>()
   if (existe(db, 'leituras_agente')) {
     for (const linha of db.prepare('SELECT dados FROM leituras_agente').all()) {
@@ -65,6 +66,39 @@ export async function preparar(db: Base, id: string, hora?: string, oidc?: strin
       cache.set(l.chave, l)
     }
   }
+  return cache
+}
+
+// Esta ação privada usa o leitor e as regras da ronda normal. Nunca chama
+// integrar(), que poderia criar ou alterar notícias, nem toca na BD do ensaio.
+export async function reverGrokDev(db: Base) {
+  if (!emDev(process.env)) throw Error('Apenas em DEV.')
+  const agora = Date.now()
+  const fila = filaPistas(db, agora)
+  const grok = pesquisaGrok(fila.pendentes, agora)
+  if (!grok) return []
+  const fontes = fontesAtivas().filter(
+    (f) => ['Oficial', 'Imprensa'].includes(f.tipo) && !['F31', 'F43'].includes(f.id),
+  )
+  const pausas = new Map([...cacheAgente(db)].filter(([, l]) => l.retomarEm && l.retomarEm > agora))
+  const ronda = await observar(paraAcompanhamento(db), pausas, agora, fontes, {
+    manual: true,
+    apenasGrok: true,
+    grok,
+    pistas: {
+      pendentes: fila.pendentes.filter((p) => grok.sinais.has(p.fonte)),
+      arquivadas: fila.arquivadas,
+    },
+  })
+  const revisoes = ronda.verificacoesGrok ?? []
+  transacao(db, () => guardarRevisoesGrok(db, revisoes))
+  return revisoes
+}
+
+export async function preparar(db: Base, id: string, hora?: string, oidc?: string): Promise<Ronda> {
+  const inicio = new Date().toISOString()
+  const cache = cacheAgente(db)
+  const pistas = filaPistas(db)
   const registos = paraAcompanhamento(db)
   const fila: Espera[] = existe(db, 'fila_agente')
     ? JSON.parse(String(db.prepare('SELECT dados FROM fila_agente WHERE id=1').get()?.dados ?? '[]'))
@@ -76,7 +110,8 @@ export async function preparar(db: Base, id: string, hora?: string, oidc?: strin
     ...(await observar(registos, cache, Date.now(), undefined, {
       manual: !hora,
       fila,
-      pistas: filaPistas(db),
+      pistas,
+      grok: emDev(process.env) ? pesquisaGrok(pistas.pendentes, Date.now()) : undefined,
       ia: process.env.VERCEL_ENV === 'production' ? { token: oidc } : undefined,
     })),
   }

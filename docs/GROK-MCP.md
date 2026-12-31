@@ -57,6 +57,16 @@ O MCP valida até cinco pistas por pedido. Na fila editorial, o limite é de 45 
 
 Só o Preview grava na réplica SQLite, em Vercel Blob privado, no caminho `brechas-pt-dev/<edição>.sqlite`. A tabela `pistas` recebe o identificador, o título marcado «Grok · Por verificar», a data de publicação e a referência principal. A origem fica em `triagem_pistas` e a contagem diária em `grok_fila_dia`. Nos links do X o nome de utilizador é substituído por `i`. Não se conserva o lote integral nem se visitam os endereços recebidos. A fila não é transferida para produção num merge. A troca da edição da réplica muda a base apresentada.
 
+## Verificar pistas em DEV
+
+Só as pistas aceites na fila privada entram no agente. O endpoint `/mcp/teste` conserva o lote inicial separado. Se o Grok enviar um lote diferente com a mesma autorização de teste, `teste_outro_lote` significa que nenhuma das novas pistas foi gravada, mesmo com HTTP 200.
+
+Em [Pistas por verificar](https://brechas-pt-git-dev-brechas.vercel.app/admin/pistas#grok), seleciona **Verificar pistas do Grok**. Esta ação exige sessão editorial e pesquisa as fontes oficiais e de imprensa do catálogo. O agente só abre artigos permitidos e cruza localmente o título da pista com os índices e as provas recolhidas. Nunca abre o X nem envia os títulos internos para um motor de pesquisa. Para fontes diferentes, procura a entidade do artigo no título da pista e limita a diferença entre as datas de publicação a três dias. O Grok não conta como confirmação independente.
+
+O resultado fica junto da pista e na tabela privada `verificacoes_grok`. Evidência oficial ou imprensa independente requerem confirmação editorial da relação com o incidente. Há estados distintos para falta de provas, informação contraditória, fontes indisponíveis e consultas adiadas. A ação de verificação não publica, arquiva ou valida notícias, não ativa horários e não usa o serviço pago de IA. A recolha geral de DEV também reavalia as pistas da fila, mas pode publicar outras notícias da réplica. Para verificar apenas o Grok, usa a ação dedicada.
+
+Nos logs da aplicação, `verificacaoGrok` indica as contagens da pesquisa, sem títulos nem URLs. Estes números não confirmam inserções no MCP. Confirma a entrada na fila pelos dois logs de entrega descritos abaixo.
+
 ## Isolamento e operação
 
 O projeto Vercel `brechas-mcp-dev` serve apenas o MCP e o OAuth. O Blob privado deste serviço guarda o estado de autorização, os resumos dos tokens e as bases temporárias de ensaio, em caminhos distintos. A aprovação humana decorre no Preview de `brechas-pt`. O segredo aleatório `BRECHAS_DEV_OAUTH_LINK` de 48 bytes em base64url existe apenas na branch `dev` do Preview e no destino público do projeto MCP isolado.

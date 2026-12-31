@@ -103,6 +103,7 @@ export class LogPedido {
   private etapa: Fase = 'acesso'
   private acao?: string
   private resultados?: number
+  private verificacaoGrok?: { pesquisadas: number; comEvidencia: number; porRever: number }
   private grok?: { estado: string; recebidas: number; inseridas: number; repetidas: number }
   private armazenamento?: ReturnType<typeof metricasBlob>
   private ficheiro?: string
@@ -178,6 +179,15 @@ export class LogPedido {
     repetidas = 0,
   ) {
     this.grok = { estado, recebidas, inseridas, repetidas }
+  }
+
+  reverGrok(estados: string[]) {
+    const comEvidencia = estados.filter((e) => e === 'cruzada' || e === 'oficial').length
+    this.verificacaoGrok = {
+      pesquisadas: estados.length,
+      comEvidencia,
+      porRever: estados.length - comEvidencia,
+    }
   }
 
   registo(pesquisa: boolean, resultados: number) {
@@ -394,6 +404,7 @@ export class LogPedido {
       acao: this.acao,
       resultados: this.resultados,
       grok: this.grok,
+      verificacaoGrok: status < 400 ? this.verificacaoGrok : undefined,
       blob: m && { ...m, ...capacidade },
       iniciativa: this.iniciativa,
       fontes: this.fontes,

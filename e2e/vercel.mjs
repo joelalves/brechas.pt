@@ -1699,7 +1699,22 @@ test('função Astro da Vercel', async (t) => {
       process.env.VERCEL_ENV = 'preview'
       assert.equal(leituras(), leiturasAntes)
       const chamadas = []
+      const pesquisa = []
+      const referencia = 'https://www.cnpd.pt/comunicacao-publica/noticias/nota-triagem/'
+      const fonte = ativos.find((f) => f.id === 'F23')
       sub.mock.method(globalThis, 'fetch', async (url, op) => {
+        if (url !== origem + path) {
+          pesquisa.push(url)
+          if (url === urlIndice(fonte))
+            return new Response('<a href="' + referencia + '">Exemplo confirma fuga de dados pessoais</a>')
+          if (url === referencia)
+            return new Response(
+              '<article><h1>Exemplo confirma fuga de dados pessoais</h1><time datetime="' +
+                new Date().toISOString().slice(0, 10) +
+                '"></time><p>A empresa portuguesa Exemplo confirmou uma fuga de dados pessoais em Portugal. Os dados expostos incluem email e telefone.</p></article>',
+            )
+          return new Response(indices.get(url) || '<rss><channel></channel></rss>')
+        }
         assert.equal(url, origem + path)
         assert.equal(op.redirect, 'error')
         assert.equal(op.headers['x-vercel-trusted-oidc-idp-token'], oidc)
@@ -1711,7 +1726,7 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(await enviarPistas(chave), 'pronta')
       assert.equal(revisao(), inicial)
       assert.equal((await enviar(chamadas[0].body + ' ', chamadas[0].headers)).status, 403)
-      const titulo = 'Teste de notícia local para Portugal'
+      const titulo = 'Exemplo em Portugal · pista privada para confirmar'
       const base = {
         country: 'PT',
         title: titulo,
@@ -1773,6 +1788,23 @@ test('função Astro da Vercel', async (t) => {
       const b = chamadas.at(-1)
       assert.ok(!b.body.includes(base.summary) && !b.body.includes('CanalFicticio'))
       assert.equal((await pedido('/dados/registo.json')).html, '[]')
+      assert.match(html, /Verificar pistas do Grok/)
+      csrf = html.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
+      assert.ok(csrf)
+      assert.equal((await pedido('/admin/pistas', { acao: 'rever-grok', csrf: 'invalido' })).status, 403)
+      assert.equal(pesquisa.length, 0)
+      const feita = await pedido('/admin/pistas', { acao: 'rever-grok' })
+      assert.equal(feita.status, 303)
+      assert.equal(feita.headers.get('location'), '/admin/pistas?grok=revistas#grok')
+      assert.equal(pesquisa.filter((u) => u === referencia).length, 1)
+      assert.ok(!pesquisa.some((u) => /x\.com|grok|ai-gateway|mcp/.test(u)))
+      assert.deepEqual(ultimo(feita).verificacaoGrok, { pesquisadas: 1, comEvidencia: 1, porRever: 0 })
+      const relida = await pedido('/admin/pistas')
+      assert.ok(relida.html.includes(referencia))
+      assert.match(relida.html, /encontrada evidência oficial/)
+      assert.equal((await pedido('/dados/registo.json')).html, '[]')
+      assert.equal((await chamar([lead(1)])).structuredContent.duplicates, 1)
+      assert.ok((await pedido('/admin/pistas')).html.includes(referencia))
       for (let i = 0; i < 8; i++) {
         const lote = Array.from({ length: 5 }, (_, k) => lead(i * 5 + k + 2))
         assert.equal((await chamar(lote)).structuredContent.inserted, 5)

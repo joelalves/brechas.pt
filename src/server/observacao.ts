@@ -12,6 +12,7 @@ import { analisar, canais, lerXml, type Resultado } from './fontes.ts'
 import { assunto, cruzar, pistaPublica, prova, resumo, semEvidencia, type Prova } from './provas.ts'
 import { avaliar, confirmarCampos, type Candidato } from './inteligencia.ts'
 import { idPublica, type MotivoPendente, type PistaPendente, type PlanoPistas } from './pistas.ts'
+import type { pesquisaGrok } from './revisao-grok.ts'
 import type { Registo } from './editorial.ts'
 
 export type Fonte = Omit<(typeof catalogo.fontes)[number], 'indice' | 'indicesReserva' | 'videos'> & {
@@ -227,10 +228,17 @@ function textoRss(s: string, cncs = false) {
   return limpar(valor.replace(/<[^>]*>/g, ' '))
 }
 const maxArtigos = 96
-function selecionar(f: Fonte, texto: string, agora: number, r: Resultado, retomas?: Set<string>) {
+function selecionar(
+  f: Fonte,
+  texto: string,
+  agora: number,
+  r: Resultado,
+  retomas?: Set<string>,
+  procurar?: (titulo: string) => boolean,
+) {
   const lista: Referencia[] = []
   function adicionar(href: string, titulo: string, data: string, html?: string) {
-    if (!titulo || titulo.includes('@') || !relevante(titulo)) return
+    if (!titulo || titulo.includes('@') || (!relevante(titulo) && !procurar?.(titulo))) return
     const url = endereco(href, f.url)
     if (!url) return
     if (data && (Date.parse(data) > agora || agora - Date.parse(data) > 31 * dia)) return
@@ -271,7 +279,7 @@ function selecionar(f: Fonte, texto: string, agora: number, r: Resultado, retoma
       }
       const corpo = textoRss(i.description, f.id === 'F66')
       const total = titulo + ' ' + corpo
-      if (!sinal(total) && !(f.id === 'F66' && retomas?.has(i.link.trim()))) continue
+      if (!sinal(total) && !procurar?.(titulo) && !(f.id === 'F66' && retomas?.has(i.link.trim()))) continue
       if (f.formato === 'Atom') {
         // Só o Atom do canal oficial. Não seguimos os links nem abrimos os vídeos.
         if (i.canal === canal && /^[a-zA-Z0-9_-]{11}$/.test(i.video ?? ''))
@@ -288,7 +296,10 @@ function selecionar(f: Fonte, texto: string, agora: number, r: Resultado, retoma
         if (corpo.length >= 50) lista.push({ url, titulo, data, fonte: f, corpo })
         else pistaIndice(r, url, data, 'Verificar comunicado')
       } else if (f.id === 'F45') {
-        if (/^\/20\d\d\/\d\d\/\d\d\//.test(caminho)) pistaIndice(r, url, data)
+        if (/^\/20\d\d\/\d\d\/\d\d\//.test(caminho)) {
+          if (procurar?.(titulo)) lista.push({ url, titulo, data, fonte: f })
+          else pistaIndice(r, url, data)
+        }
       } else if (f.id === 'F43' || f.id === 'F57') {
         if (!nexo.test(normalizar(total))) continue
         if (f.id === 'F43' && !caminho.startsWith('/media-press/newsroom/news/')) continue
@@ -344,7 +355,7 @@ const local = (ms: number) => new Date(ms).toLocaleDateString('sv-SE', { timeZon
 // Uma pista não é autorização para seguir uma ligação. Reconstituir o destino
 // apenas para artigos do próprio editor ou autoridade. Nenhum URL de discussão,
 // vídeo, catálogo, ficheiro judicial ou agregador entra no leitor de artigos.
-function retomarPista(p: PistaPendente, fontes: Fonte[], hoje: string): Referencia | undefined {
+function retomarPista(p: PistaPendente, fontes: Fonte[], hoje: string, grok = false): Referencia | undefined {
   if (p.id !== idPublica(p.fonte) || !p.data || dataTexto(p.data) !== p.data || p.data > hoje) return
   const canais = fontes.filter(
     (f) =>
@@ -356,17 +367,26 @@ function retomarPista(p: PistaPendente, fontes: Fonte[], hoje: string): Referenc
       endereco(p.fonte, f.url) === p.fonte,
   )
   const porCaminho = canais.filter((f) => p.fonte.startsWith(f.url))
-  const fonte = p.canal
-    ? canais.find((f) => f.id === p.canal)
-    : (canais.find((f) => p.titulo.endsWith(' · ' + f.nome)) ??
-      (canais.length === 1 ? canais[0] : porCaminho.length === 1 ? porCaminho[0] : undefined))
+  // Os feeds de secções diferentes do mesmo jornal podem apontar para
+  // o mesmo artigo. Só desempatar se forem do mesmo tipo e origem.
+  const mesmoEditor = grok && canais.every((f) => f.tipo === 'Imprensa' && f.formato === 'RSS' && !f.indice)
+  const fonte = grok
+    ? porCaminho.length === 1
+      ? porCaminho[0]
+      : canais.length === 1 || mesmoEditor
+        ? canais[0]
+        : undefined
+    : p.canal
+      ? canais.find((f) => f.id === p.canal)
+      : (canais.find((f) => p.titulo.endsWith(' · ' + f.nome)) ??
+        (canais.length === 1 ? canais[0] : porCaminho.length === 1 ? porCaminho[0] : undefined))
   if (!fonte) return
   const caminho = new URL(p.fonte).pathname
   if (fonte.id === 'F45' && !/^\/20\d\d\/\d\d\/\d\d\//.test(caminho)) return
   if (fonte.id === 'F51' && !caminho.startsWith('/news/')) return
   // Não usar o título privado da fila como título de notícia nem assumir
   // que uma data de deteção de um índice Web é a data de publicação.
-  return { fonte, url: p.fonte, titulo: '', data: fonte.formato === 'Web' ? '' : p.data }
+  return { fonte, url: p.fonte, titulo: '', data: grok || fonte.formato === 'Web' ? '' : p.data }
 }
 export async function observar(
   registos: Registo[],
@@ -375,6 +395,8 @@ export async function observar(
   fontes = fontesAtivas(),
   opcoes: {
     manual?: boolean
+    grok?: ReturnType<typeof pesquisaGrok>
+    apenasGrok?: boolean
     fila?: Espera[]
     ia?: { token?: string }
     pistas?: {
@@ -384,6 +406,7 @@ export async function observar(
     }
   } = {},
 ) {
+  const { grok } = opcoes
   const inicio = performance.now()
   const hoje = local(agora)
   const limite = AbortSignal.timeout(65_000)
@@ -422,7 +445,7 @@ export async function observar(
   if (cncs)
     for (const p of anterioresPistas) {
       if (
-        (!p.canal || p.canal === cncs.id) &&
+        (!p.canal || p.canal === cncs.id || grok?.sinais.get(p.fonte)?.id === p.id) &&
         p.id === idPublica(p.fonte) &&
         p.data <= hoje &&
         dataTexto(p.data) === p.data &&
@@ -478,7 +501,16 @@ export async function observar(
               r.selecionadas = []
             }
           } else {
-            links = selecionar(f, corpo.texto, agora, r, comunicados)
+            // A pesquisa privada também procura o nome da entidade em comunicados
+            // cujo título não menciona o incidente. Não envia consultas às fontes.
+            links = selecionar(
+              f,
+              corpo.texto,
+              agora,
+              r,
+              comunicados,
+              opcoes.apenasGrok ? grok?.relevante : undefined,
+            )
             // Reutilizar 304 apenas se a lista anterior não deixou artigos por cruzar.
             if (!links.length && corpo.etag)
               leituras.push({ chave: chaveCanal, dia: hoje, etag: corpo.etag, assinatura: '', indice: '' })
@@ -570,7 +602,10 @@ export async function observar(
     for (const p of pistas) {
       if (arquivadas.has(p.id) && !acompanhamento.has(p.id)) continue
       const comunicado = comunicados.has(p.fonte) && p.id === idPublica(p.fonte)
-      const l = comunicado ? candidatos.get(p.fonte) : retomarPista(p, fontes, hoje)
+      // Grok é a origem da pista, não o canal que pode confirmar a notícia.
+      // Resolver o canal pelo endereço revalidado, nunca pelo título privado.
+      const sinal = p.canal === 'grok' && grok?.sinais.get(p.fonte)?.id === p.id
+      const l = comunicado ? candidatos.get(p.fonte) : retomarPista(p, fontes, hoje, sinal)
       if (!l || (comunicado && (l.fonte.id !== 'F66' || !l.corpo))) {
         const fonte = comunicado && porId.get('F66')
         motivos.set(
@@ -589,7 +624,7 @@ export async function observar(
     }
   }
   // Reconsulta periódica apenas de fontes conhecidas das versões públicas.
-  for (const r of registos) {
+  for (const r of opcoes.apenasGrok ? [] : registos) {
     const recente = Math.max(
       Date.parse(r.trabalho.data),
       r.estado === 'Publicada' ? Date.parse(r.atualizada) : 0,
@@ -668,6 +703,7 @@ export async function observar(
     adiadas.set(a.chave, a)
   }
   function reutilizavel(l: Referencia, anterior: Leitura) {
+    if (grok?.sinais.has(l.url)) return false
     const p = anterior.evidencia
     return (
       (!opcoes.ia || anterior.triagem === 'concluida') &&
@@ -696,6 +732,13 @@ export async function observar(
       !(acompanhamento.has(id) && filaEditorial.has(l.url))
     )
       continue
+    if (
+      opcoes.apenasGrok &&
+      grok &&
+      !grok.sinais.has(l.url) &&
+      !grok.relevante(l.titulo + ' ' + (l.corpo ?? ''))
+    )
+      continue
     const anterior = anteriores.get(chave(l))
     if (
       anterior?.dia === hoje &&
@@ -711,6 +754,11 @@ export async function observar(
   // Alternar domínios antes de limitar o lote. Dentro de cada domínio,
   // retomar o que ficou por abrir e deixar as releituras do dia para o fim.
   function prioridade(l: Referencia) {
+    if (
+      grok?.sinais.has(l.url) ||
+      (grok && ['Oficial', 'Imprensa'].includes(l.fonte.tipo) && grok.relevante(l.titulo))
+    )
+      return -0.75
     const espera = adiadas.get(origem(l))
     if (espera) return (espera.desde - agora) / dia - 1
     const anterior = anteriores.get(chave(l))
@@ -861,6 +909,8 @@ export async function observar(
         return
       }
       const evidencia = prova(artigo, registos, hoje)
+      if (grok && (grok.sinais.has(l.url) || grok.relevante(artigo.titulo)))
+        grok.artigo(artigo, !evidencia && semEvidencia(artigo, registos))
       const pista =
         (!l.ficha || alterado || (anterior?.metadados && !mesmosMetadados)) &&
         (relevante(titulo) ||
@@ -975,13 +1025,40 @@ export async function observar(
     p.id ? registos.some((r) => r.id === p.id && r.versao === p.versao) : !ligacoesAtuais.has(p.url),
   )
   const semNovidade = new Set<string>()
-  const revisoes = cruzar(atuais, registos, resultados, semNovidade)
+  const verificacoes = grok?.concluir(
+    atuais,
+    motivos,
+    resultados.every((r) => r.falhou),
+  )
+  // As referências usadas para verificar o Grok ficam para decisão do editor.
+  const privadas = grok?.reservadas
+  const revisoes = opcoes.apenasGrok
+    ? []
+    : cruzar(
+        grok ? atuais.filter((p) => !grok.sinais.has(p.url) && !privadas?.has(p.url)) : atuais,
+        registos,
+        resultados,
+        semNovidade,
+      )
   for (const p of atuais) {
     const id = idPublica(p.url)
     triagem.analisadas.add(id)
     motivos.set(id, 'aguarda_confirmacao')
     if (semNovidade.has(p.url) && p.id && p.versao)
       triagem.semNovidade.set(id, { ficha: p.id, versao: p.versao })
+  }
+  for (const v of verificacoes ?? []) {
+    if (v.estado !== 'adiada' && v.estado !== 'indisponivel') triagem.analisadas.add(v.id)
+    motivos.set(
+      v.id,
+      v.estado === 'adiada'
+        ? 'adiada'
+        : v.estado === 'indisponivel'
+          ? 'fonte_indisponivel'
+          : ['pendente', 'parcial'].includes(v.estado)
+            ? 'aguarda_confirmacao'
+            : 'revisao_editorial',
+    )
   }
   leituras.push(...pausas.values())
   return {
@@ -990,6 +1067,7 @@ export async function observar(
     revisoes,
     fila,
     ...(opcoes.pistas ? { triagem } : {}),
+    ...(verificacoes ? { verificacoesGrok: verificacoes } : {}),
     ...(opcoes.ia ? { ia } : {}),
   }
 }

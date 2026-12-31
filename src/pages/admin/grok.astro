@@ -57,14 +57,14 @@ const expira = estado && new Intl.DateTimeFormat('pt-PT', {
         <dt>Scope</dt><dd><code>leads:test</code></dd>
         <dt>Client ID manual</dt><dd><code>brechas-grok-dev</code> (sem segredo)</dd>
       </dl>
-      <p>Um lote de até cinco pistas fica numa base SQLite privada do serviço MCP com expiração marcada para a primeira meia-noite UTC após 24 horas. A eliminação pode ocorrer mais tarde.
+      <p>Cada autorização aceita um único lote de até cinco pistas. Um lote diferente é recusado. O ensaio fica numa base SQLite privada do serviço MCP com expiração marcada para a primeira meia-noite UTC após 24 horas. A eliminação pode ocorrer mais tarde.
         A fila editorial fica de fora. Usa só este conector na conversa e deixa as automações desligadas.</p>
       <label for="grok-teste">Instruções para copiar para o Grok</label>
       <textarea id="grok-teste" rows="10" readonly>{ensaio}</textarea>
       <p>Confirma o mesmo <code>test_id</code> nos dois envios, leitura verificada, zero novas inserções na repetição
         e zero publicações. O lote vazio valida a ligação, mas deixa a gravação por provar.</p>
       <h2>Fila privada de DEV</h2>
-      <p><strong>Em espera.</strong> Só passar a esta fase depois de validar a base de teste e o acesso ao Preview protegido.</p>
+      <p><strong>Em espera.</strong> A entrega direta depende do acesso ao Preview protegido. Depois de confirmar a inserção, usa <a href="/admin/pistas#grok">Verificar pistas do Grok</a> para pesquisar as fontes sem publicar.</p>
       <p>No Grok, cria o conector <strong>Brechas.pt Pistas DEV</strong> com Streamable HTTP e OAuth com PKCE.
         Seleciona <strong>Autorizar pistas em DEV</strong> para permitir inserções. Cada autorização substitui a anterior.</p>
       <dl>

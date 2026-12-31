@@ -398,7 +398,7 @@ export function prova(a: Artigo, registos: Registo[], hoje: string): Prova | und
 }
 
 // A mesma agência, o mesmo texto ou várias ligações do mesmo órgão contam uma vez.
-function suficiente(grupo: Prova[]) {
+export function suficiente(grupo: Prova[]) {
   return (
     grupo.some((p) => p.oficial) ||
     grupo.some((p) =>

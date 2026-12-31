@@ -8,6 +8,8 @@ import { fonteHoraria } from '../../data/pesquisa'
 import { fecha, instante } from '../../data/registro'
 import { recolher } from '../../server/fontes'
 import { integrar, relatorios } from '../../server/recolha'
+import { estadosGrok, lerRevisoesGrok } from '../../server/revisao-grok.ts'
+import { reverGrokDev } from '../../server/ronda.ts'
 import { prefixoGrok } from '../../server/grok-pistas'
 import { arquivarPista, paginaPistas } from '../../server/pistas'
 const s = Astro.locals.sessao
@@ -16,6 +18,13 @@ const db = Astro.locals.db!
 const form = Astro.locals.form
 if (form) {
   const acao = form.get('acao')
+  if (acao === 'rever-grok' && Astro.locals.dev && form.getAll('acao').length === 1) {
+    Astro.locals.log?.fase('fontes')
+    const resultados = await reverGrokDev(db)
+    Astro.locals.log?.reverGrok(resultados.map(v => v.estado))
+    const destino = resultados.length ? 'revistas' : 'vazia'
+    return Astro.redirect('/admin/pistas?grok=' + destino + '#grok', 303)
+  }
   if (acao === 'rf' || acao === 'hn') {
     const log = Astro.locals.log
     log?.iniciarRecolha('manual')
@@ -36,6 +45,8 @@ if (form) {
   Astro.response.status = 422
 }
 const { pistas, pagina } = paginaPistas(db, Astro.url.searchParams.get('pagina'))
+const revisoes = Astro.locals.dev ? lerRevisoesGrok(db, pistas.map(p=>p.id)) : undefined
+const resultadoGrok = Astro.url.searchParams.get('grok')
 const recente = relatorios(db).find((r) =>
   r.fontes.some((f) => f.nome.startsWith('RansomFeed') || f.nome.startsWith('Hacker News')),
 )
@@ -59,6 +70,20 @@ const recente = relatorios(db).find((r) =>
     <p class="erro" role="alert">
       Não foi possível aplicar a alteração. Atualiza a página e tenta novamente.
     </p>
+  )}
+  {Astro.locals.dev && (
+    <section class="painel leitura" id="grok">
+      <h2>Verificação das pistas do Grok</h2>
+      <p>O agente consulta fontes oficiais e a imprensa para verificar as pistas da fila privada de DEV.
+        Usa as publicações no X como ponto de partida. O ensaio isolado fica de fora.</p>
+      <form method="post" class="botoes">
+        <input type="hidden" name="csrf" value={s.csrf} />
+        <button class="btn" name="acao" value="rever-grok">Verificar pistas do Grok</button>
+      </form>
+      <p class="fine muted">Esta ação só guarda a análise privada. Não publica nem altera notícias.</p>
+      {resultadoGrok === 'vazia' && <p role="status">Sem pistas recentes do Grok para verificar na fila de DEV.</p>}
+      {resultadoGrok === 'revistas' && <p role="status">Verificação concluída. Consulta as fontes e o resultado junto de cada pista.</p>}
+    </section>
   )}
   <section class="painel leitura">
     <h2>Agente de pesquisa</h2>
@@ -138,6 +163,15 @@ const recente = relatorios(db).find((r) =>
           · {fecha(p.data, true)}
         </span>
         <h3>{p.titulo}</h3>
+        {revisoes && p.titulo.startsWith(prefixoGrok) && (revisoes.has(p.id) ? (
+          <section aria-label="Verificação do agente">
+            <p><strong>{estadosGrok[revisoes.get(p.id)!.estado]}</strong></p>
+            <p class="fine muted">Última verificação · {instante(revisoes.get(p.id)!.quando)}</p>
+            {revisoes.get(p.id)!.fontes.map(url => (
+              <p><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></p>
+            ))}
+          </section>
+        ) : <p>Aguarda verificação pelo agente.</p>)}
         <form method="post" class="botoes">
           <input type="hidden" name="csrf" value={s.csrf} />
           <input type="hidden" name="id" value={p.id} />

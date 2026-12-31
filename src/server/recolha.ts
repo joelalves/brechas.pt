@@ -18,6 +18,7 @@ import {
 } from './pistas.ts'
 import { admiteAlternativa, alternativa, consumoSeguro, principal } from './inteligencia.ts'
 import { aplicar, guardarLeituras, type Ronda } from './ronda.ts'
+import { guardarRevisoesGrok } from './revisao-grok.ts'
 import { pistaPublica } from './provas.ts'
 import { medirFontes, type MedicaoFonte } from './saude-fontes.ts'
 import { fonteConsultada, porDominio, contar, type Dominio } from './ligacoes.ts'
@@ -453,6 +454,7 @@ export function integrar(
     )
     if (plano && ronda) {
       relatorio.triagemPistas = concluirPistas(db, plano, ronda.id)
+      guardarRevisoesGrok(db, ronda.verificacoesGrok)
       if (reabertas) relatorio.triagemPistas.reabertas = reabertas
     }
     const alteracoes = relerAlteracoes(db, seq, resultados, ronda)
