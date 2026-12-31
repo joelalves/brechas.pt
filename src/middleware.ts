@@ -55,20 +55,17 @@ const processar = defineMiddleware(async (ctx, next) => {
   if (locals.dev && !cloud?.persistente) return negar(503, 'A réplica de desenvolvimento está indisponível.')
   locals.demonstracao = !!cloud && !cloud.persistente
   locals.semEdicao = !!cloud && !cloud.editar
-  const grok = caminho === '/mcp/grok' || caminho === '/api/grok-pistas'
+  if (caminho === '/mcp/grok' || caminho === '/api/grok-pistas') return negar(404, 'Recurso indisponível.')
   const consulta = caminho === '/admin/grok-teste'
   if (consulta && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
   if (consulta && request.method !== 'GET') return negar(405, 'Método inválido.')
   const consentimento = caminho === '/admin/autorizar-grok'
-  if ((grok || consentimento) && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
+  if (consentimento && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
   if (caminho === '/mcp' && request.method === 'OPTIONS')
     return new Response(null, { status: 204, headers: { Allow: 'POST, OPTIONS' } })
   if (
     !['GET', 'HEAD'].includes(request.method) &&
-    !(
-      post &&
-      (admin || grok || caminho === '/api/recolher' || caminho === '/mcp' || caminho === '/api/aviso')
-    )
+    !(post && (admin || caminho === '/api/recolher' || caminho === '/mcp' || caminho === '/api/aviso'))
   )
     return negar(405, 'Método inválido.')
 

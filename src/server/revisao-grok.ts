@@ -1,4 +1,5 @@
 import { normalizar } from '../data/busqueda.ts'
+import type { contextoGrok } from './fila-grok.ts'
 import type { Base } from './db.ts'
 import { prefixoGrok, validarGrok } from './grok-pistas.ts'
 import type { MotivoPendente, PistaPendente } from './pistas.ts'
@@ -35,12 +36,20 @@ function chaves(texto: string) {
 
 // A fila indica o que pesquisar. Só o conteúdo de uma publicação admitida
 // pelo leitor do catálogo pode dar origem a uma prova.
-export function pesquisaGrok(pendentes: PistaPendente[], agora: number) {
+export function pesquisaGrok(
+  pendentes: PistaPendente[],
+  agora: number,
+  contexto?: ReturnType<typeof contextoGrok>,
+) {
   const sinais = new Map<string, { id: string; titulo: string; data: string }>()
   const palavras = new Set<string>()
+  const adicionais = new Map<string, string[]>()
+  const referencias = new Set<string>()
   for (const p of pendentes) {
     if (p.canal !== 'grok' || !p.titulo.startsWith(prefixoGrok)) continue
     const titulo = p.titulo.slice(prefixoGrok.length)
+    const dados = contexto?.get(p.id)?.dados
+    const pesquisa = [dados?.organisation, titulo].filter(Boolean).join(' ')
     try {
       const [v] = validarGrok(
         {
@@ -49,10 +58,11 @@ export function pesquisaGrok(pendentes: PistaPendente[], agora: number) {
           total_leads: 1,
           leads: [
             {
+              ...dados,
               country: 'PT',
               title: titulo,
               publication_date: p.data,
-              sources: [{ url: p.fonte }],
+              sources: dados?.sources ?? [{ url: p.fonte }],
               requires_editorial_validation: true,
             },
           ],
@@ -63,15 +73,20 @@ export function pesquisaGrok(pendentes: PistaPendente[], agora: number) {
     } catch {
       continue
     }
-    sinais.set(p.fonte, { id: p.id, titulo: ' ' + termos(titulo) + ' ', data: p.data })
-    for (const t of chaves(titulo)) palavras.add(t)
+    const outras = dados?.sources.slice(1).map((s) => s.url) ?? []
+    adicionais.set(p.fonte, outras)
+    for (const url of outras) referencias.add(url)
+    sinais.set(p.fonte, { id: p.id, titulo: ' ' + termos(pesquisa) + ' ', data: p.data })
+    for (const t of chaves(pesquisa)) palavras.add(t)
   }
   if (!sinais.size) return
   const negativas = new Map<string, Set<string>>()
-  const reservadas = new Set<string>()
+  const reservadas = new Set<string>(referencias)
   const lidas = new Set<string>()
   return {
     sinais,
+    adicionais,
+    referencias,
     reservadas,
     relevante(titulo: string) {
       return chaves(titulo).some((t) => palavras.has(t))

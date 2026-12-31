@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { getContext } from '@vercel/oidc'
 import type { Base } from './db.ts'
 import type { LogPedido } from './logs.ts'
+import { prepararFilaGrok } from './fila-grok.ts'
 import { permitido } from './observacao.ts'
 import { prepararMarcas } from './marcas.ts'
 import { alteracoesConfirmadas, integrar, type Relatorio } from './recolha.ts'
@@ -124,6 +125,12 @@ export async function executarRecolha(log?: LogPedido, hora?: string, local?: Ba
     }
     reservada = true
     log?.fase('leitura')
+    const filaGrok = await prepararFilaGrok(await imagem.abrir(), log)
+    if (filaGrok?.aplicar)
+      await imagem.gravar((atual) => {
+        exigirReserva(atual, id)
+        filaGrok.aplicar(atual)
+      })
     const db = await imagem.abrir()
     exigirReserva(db, id)
     log?.iniciarRecolha(iniciativa)

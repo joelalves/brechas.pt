@@ -1,5 +1,5 @@
 ---
-import { ambito, ambitoPistas, ambitoTeste } from '../../server/grok-oauth.ts'
+import { ambitoTeste } from '../../server/grok-oauth.ts'
 import Pagina from '../../components/Pagina.astro'
 import { configuracaoOAuthDev, decidirGrok, lerPedidoGrok } from '../../server/grok-ponte.ts'
 
@@ -7,26 +7,21 @@ const { sessao, form } = Astro.locals
 if (!sessao || !configuracaoOAuthDev(Astro.locals, Astro.url)) return new Response(null, { status: 404 })
 const cookie = Astro.cookies.get('bpt_grok_pedido')?.value
 const pedido = lerPedidoGrok(cookie)
-const escrita = pedido?.escrita === true
-const teste = pedido?.teste === true
-const escolha = pedido?.escolha === true
-const autorizar = teste ? 'autorizar-teste' : escrita ? 'autorizar-pistas' : 'autorizar'
 let erro = ''
 if (!cookie || !pedido) {
   Astro.response.status = 400
   erro = 'O pedido expirou ou é inválido. Inicia uma nova ligação no Grok.'
 } else if (form) {
   const acao = form.get('acao')
-  const opcao = acao === 'escolher-teste' ? 'testar' : acao === 'escolher-simulacao' ? 'simular' : undefined
   if (
     form.getAll('id').length !== 1 || form.get('id') !== pedido.id ||
-    form.getAll('acao').length !== 1 || (acao !== 'recusar' && (escolha ? !opcao : acao !== autorizar))
+    form.getAll('acao').length !== 1 || (acao !== 'recusar' && acao !== 'autorizar-fila-v2')
   ) {
     Astro.response.status = 400
     erro = 'Este formulário não corresponde ao pedido atual. Inicia uma nova ligação no Grok.'
   } else {
     try {
-      const destino = await decidirGrok(cookie, acao !== 'recusar', opcao)
+      const destino = await decidirGrok(cookie, acao !== 'recusar')
       Astro.cookies.delete('bpt_grok_pedido', { path: '/admin', httpOnly: true, secure: true, sameSite: 'strict' })
       return Astro.redirect(destino, 303)
     } catch {
@@ -40,7 +35,7 @@ if (!cookie || !pedido) {
 <Pagina
   grupo="Backoffice · DEV"
   titulo="Autorizar o Grok?"
-  intro={escolha ? 'Escolhe a permissão que corresponde ao endereço que introduziste no Grok. Só será concedida uma.' : teste ? 'O Grok poderá guardar um lote numa base de teste privada e temporária.' : escrita ? 'O Grok poderá guardar pistas públicas na fila privada de desenvolvimento.' : 'Esta ligação permite ao Grok simular o envio de pistas no ambiente de desenvolvimento.'}
+  intro="O Grok poderá enviar pistas públicas para a fila privada de DEV."
 >
   <section class="painel leitura">
     {erro || !pedido ? (
@@ -50,40 +45,17 @@ if (!cookie || !pedido) {
       </>
     ) : (
       <>
-        <h2>{escolha ? 'Que conector estás a ligar?' : teste ? 'Testar a recolha com gravação' : escrita ? 'Guardar pistas em DEV' : 'Permissão de simulação'}</h2>
-        {escolha ? (
-          <>
-            <p>O cliente <code>{pedido.cliente}</code> pediu vários âmbitos sem indicar o destino.</p>
-            <p><strong>Brechas.pt DEV</strong> · <code>/mcp</code> · <code>{ambito}</code>. A simulação valida o lote sem guardar pistas.</p>
-            <p><strong>Brechas.pt Teste</strong> · <code>/mcp/teste</code> · <code>{ambitoTeste}</code>. Esta opção permite gravar na base temporária.</p>
-          </>
-        ) : (
-          <p>O cliente <code>{pedido.cliente}</code> pede a permissão <code>{teste ? ambitoTeste : escrita ? ambitoPistas : ambito}</code>.</p>
-        )}
-        {teste || escolha ? (
-          <p>Na base de teste, podes enviar um lote de até cinco pistas públicas durante uma hora. O MCP guarda o título, a data e a fonte no armazenamento privado do serviço de teste, com expiração marcada para a primeira meia-noite UTC após 24 horas. A eliminação pode ocorrer mais tarde. Uma repetição confirma a gravação. Sem renovação automática, acesso à fila editorial ou publicação.</p>
-        ) : escrita ? (
-          <p>Até cinco pistas por pedido e 45 novas por dia. O título, a data e a referência principal ficam na fila privada de DEV.
-          A ligação não pode publicar, editar notícias nem consultar a fila. O acesso dura uma hora e pode ser renovado pelo Grok durante 30 dias.</p>
-        ) : (
-          <p>O simulador valida o formato e identifica repetições no lote. Não guarda pistas nem publica notícias.</p>
-        )}
+        <h2>Guardar pistas em DEV</h2>
+        <p>O cliente <code>{pedido.cliente}</code> pede a permissão <code>{ambitoTeste}</code> em <code>/mcp/teste</code>.</p>
+        <p>Permite vários pedidos, até cinco pistas por pedido. Os dados das pistas e as referências ficam guardados no serviço privado de DEV e são importados para análise pelo agente de DEV. O ensaio anterior permanece isolado.</p>
+        <p>O Grok não pode consultar a fila, editar nem publicar notícias. O acesso dura uma hora e pode ser renovado pelo Grok durante 30 dias.</p>
         <p>Autoriza apenas se iniciaste esta ligação. A autorização substitui a anterior. Podes revogar o acesso em
           <a href="/admin/grok">Conector Grok</a>. A produção fica isolada.</p>
         <form method="post" class="botoes">
           <input type="hidden" name="csrf" value={sessao.csrf} />
           <input type="hidden" name="id" value={pedido.id} />
           <button class="btn" name="acao" value="recusar">Recusar</button>
-          {escolha ? (
-            <>
-              <button class="btn" name="acao" value="escolher-simulacao">Autorizar simulação</button>
-              <button class="btn" name="acao" value="escolher-teste">Autorizar base de teste</button>
-            </>
-          ) : (
-            <button class="btn primary" name="acao" value={autorizar}>
-              {teste ? 'Autorizar base de teste' : escrita ? 'Autorizar pistas em DEV' : 'Autorizar simulação'}
-            </button>
-          )}
+          <button class="btn primary" name="acao" value="autorizar-fila-v2">Autorizar gravação e análise em DEV</button>
         </form>
       </>
     )}

@@ -9,15 +9,12 @@ export type Estado =
       expira: number
       desafio: string
       cliente: string
-      escrita?: boolean
-      teste?: boolean
     }
   | {
       tipo: 'acesso'
       resumo: string
       expira: number
-      ensaio?: string
-      renovacao?: { cliente: string; resumo: string; familia: string; limite: number }
+      renovacao: { cliente: string; resumo: string; familia: string; limite: number }
     }
   | { tipo: 'revogado'; instante: number }
 export interface Cofre {
@@ -25,7 +22,7 @@ export interface Cofre {
   versao: () => Promise<string>
   guardar: (valor: Estado, etag?: string) => Promise<boolean>
 }
-const ficheiro = 'oauth/grok-dev.json'
+const ficheiro = 'oauth/grok-fila-v2.json'
 export const cofre: Cofre = {
   async ler() {
     const item = await get(ficheiro, { access: 'private', useCache: false })

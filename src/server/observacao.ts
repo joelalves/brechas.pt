@@ -595,6 +595,7 @@ export async function observar(
       typeof arquivo === 'function'
         ? arquivo([
             ...pistas.map((p) => p.id),
+            ...[...(grok?.referencias ?? [])].map(idPublica),
             ...[...candidatos.keys()].map(idPublica),
             ...(opcoes.fila ?? []).map((r) => idPublica(r.url)),
           ])
@@ -605,6 +606,13 @@ export async function observar(
       // Grok é a origem da pista, não o canal que pode confirmar a notícia.
       // Resolver o canal pelo endereço revalidado, nunca pelo título privado.
       const sinal = p.canal === 'grok' && grok?.sinais.get(p.fonte)?.id === p.id
+      if (sinal)
+        for (const url of grok?.adicionais.get(p.fonte) ?? []) {
+          const outra = retomarPista({ ...p, id: idPublica(url), fonte: url }, fontes, hoje, true)
+          if (!outra || arquivadas.has(idPublica(url))) continue
+          filaEditorial.add(url)
+          if (!candidatos.has(url)) candidatos.set(url, outra)
+        }
       const l = comunicado ? candidatos.get(p.fonte) : retomarPista(p, fontes, hoje, sinal)
       if (!l || (comunicado && (l.fonte.id !== 'F66' || !l.corpo))) {
         const fonte = comunicado && porId.get('F66')
@@ -703,7 +711,7 @@ export async function observar(
     adiadas.set(a.chave, a)
   }
   function reutilizavel(l: Referencia, anterior: Leitura) {
-    if (grok?.sinais.has(l.url)) return false
+    if (grok?.sinais.has(l.url) || grok?.referencias.has(l.url)) return false
     const p = anterior.evidencia
     return (
       (!opcoes.ia || anterior.triagem === 'concluida') &&
@@ -736,6 +744,7 @@ export async function observar(
       opcoes.apenasGrok &&
       grok &&
       !grok.sinais.has(l.url) &&
+      !grok.referencias.has(l.url) &&
       !grok.relevante(l.titulo + ' ' + (l.corpo ?? ''))
     )
       continue
@@ -756,6 +765,7 @@ export async function observar(
   function prioridade(l: Referencia) {
     if (
       grok?.sinais.has(l.url) ||
+      grok?.referencias.has(l.url) ||
       (grok && ['Oficial', 'Imprensa'].includes(l.fonte.tipo) && grok.relevante(l.titulo))
     )
       return -0.75

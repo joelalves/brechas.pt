@@ -9,8 +9,6 @@ import {
   parametrosGrok,
   pedidoAutorizacao,
   portal,
-  recurso,
-  recursoPistas,
   recursoTeste,
   retorno,
   segredoValido,
@@ -24,8 +22,7 @@ function chave() {
 }
 
 export function configuracaoOAuthDev(locals: App.Locals, url: URL) {
-  if (locals.dev && !locals.semEdicao && url.origin === portal && chave())
-    return { emissor, recurso, recursoPistas, recursoTeste }
+  if (locals.dev && !locals.semEdicao && url.origin === portal && chave()) return { emissor, recursoTeste }
 }
 
 export function prepararPedidoGrok(p: URLSearchParams) {
@@ -35,7 +32,7 @@ export function prepararPedidoGrok(p: URLSearchParams) {
   const dados = Buffer.from(parametrosGrok(pedido).toString()).toString('base64url')
   const conteudo = [Date.now() + 600_000, randomBytes(16).toString('hex'), dados].join('.')
   if (conteudo.length > 3600) return
-  return conteudo + '.' + assinar(segredo, 'pedido:' + conteudo)
+  return conteudo + '.' + assinar(segredo, 'pedido-fila-v2:' + conteudo)
 }
 
 export function lerPedidoGrok(cookie?: string) {
@@ -45,7 +42,7 @@ export function lerPedidoGrok(cookie?: string) {
   const [expira, nonce, dados, mac] = campos
   if (
     campos.length !== 4 ||
-    !confere(mac, assinar(segredo, 'pedido:' + [expira, nonce, dados].join('.'))) ||
+    !confere(mac, assinar(segredo, 'pedido-fila-v2:' + [expira, nonce, dados].join('.'))) ||
     Number(expira) <= Date.now()
   )
     return
@@ -54,10 +51,7 @@ export function lerPedidoGrok(cookie?: string) {
 }
 
 // Esta credencial nunca segue para o navegador ou para o cliente OAuth.
-async function enviar(
-  operacao: 'autorizar' | 'revogar',
-  pedido?: { cliente: string; desafio: string; escrita: boolean; teste: boolean },
-) {
+async function enviar(operacao: 'autorizar' | 'revogar', pedido?: { cliente: string; desafio: string }) {
   const segredo = chave()
   if (!segredo) throw Error()
   const body = JSON.stringify({
@@ -66,8 +60,7 @@ async function enviar(
     nonce: randomBytes(16).toString('hex'),
     cliente: pedido?.cliente,
     desafio: pedido?.desafio,
-    escrita: pedido?.escrita || undefined,
-    teste: pedido?.teste || undefined,
+    versao: 2,
   })
   const r = await fetch(emissor + '/interno/decisao', {
     method: 'POST',
@@ -81,7 +74,7 @@ async function enviar(
   return r
 }
 
-export async function decidirGrok(cookie: string, aceitar: boolean, opcao?: 'simular' | 'testar') {
+export async function decidirGrok(cookie: string, aceitar: boolean) {
   const pedido = lerPedidoGrok(cookie)
   if (!pedido) throw Error()
   const url = new URL(retorno)
@@ -89,8 +82,7 @@ export async function decidirGrok(cookie: string, aceitar: boolean, opcao?: 'sim
   url.searchParams.set('iss', emissor)
   if (!aceitar) url.searchParams.set('error', 'access_denied')
   else {
-    if (pedido.escolha ? opcao !== 'simular' && opcao !== 'testar' : opcao !== undefined) throw Error()
-    const resposta = await enviar('autorizar', { ...pedido, teste: pedido.teste || opcao === 'testar' })
+    const resposta = await enviar('autorizar', pedido)
     const { code } = await resposta.json()
     if (typeof code !== 'string' || !/^[\w-]{43}\.[\w-]{43}$/.test(code)) throw Error()
     url.searchParams.set('code', code)
@@ -107,4 +99,31 @@ export function bilheteConsulta(locals: App.Locals, url: URL) {
   if (!locals.sessao || !segredo || !configuracaoOAuthDev(locals, url)) return
   const valor = Date.now() + '.' + randomBytes(16).toString('hex')
   return valor + '.' + assinaturaConsulta(segredo, valor)
+}
+
+// A consulta parte do servidor da branch dev. O recibo inclui o pedido
+// completo para impedir que uma resposta antiga faça avançar o cursor.
+export function filaConfigurada() {
+  return !!chave()
+}
+export async function consultarLotes(cursor: number) {
+  const segredo = chave()
+  if (!segredo) throw Error()
+  const body = JSON.stringify({ cursor, instante: Date.now(), nonce: randomBytes(16).toString('hex') })
+  const resposta = await fetch(emissor + '/interno/fila-dev', {
+    method: 'POST',
+    redirect: 'error',
+    cache: 'no-store',
+    signal: AbortSignal.timeout(12000),
+    headers: { 'Content-Type': 'application/json', 'X-Fila-Grok': assinar(segredo, 'fila-dev-v2:' + body) },
+    body,
+  })
+  if (!resposta.ok) throw Error()
+  const texto = await resposta.text()
+  if (
+    texto.length > 2_000_000 ||
+    !confere(resposta.headers.get('x-fila-grok'), assinar(segredo, 'resposta-v2:' + body + ':' + texto))
+  )
+    throw Error()
+  return JSON.parse(texto)
 }

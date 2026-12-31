@@ -1,4 +1,5 @@
 ---
+import { contextoGrok, prepararFilaGrok } from '../../server/fila-grok.ts'
 import { configuracaoOAuthDev } from '../../server/grok-ponte.ts'
 import Paginas from '../../components/Paginas.astro'
 import Pagina from '../../components/Pagina.astro'
@@ -20,9 +21,11 @@ if (form) {
   const acao = form.get('acao')
   if (acao === 'rever-grok' && Astro.locals.dev && form.getAll('acao').length === 1) {
     Astro.locals.log?.fase('fontes')
+    const fila=await prepararFilaGrok(db,Astro.locals.log)
+    fila?.aplicar?.(db)
     const resultados = await reverGrokDev(db)
     Astro.locals.log?.reverGrok(resultados.map(v => v.estado))
-    const destino = resultados.length ? 'revistas' : 'vazia'
+    const destino = fila?.estado==='indisponivel'||fila?.estado==='parcial' ? fila.estado : resultados.length ? 'revistas' : 'vazia'
     return Astro.redirect('/admin/pistas?grok=' + destino + '#grok', 303)
   }
   if (acao === 'rf' || acao === 'hn') {
@@ -45,6 +48,7 @@ if (form) {
   Astro.response.status = 422
 }
 const { pistas, pagina } = paginaPistas(db, Astro.url.searchParams.get('pagina'))
+const contextos = Astro.locals.dev ? contextoGrok(db,pistas.map(p=>p.id)) : undefined
 const revisoes = Astro.locals.dev ? lerRevisoesGrok(db, pistas.map(p=>p.id)) : undefined
 const resultadoGrok = Astro.url.searchParams.get('grok')
 const recente = relatorios(db).find((r) =>
@@ -61,7 +65,7 @@ const recente = relatorios(db).find((r) =>
     <a href="/admin">Voltar às notícias</a>
     <a href="/fontes">Fontes e filtros</a>
     {Astro.locals.dev && <a href="/admin/grok">Conector Grok · DEV</a>}
-    {configuracaoOAuthDev(Astro.locals, Astro.url) && <a href="/admin/grok-teste">Pistas do Grok · teste</a>}
+    {configuracaoOAuthDev(Astro.locals, Astro.url) && <a href="/admin/grok-teste">Ensaio anterior · isolado</a>}
     <a href="/admin/agente?ficheiro=pesquisa">Preparar pesquisa em HTML</a>
     <a href="/admin/agente">Descarregar o prompt do agente</a>
     <a href="/admin/agente?ficheiro=fontes">Fontes em JSON</a>
@@ -74,13 +78,15 @@ const recente = relatorios(db).find((r) =>
   {Astro.locals.dev && (
     <section class="painel leitura" id="grok">
       <h2>Verificação das pistas do Grok</h2>
-      <p>O agente consulta fontes oficiais e a imprensa para verificar as pistas da fila privada de DEV.
+      <p>O agente importa as novas pistas de /mcp/teste e consulta fontes oficiais e a imprensa.
         Usa as publicações no X como ponto de partida. O ensaio isolado fica de fora.</p>
       <form method="post" class="botoes">
         <input type="hidden" name="csrf" value={s.csrf} />
-        <button class="btn" name="acao" value="rever-grok">Verificar pistas do Grok</button>
+        <button class="btn" name="acao" value="rever-grok">Sincronizar e verificar pistas do Grok</button>
       </form>
       <p class="fine muted">Esta ação só guarda a análise privada. Não publica nem altera notícias.</p>
+      {resultadoGrok === 'indisponivel' && <p role="alert">Não foi possível importar as novas pistas. Só foi verificada a fila local. Volta a tentar.</p>}
+      {resultadoGrok === 'parcial' && <p role="status">Ainda há lotes por importar. Repete a sincronização para continuar.</p>}
       {resultadoGrok === 'vazia' && <p role="status">Sem pistas recentes do Grok para verificar na fila de DEV.</p>}
       {resultadoGrok === 'revistas' && <p role="status">Verificação concluída. Consulta as fontes e o resultado junto de cada pista.</p>}
     </section>
@@ -163,6 +169,17 @@ const recente = relatorios(db).find((r) =>
           · {fecha(p.data, true)}
         </span>
         <h3>{p.titulo}</h3>
+        {contextos?.has(p.id) && (
+          <details>
+            <summary>Dados enviados pelo Grok · por confirmar</summary>
+            {contextos.get(p.id)!.dados.organisation && <p><strong>{contextos.get(p.id)!.dados.organisation}</strong></p>}
+            {contextos.get(p.id)!.dados.summary && <p>{contextos.get(p.id)!.dados.summary}</p>}
+            {contextos.get(p.id)!.dados.portugal_connection && <p>{contextos.get(p.id)!.dados.portugal_connection}</p>}
+            <p class="fine muted">Recebida em {instante(new Date(contextos.get(p.id)!.instante).toISOString())}</p>
+            {contextos.get(p.id)!.dados.sources.slice(1).map(f=><p><a href={f.url} target="_blank" rel="noopener noreferrer">{f.url}</a></p>)}
+            <details><summary>Ver todos os campos</summary><pre>{JSON.stringify(contextos.get(p.id),null,2)}</pre></details>
+          </details>
+        )}
         {revisoes && p.titulo.startsWith(prefixoGrok) && (revisoes.has(p.id) ? (
           <section aria-label="Verificação do agente">
             <p><strong>{estadosGrok[revisoes.get(p.id)!.estado]}</strong></p>
@@ -193,6 +210,7 @@ const recente = relatorios(db).find((r) =>
     overflow-wrap: anywhere;
     margin-bottom: 1rem;
   }
+  article pre {white-space: pre-wrap; overflow-wrap: anywhere;}
   article h3 {
     margin: 0.4rem 0 1rem;
   }

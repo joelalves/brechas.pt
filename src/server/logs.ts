@@ -27,8 +27,6 @@ nomes.set('entidade', 'Comunicados das entidades')
 function eventoDaRota(rota: string, metodo: string) {
   if (rota === '/api/recolher') return 'recolha.acesso'
   if (rota === '/api/aviso') return 'aviso'
-  if (rota === '/api/grok-pistas') return 'mcp.grok.fila'
-  if (rota === '/mcp/grok') return 'mcp.grok'
   if (rota === '/mcp') return 'mcp'
   if (rota === '/rss.xml') return 'rss'
   if (rota.startsWith('/brecha/')) return 'noticia'
@@ -172,12 +170,7 @@ export class LogPedido {
     }
   }
 
-  pistasGrok(
-    estado: 'simulacao' | 'concluida' | 'invalida' | 'sem_permissao' | 'limite',
-    recebidas = 0,
-    inseridas = 0,
-    repetidas = 0,
-  ) {
+  pistasGrok(estado: 'indisponivel' | 'concluida' | 'parcial', recebidas = 0, inseridas = 0, repetidas = 0) {
     this.grok = { estado, recebidas, inseridas, repetidas }
   }
 

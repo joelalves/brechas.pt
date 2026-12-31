@@ -7,6 +7,7 @@ import { endereco, fontesAtivas, observar, type Leitura, type Espera } from './o
 import { enriquecer, resumo, type Revisao } from './provas.ts'
 import { emDev } from './ambiente.ts'
 import { guardarRevisoesGrok, pesquisaGrok } from './revisao-grok.ts'
+import { contextoGrok } from './fila-grok.ts'
 import { filaPistas } from './pistas.ts'
 import type { PlanoMarcas } from './marcas.ts'
 
@@ -75,7 +76,14 @@ export async function reverGrokDev(db: Base) {
   if (!emDev(process.env)) throw Error('Apenas em DEV.')
   const agora = Date.now()
   const fila = filaPistas(db, agora)
-  const grok = pesquisaGrok(fila.pendentes, agora)
+  const grok = pesquisaGrok(
+    fila.pendentes,
+    agora,
+    contextoGrok(
+      db,
+      fila.pendentes.filter((p) => p.canal === 'grok').map((p) => p.id),
+    ),
+  )
   if (!grok) return []
   const fontes = fontesAtivas().filter(
     (f) => ['Oficial', 'Imprensa'].includes(f.tipo) && !['F31', 'F43'].includes(f.id),
@@ -111,7 +119,16 @@ export async function preparar(db: Base, id: string, hora?: string, oidc?: strin
       manual: !hora,
       fila,
       pistas,
-      grok: emDev(process.env) ? pesquisaGrok(pistas.pendentes, Date.now()) : undefined,
+      grok: emDev(process.env)
+        ? pesquisaGrok(
+            pistas.pendentes,
+            Date.now(),
+            contextoGrok(
+              db,
+              pistas.pendentes.filter((p) => p.canal === 'grok').map((p) => p.id),
+            ),
+          )
+        : undefined,
       ia: process.env.VERCEL_ENV === 'production' ? { token: oidc } : undefined,
     })),
   }

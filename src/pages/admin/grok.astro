@@ -1,8 +1,5 @@
 ---
-import ensaio from '../../../docs/GROK-TESTE.txt?raw'
-import tarefa from '../../../docs/GROK-TAREFA-DEV.txt?raw'
 import Pagina from '../../components/Pagina.astro'
-import { emitirChaveGrok, estadoGrok, limiteGrok, revogarGrok } from '../../server/grok-acesso'
 import { configuracaoOAuthDev, revogarOAuthGrok } from '../../server/grok-ponte.ts'
 
 const { dev, semEdicao, db, sessao, form } = Astro.locals
@@ -25,188 +22,28 @@ if (acao === 'revogar-oauth') {
     Astro.response.status = 503
   }
 }
-if (acao === 'revogar') {
-  revogarGrok(db)
-  return Astro.redirect('/admin/grok', 303)
-}
-const criarChave = acao === 'simular' || acao === 'escrever'
-if (form && !criarChave && acao !== 'revogar-oauth') return new Response(null, { status: 422 })
-const chave = criarChave ? emitirChaveGrok(db, acao === 'escrever') : null
-const estado = estadoGrok(db)
-const expira = estado && new Intl.DateTimeFormat('pt-PT', {
-  timeZone: 'Europe/Lisbon', dateStyle: 'short', timeStyle: 'short',
-}).format(estado.expira)
+if (form && acao !== 'revogar-oauth') return new Response(null, {status:422})
 ---
-<Pagina
-  titulo="Conector Grok"
-  grupo="Backoffice · DEV"
-  intro="Começa por testar a recolha e a gravação numa base temporária. Nenhuma opção publica notícias ou inicia a recolha editorial."
->
+<Pagina grupo="Backoffice · DEV" titulo="Conector Grok" intro="As novas pistas ficam na fila privada até o agente as analisar.">
   <div class="botoes">
-    <a href="/admin/pistas#pendentes">Voltar às pistas</a>
-    {oauth && <a href="/admin/grok-teste">Pistas do Grok · teste</a>}
+    <a href="/admin/pistas#grok">Sincronizar e verificar pistas</a>
+    {oauth && <a href="/admin/grok-teste">Consultar o ensaio anterior isolado</a>}
   </div>
-  {oauth && (
-    <section class="painel leitura oauth">
-      <h2>Teste manual com notícias reais</h2>
-      <p>Em <a href="https://grok.com/connectors" target="_blank" rel="noreferrer">Conectores do Grok</a>,
-        adiciona <strong>Brechas.pt Teste</strong> com Streamable HTTP e OAuth com PKCE.
-        Confirma <strong>Autorizar base de teste</strong>. A autorização dura uma hora e substitui a anterior.</p>
-      <dl>
-        <dt>Endereço MCP</dt><dd><code>{oauth.recursoTeste}</code></dd>
-        <dt>Scope</dt><dd><code>leads:test</code></dd>
-        <dt>Client ID manual</dt><dd><code>brechas-grok-dev</code> (sem segredo)</dd>
-      </dl>
-      <p>Cada autorização aceita um único lote de até cinco pistas. Um lote diferente é recusado. O ensaio fica numa base SQLite privada do serviço MCP com expiração marcada para a primeira meia-noite UTC após 24 horas. A eliminação pode ocorrer mais tarde.
-        A fila editorial fica de fora. Usa só este conector na conversa e deixa as automações desligadas.</p>
-      <label for="grok-teste">Instruções para copiar para o Grok</label>
-      <textarea id="grok-teste" rows="10" readonly>{ensaio}</textarea>
-      <p>Confirma o mesmo <code>test_id</code> nos dois envios, leitura verificada, zero novas inserções na repetição
-        e zero publicações. O lote vazio valida a ligação, mas deixa a gravação por provar.</p>
-      <h2>Fila privada de DEV</h2>
-      <p><strong>Em espera.</strong> A entrega direta depende do acesso ao Preview protegido. Depois de confirmar a inserção, usa <a href="/admin/pistas#grok">Verificar pistas do Grok</a> para pesquisar as fontes sem publicar.</p>
-      <p>No Grok, cria o conector <strong>Brechas.pt Pistas DEV</strong> com Streamable HTTP e OAuth com PKCE.
-        Seleciona <strong>Autorizar pistas em DEV</strong> para permitir inserções. Cada autorização substitui a anterior.</p>
-      <dl>
-        <dt>Endereço MCP</dt><dd><code>{oauth.recursoPistas}</code></dd>
-        <dt>URL de autorização</dt><dd><code>{oauth.emissor}/oauth/authorize</code></dd>
-        <dt>URL de token</dt><dd><code>{oauth.emissor}/oauth/token</code></dd>
-        <dt>Client ID</dt><dd><code>brechas-grok-dev</code></dd>
-        <dt>Scope</dt><dd><code>leads:submit</code></dd>
-        <dt>Fluxo</dt><dd>Authorization Code com PKCE <code>S256</code></dd>
-        <dt>Autenticação do cliente</dt><dd><code>none</code> (deixa o Client Secret em branco)</dd>
-      </dl>
-      <p>
-        Confirma o pedido no backoffice de DEV. Nunca introduzas a palavra-passe editorial
-        ou uma chave manual no Grok para esta ligação.
-      </p>
-      <p>O conector só guarda com <code>dry_run=false</code>. Até 5 pistas por pedido e 45 novas por dia.
-        Cada acesso dura uma hora, com renovação pelo cliente até 30 dias após a autorização.</p>
-      <h3>Apenas simulação</h3>
-      <p>Usa <code>{oauth.recurso}</code> e <code>leads:simulate</code> para testes sem escrita. O acesso expira ao fim de uma hora.</p>
-      {erroOAuth ? (
-        <p role="alert" class="erro">Não foi possível confirmar a revogação. Tenta novamente mais tarde.</p>
-      ) : revogado && (
-        <p role="status">O acesso OAuth foi revogado. Para voltar a usar o conector, liga-o novamente no Grok.</p>
-      )}
-      <form method="post" class="botoes">
-        <input type="hidden" name="csrf" value={sessao.csrf} />
-        <button name="acao" value="revogar-oauth" class="btn danger">Revogar acesso OAuth</button>
-      </form>
-      <h3>Agendamento futuro no Grok</h3>
-      <p>Mantém a tarefa inativa até confirmar o acesso à fila privada.</p>
-      <p>Em <a href="https://grok.com/automations" target="_blank" rel="noreferrer">Automações</a>, escolhe o conector
-        <strong>Brechas.pt Pistas DEV</strong>. Define o fuso Europe/Lisbon e os horários diários das 07h, 09h, 11h, 13h, 15h, 17h, 19h, 21h e 23h.
-        Testa primeiro uma execução manual. O horário só fica ativo quando o guardares no Grok.</p>
-      <label for="grok-tarefa">Instruções para copiar</label>
-      <textarea id="grok-tarefa" rows="10" readonly>{tarefa}</textarea>
-      <p><a href="/admin/pistas#pendentes">Ver pistas por analisar</a></p>
-    </section>
-  )}
   <section class="painel leitura">
-    <h2>{oauth ? 'Alternativa com chave manual no Preview' : 'Ligação MCP'}</h2>
-    <p>Adiciona um conector personalizado no Grok com este endereço e transporte Streamable HTTP.</p>
-    <code>{Astro.url.origin}/mcp/grok</code>
-    <p>
-      Usa a chave apenas no campo de autenticação Bearer ou no cabeçalho <code>X-API-Key</code>.
-      Nunca a coloques no endereço, na conversa ou nas instruções da tarefa.
-      A proteção da Vercel pode exigir autenticação adicional antes de o pedido chegar ao conector.
-    </p>
-    {chave && (
-      <div role="status">
-        <h3>Copia a nova chave agora</h3>
-        <p>Esta é a única vez que é apresentada. A chave anterior deixou de funcionar.</p>
-        <code data-chave-grok>{chave}</code>
-        <p><a href="/admin/grok">Ocultar a chave</a></p>
-      </div>
-    )}
-    {estado ? (
-      <p>Chave de <strong>{estado.escrita ? 'escrita em DEV' : 'simulação'}</strong> válida até {expira}
-        {' '}(Lisboa). {estado.escrita && `Pistas guardadas com esta chave — ${estado.inseridas} de ${limiteGrok}.`}</p>
-    ) : <p>Não há nenhuma chave ativa.</p>}
-    <p>
-      Cada chave dura 24 horas e substitui a anterior. Começa pela simulação.
-      Guardar pistas exige uma chave de escrita e o parâmetro <code>dry_run</code> definido como <code>false</code>.
-    </p>
-    <form method="post" class="botoes">
-      <input type="hidden" name="csrf" value={sessao.csrf} />
-      <button name="acao" value="simular" class="btn">Criar chave de simulação</button>
-      <button name="acao" value="escrever" class="btn">Criar chave de escrita em DEV</button>
-      {estado && <button name="acao" value="revogar" class="btn">Revogar chave</button>}
-    </form>
+    <h2>Brechas.pt Teste</h2>
+    {oauth ? (
+      <>
+        <p>Em Connect Apps no Grok, usa apenas <code>{oauth.recursoTeste}</code>. Deixa os cabeçalhos vazios e autoriza a ligação por OAuth.</p>
+        <p>A autorização anterior era temporária. Volta a ligar o conector para permitir vários envios de até cinco pistas públicas por pedido.</p>
+        <p>Usa <code>dry_run=false</code> para guardar e <code>dry_run=true</code> para simular. A confirmação de gravação é independente da verificação dos factos.</p>
+        <p>A análise em DEV é manual. O agente cruza as pistas com fontes oficiais e da imprensa. A decisão editorial fica contigo.</p>
+        {revogado && <p role="status">Acesso revogado.</p>}
+        {erroOAuth && <p role="alert">Não foi possível confirmar a revogação. Volta a tentar.</p>}
+        <form method="post" class="botoes">
+          <input type="hidden" name="csrf" value={sessao.csrf} />
+          <button class="btn" name="acao" value="revogar-oauth">Revogar acesso do Grok</button>
+        </form>
+      </>
+    ) : <p>A ligação está indisponível neste ambiente.</p>}
   </section>
-  <section class="leitura">
-    <h2>Teste sem gravação</h2>
-    <p>Pede ao Grok para executar a instrução seguinte com o conector selecionado.</p>
-    <p>
-      Chama <code>submeter_pistas_grok</code> uma vez com
-      {' '}<code>{JSON.stringify({ source: 'grok', status: 'no_results', total_leads: 0, leads: [], dry_run: true })}</code>.
-      Não pesquises nem recolhas notícias. Devolve a resposta da ferramenta.
-    </p>
-    <p>O resultado esperado indica <code>environment</code> igual a <code>dev</code> e zero inserções.</p>
-  </section>
-  {chave && (
-    <section class="painel leitura">
-      <h2>Simular neste Preview</h2>
-      <p>
-        Se o Grok não conseguir passar a autenticação da Vercel, copia aqui apenas o JSON das pistas públicas.
-        O teste usa a chave que acabaste de criar e força a simulação, mesmo que o JSON peça uma gravação.
-      </p>
-      <label for="lote-grok">Argumentos de <code>submeter_pistas_grok</code></label>
-      <textarea id="lote-grok" rows="8" maxlength="64000" autocomplete="off" spellcheck="false">{JSON.stringify(
-        { source: 'grok', status: 'no_results', total_leads: 0, leads: [], dry_run: true }, null, 2,
-      )}</textarea>
-      <button id="simular-grok" type="button" class="btn">Simular sem guardar pistas</button>
-      <p id="resultado-grok" role="status" aria-live="polite"></p>
-    </section>
-  )}
 </Pagina>
-<style>
-  .oauth { margin-bottom: 24px; }
-  .oauth dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 20px; }
-  .oauth dt { font-weight: 600; }
-  .oauth dd { margin: 0; }
-  @media (max-width: 640px) {
-    .oauth dl { display: block; }
-    .oauth dd { margin-bottom: 12px; }
-  }
-  textarea { display: block; width: 100%; margin: 0.6rem 0 1rem; }
-  code { overflow-wrap: anywhere; user-select: all; }
-</style>
-<script>
-  const botao = document.querySelector<HTMLButtonElement>('#simular-grok')
-  const campo = document.querySelector<HTMLTextAreaElement>('#lote-grok')
-  const saida = document.querySelector<HTMLElement>('#resultado-grok')
-  const chave = document.querySelector('[data-chave-grok]')?.textContent
-  if (botao && campo && saida && chave) {
-    botao.addEventListener('click', async () => {
-      botao.disabled = true
-      saida.textContent = 'A validar o lote…'
-      try {
-        const lote = JSON.parse(campo.value)
-        if (!lote || typeof lote !== 'object' || Array.isArray(lote)) throw Error()
-        const resposta = await fetch('/mcp/grok', {
-          method: 'POST',
-          redirect: 'error',
-          headers: { 'Content-Type': 'application/json', 'X-API-Key': chave, Accept: 'application/json, text/event-stream' },
-          body: JSON.stringify({
-            jsonrpc: '2.0', id: 1, method: 'tools/call',
-            params: { name: 'submeter_pistas_grok', arguments: { ...lote, dry_run: true } },
-          }),
-        })
-        if (!resposta.ok) {
-          saida.textContent = 'Pedido recusado (HTTP ' + resposta.status + '). Verifica a sessão e a chave de DEV.'
-          return
-        }
-        const dados = (await resposta.json()).result?.structuredContent
-        if (!dados?.dry_run || dados.inserted !== 0 || dados.environment !== 'dev') throw Error()
-        saida.textContent = 'Lote válido. Pistas recebidas — ' + dados.received +
-          '. Repetidas no lote — ' + dados.duplicates + '. Nenhuma gravação.'
-      } catch {
-        saida.textContent = 'Não foi possível simular. Verifica o formato do JSON, as datas, as fontes e o acesso ao Preview.'
-      } finally {
-        botao.disabled = false
-      }
-    })
-  }
-</script>

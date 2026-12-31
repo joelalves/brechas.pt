@@ -1,8 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { consultarTeste, testarPistas, type DepositoTeste } from '../scripts/grok-dev/teste.ts'
-import type { Medidas } from '../scripts/grok-dev/pistas.ts'
+import { consultarTeste, type DepositoTeste } from '../scripts/grok-dev/teste.ts'
+import { DatabaseSync } from 'node:sqlite'
+import { validarGrok } from '../src/server/grok-pistas.ts'
+import { receberPistas, type Deposito, type Medidas } from '../scripts/grok-dev/pistas.ts'
 import { assinaturaConsulta, consultaGrok, portal, recursoTeste } from '../src/server/grok-oauth.ts'
 
 const id = randomBytes(16).toString('hex')
@@ -15,18 +17,21 @@ const exemplo = {
 }
 const lote = { source: 'grok', status: 'success', total_leads: 2, leads: [exemplo, exemplo], dry_run: false }
 function preparar() {
-  const registos = new Map<string, Uint8Array>()
+  const registos = new Map<string, NonNullable<Awaited<ReturnType<Deposito['ler']>>>>()
   const medidas: Medidas[] = []
-  const bd: DepositoTeste = {
+  let versao = 0
+  const bd: Deposito = {
     async ler(caminho) {
-      return registos.get(caminho)?.slice()
+      assert.match(caminho, /^fila-v2\//)
+      return structuredClone(registos.get(caminho))
     },
-    async criar(caminho, imagem) {
-      if (registos.has(caminho)) throw Error()
-      registos.set(caminho, imagem.slice())
+    async gravar(caminho, valor, etag) {
+      assert.match(caminho, /^fila-v2\//)
+      if (registos.get(caminho)?.etag !== etag) throw Error()
+      registos.set(caminho, { valor: structuredClone(valor), etag: String(++versao) })
     },
   }
-  async function chamar(args: object, teste = id) {
+  async function chamar(args: object) {
     const req = new Request(recursoTeste, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -37,7 +42,7 @@ function preparar() {
         params: { name: 'submeter_pistas_grok', arguments: args },
       }),
     })
-    const resp = await testarPistas(req, teste, (m) => medidas.push(m), bd)
+    const resp = await receberPistas(req, (m) => medidas.push(m), bd)
     assert.equal(resp.status, 200)
     return (await resp.json()).result
   }
@@ -64,64 +69,74 @@ test('A simulação, o lote vazio e uma referência inválida não acedem ao arm
     (await chamar({ ...lote, leads: [{ ...exemplo, country: 'ES' }], total_leads: 1 })).isError,
     true,
   )
-  assert.equal((await chamar(lote, '../invalido')).isError, true)
   assert.equal(leituras, 0)
   assert.equal(registos.size, 0)
 })
-test('O ensaio relê o SQLite, confirma os campos, recusa outro lote e não duplica', async () => {
-  const { chamar, medidas, registos } = preparar()
-  const primeiro = (await chamar(lote)).structuredContent
-  assert.deepEqual(primeiro, {
-    environment: 'test',
-    test_id: id,
-    dry_run: false,
-    received: 2,
-    unique_in_batch: 1,
-    inserted: 1,
-    duplicates: 1,
-    read_back: 1,
-    verified: true,
-    published: 0,
-  })
-  assert.equal(registos.size, 1)
-  const bytes = registos.get('testes/grok/' + id + '.sqlite')!
-  assert.equal(Buffer.from(bytes).subarray(0, 15).toString(), 'SQLite format 3')
-  assert.equal(Buffer.from(bytes).includes('CanalExemplo'), false)
-  assert.deepEqual((await chamar(lote)).structuredContent, { ...primeiro, inserted: 0, duplicates: 2 })
-  assert.equal(
-    (await chamar({ ...lote, total_leads: 1, leads: [{ ...exemplo, title: 'Título alterado' }] })).isError,
-    true,
-  )
-  assert.equal(medidas[2].estado, 'teste_outro_lote')
-  assert.equal(JSON.stringify(medidas).includes(exemplo.title), false)
-  assert.equal((await chamar(lote, randomBytes(16).toString('hex'))).structuredContent.inserted, 1)
-  assert.equal(registos.size, 2)
-})
-test('Dois pedidos simultâneos só contabilizam uma inserção', async () => {
+test('Grava 25 lotes de cinco pistas, atravessa o limite de página e conserva as atualizações', async () => {
   const { chamar, registos } = preparar()
+  const enviar = (k: number) =>
+    chamar({
+      ...lote,
+      total_leads: 5,
+      leads: Array.from({ length: 5 }, (_, i) => ({
+        ...exemplo,
+        organisation: 'Exemplo',
+        sources: [{ url: 'https://x.com/Canal/status/' + (1000 + k * 5 + i) }],
+      })),
+    })
+  for (let n = 0; n < 25; n++) {
+    const r = (await enviar(n)).structuredContent
+    assert.deepEqual([r.inserted, r.read_back, r.verified, r.published], [5, 5, true, 0])
+  }
+  assert.equal(registos.size, 2)
+  assert.equal(registos.get('fila-v2/bloco-0.json')?.valor.lotes.length, 24)
+  assert.equal((await enviar(1)).structuredContent.duplicates, 5)
+  assert.equal((await chamar(lote)).structuredContent.inserted, 1)
+  const outra = { ...exemplo, summary: 'Nova informação a verificar' }
+  assert.equal((await chamar({ ...lote, leads: [exemplo, outra] })).structuredContent.inserted, 1)
+  assert.ok(!JSON.stringify([...registos.values()]).includes('Canal'))
+})
+test('Envios simultâneos, confirmação perdida e falha de integridade', async () => {
+  const { chamar, bd } = preparar()
   const resultados = await Promise.all([chamar(lote), chamar(lote)])
   assert.deepEqual(resultados.map((r) => r.structuredContent.inserted).sort(), [0, 1])
-  assert.equal(registos.size, 1)
+  const gravar = bd.gravar
+  bd.gravar = async (...args) => {
+    await gravar(...args)
+    throw Error()
+  }
+  const enviar = (title: string) => chamar({ ...lote, total_leads: 1, leads: [{ ...exemplo, title }] })
+  const concorrentes = await Promise.all([enviar('Versão A'), enviar('Versão B')])
+  assert.deepEqual(
+    concorrentes.map((r) => r.structuredContent.inserted),
+    [1, 1],
+  )
+  bd.gravar = async () => {}
+  assert.equal((await enviar('Sem escrita')).isError, true)
+  bd.gravar = async (nome, v, etag) => {
+    v.lotes.at(-1)!.pistas[0].title = 'Outra'
+    await gravar(nome, v, etag)
+  }
+  assert.equal((await enviar('Incorreta')).isError, true)
 })
-test('A leitura é obrigatória mesmo com escrita aceite e falha de integridade', async () => {
-  const { chamar, medidas, registos, bd } = preparar()
-  bd.ler = async () => undefined
-  assert.equal((await chamar(lote)).isError, true)
-  assert.equal(registos.size, 1)
-  bd.ler = async () => new Uint8Array(512)
-  assert.equal((await chamar(lote)).isError, true)
-  assert.ok(medidas.every((m) => m.estado === 'teste_sem_confirmacao'))
-})
-
 test('A vista privada lê apenas o par selecionado e exclui credenciais, campos auxiliares e escrita', async () => {
-  const { chamar, bd, registos } = preparar()
   const segunda = {
     ...exemplo,
     title: 'Portugal & empresas',
     sources: [{ url: 'https://x.com/CanalExemplo/status/1900000000000000124' }],
   }
-  const resposta = await chamar({ ...lote, leads: [exemplo, segunda] })
-  assert.equal(resposta.structuredContent.inserted, 2)
+  const registos = new Map<string, Uint8Array>()
+  const db = new DatabaseSync(':memory:')
+  db.exec('CREATE TABLE teste(id TEXT PRIMARY KEY,titulo TEXT,data TEXT,fonte TEXT,marca TEXT) WITHOUT ROWID')
+  for (const p of validarGrok({ ...lote, leads: [exemplo, segunda] }).pistas)
+    db.prepare('INSERT INTO teste VALUES(?,?,?,?,?)').run(p.id, p.titulo, p.data, p.fonte, 'marca')
+  registos.set('testes/grok/' + id + '.sqlite', db.serialize())
+  db.close()
+  const bd: DepositoTeste = {
+    async ler(caminho) {
+      return registos.get(caminho)
+    },
+  }
   const segredo = randomBytes(48).toString('base64url')
   const selecao = id + '.' + new Date().toISOString().slice(0, 10)
   const corpo = (agora = Date.now()) => {

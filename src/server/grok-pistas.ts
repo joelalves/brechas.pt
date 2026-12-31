@@ -140,7 +140,8 @@ function invalido(): never {
 
 export const prefixoGrok = 'Grok · Por verificar · '
 
-export function validarGrok(args: unknown, agora = Date.now()) {
+export type SinalGrok = z.output<typeof pista>
+export function interpretarGrok(args: unknown, agora = Date.now()) {
   const entrada = lote.safeParse(args)
   if (!entrada.success) invalido()
   const { dry_run, leads, status, total_leads, search_from, search_until } = entrada.data
@@ -174,8 +175,14 @@ export function validarGrok(args: unknown, agora = Date.now()) {
       invalido()
     const fonte = p.sources[0].url
     const id = idPublica(fonte)
-    const titulo = prefixoGrok + p.title.trim().replace(/\s+/gu, ' ')
+    p.title = p.title.trim().replace(/\s+/gu, ' ')
+    const titulo = prefixoGrok + p.title
     if (!unicas.has(id)) unicas.set(id, { id, titulo, data: p.publication_date, fonte })
   }
-  return { simular: dry_run, pistas: [...unicas.values()], total: total_leads }
+  return { simular: dry_run, pistas: [...unicas.values()], total: total_leads, dados: entrada.data }
+}
+
+export function validarGrok(args: unknown, agora = Date.now()) {
+  const { simular, pistas, total } = interpretarGrok(args, agora)
+  return { simular, pistas, total }
 }
