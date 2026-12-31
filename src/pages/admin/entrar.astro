@@ -3,7 +3,8 @@ import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
 import { entrar, duracao, Limite } from '../../server/auth.ts'
 const grok = Astro.locals.dev && Astro.url.searchParams.get('oauth') === '1'
-const destino = grok ? '/admin/autorizar-grok' : '/admin'
+const teste = Astro.locals.dev && Astro.url.searchParams.get('teste') === '1'
+const destino = grok ? '/admin/autorizar-grok' : teste ? '/admin/grok-teste' : '/admin'
 if (Astro.locals.sessao) return Astro.redirect(destino)
 const form = Astro.locals.form
 let erro = ''
@@ -52,6 +53,7 @@ if (form) {
       <>
         <p>{grok
           ? 'Entra para rever o pedido de ligação do Grok. A decisão é tomada no passo seguinte.'
+          : teste ? 'Entra para ver as pistas guardadas na base de teste do Grok.'
           : 'Revê as notícias automáticas, confirma as fontes e gere as publicações.'}</p>
         {erro && (
           <p role="alert" class="erro">

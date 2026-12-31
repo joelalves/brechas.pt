@@ -4,6 +4,7 @@ import { leerCuerpo } from './data/cuerpo.ts'
 import { base } from './server/db.ts'
 import { lerRegisto } from './server/registo-publico.ts'
 import { sessao } from './server/auth.ts'
+import { consultaGrok } from './server/grok-oauth.ts'
 import { emDev } from './server/ambiente.ts'
 import { abrirEdicao, segredoEditorial, configuracao, Conflito, Indisponivel } from './server/vercel.ts'
 
@@ -55,6 +56,9 @@ const processar = defineMiddleware(async (ctx, next) => {
   locals.demonstracao = !!cloud && !cloud.persistente
   locals.semEdicao = !!cloud && !cloud.editar
   const grok = caminho === '/mcp/grok' || caminho === '/api/grok-pistas'
+  const consulta = caminho === '/admin/grok-teste'
+  if (consulta && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
+  if (consulta && request.method !== 'GET') return negar(405, 'Método inválido.')
   const consentimento = caminho === '/admin/autorizar-grok'
   if ((grok || consentimento) && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
   if (caminho === '/mcp' && request.method === 'OPTIONS')
@@ -114,6 +118,7 @@ const processar = defineMiddleware(async (ctx, next) => {
         locals.log?.fase('acesso')
         const s = locals.db ? sessao(locals.db, token) : undefined
         if (consentimento && !s && request.method === 'GET') return ctx.redirect('/admin/entrar?oauth=1')
+        if (consulta && !s) return ctx.redirect('/admin/entrar?teste=1')
         if (!login && !s)
           return post ? negar(401, 'Sessão expirada. Volta a entrar.') : ctx.redirect('/admin/entrar')
         locals.sessao = s
@@ -144,7 +149,11 @@ const processar = defineMiddleware(async (ctx, next) => {
     const retornoGrok = consentimento && post && resp.status === 303
     resp.headers.set(
       'Referrer-Policy',
-      (admin || caminho === '/avisar') && !retornoGrok ? 'same-origin' : 'no-referrer',
+      consulta
+        ? 'strict-origin'
+        : (admin || caminho === '/avisar') && !retornoGrok
+          ? 'same-origin'
+          : 'no-referrer',
     )
     resp.headers.set('X-Frame-Options', 'DENY')
     resp.headers.set('Cache-Control', admin ? 'private, no-store' : 'no-store')
@@ -156,7 +165,8 @@ const processar = defineMiddleware(async (ctx, next) => {
       resp.headers.set(
         'Content-Security-Policy',
         "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; form-action 'self'" +
-          retorno,
+          retorno +
+          (consulta && locals.sessao && resp.ok ? ' ' + consultaGrok + '; frame-src ' + consultaGrok : ''),
       )
     }
     return resp

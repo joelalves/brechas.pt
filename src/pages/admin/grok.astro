@@ -44,6 +44,7 @@ const expira = estado && new Intl.DateTimeFormat('pt-PT', {
 >
   <div class="botoes">
     <a href="/admin/pistas#pendentes">Voltar às pistas</a>
+    {oauth && <a href="/admin/grok-teste">Pistas do Grok · teste</a>}
   </div>
   {oauth && (
     <section class="painel leitura oauth">

@@ -1,0 +1,31 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import { consultaGrok } from '../../server/grok-oauth.ts'
+import { bilheteConsulta } from '../../server/grok-ponte.ts'
+
+const bilhete = bilheteConsulta(Astro.locals, Astro.url)
+if (!bilhete) return new Response(null, { status: 404 })
+---
+<Pagina
+  titulo="Pistas do Grok"
+  grupo="Backoffice · DEV · Só de leitura"
+  intro="As pistas vêm da base de teste temporária. Estão por verificar e ficam fora da fila editorial."
+>
+  <div class="botoes">
+    <a href="/admin/pistas">Voltar às pistas</a>
+    <a href="/admin/grok-teste">Atualizar a consulta</a>
+  </div>
+  <form method="post" action={consultaGrok} target="pistas-do-teste" id="consultar-teste">
+    <input type="hidden" name="bilhete" value={bilhete} />
+    <button type="submit">Ver pistas guardadas</button>
+  </form>
+  <iframe
+    name="pistas-do-teste"
+    title="Registos na base de teste do Grok"
+    sandbox="allow-popups allow-popups-to-escape-sandbox"
+  ></iframe>
+</Pagina>
+<style>
+  iframe { display: block; width: 100%; height: 36rem; margin-top: 1.5rem; border: 0; }
+  @media (max-width: 640px) { iframe { height: 52rem; } }
+</style>

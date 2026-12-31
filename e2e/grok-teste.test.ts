@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
-import { testarPistas, type DepositoTeste } from '../scripts/grok-dev/teste.ts'
+import { consultarTeste, testarPistas, type DepositoTeste } from '../scripts/grok-dev/teste.ts'
 import type { Medidas } from '../scripts/grok-dev/pistas.ts'
-import { recursoTeste } from '../src/server/grok-oauth.ts'
+import { assinaturaConsulta, consultaGrok, portal, recursoTeste } from '../src/server/grok-oauth.ts'
 
 const id = randomBytes(16).toString('hex')
 const exemplo = {
@@ -111,4 +111,79 @@ test('A leitura é obrigatória mesmo com escrita aceite e falha de integridade'
   bd.ler = async () => new Uint8Array(512)
   assert.equal((await chamar(lote)).isError, true)
   assert.ok(medidas.every((m) => m.estado === 'teste_sem_confirmacao'))
+})
+
+test('A vista privada lê apenas o par selecionado e exclui credenciais, campos auxiliares e escrita', async () => {
+  const { chamar, bd, registos } = preparar()
+  const segunda = {
+    ...exemplo,
+    title: 'Portugal & empresas',
+    sources: [{ url: 'https://x.com/CanalExemplo/status/1900000000000000124' }],
+  }
+  const resposta = await chamar({ ...lote, leads: [exemplo, segunda] })
+  assert.equal(resposta.structuredContent.inserted, 2)
+  const segredo = randomBytes(48).toString('base64url')
+  const selecao = id + '.' + new Date().toISOString().slice(0, 10)
+  const corpo = (agora = Date.now()) => {
+    const v = agora + '.' + randomBytes(16).toString('hex')
+    return 'bilhete=' + v + '.' + assinaturaConsulta(segredo, v)
+  }
+  const abrir = (body: string, headers: Record<string, string> = {}, escolha = selecao) =>
+    consultarTeste(
+      new Request(consultaGrok, {
+        method: 'POST',
+        headers: {
+          origin: portal,
+          'sec-fetch-dest': 'iframe',
+          'content-type': 'application/x-www-form-urlencoded',
+          ...headers,
+        },
+        body,
+      }),
+      segredo,
+      escolha,
+      bd,
+    )
+  const ler = bd.ler
+  let leituras = 0
+  bd.ler = async (caminho) => {
+    assert.equal(caminho, 'testes/grok/' + id + '.sqlite')
+    leituras++
+    return ler(caminho)
+  }
+  for (const headers of [
+    { origin: 'https://grok.com' },
+    { 'sec-fetch-dest': 'document' },
+    { authorization: 'Bearer extra' },
+  ] as Record<string, string>[])
+    assert.equal((await abrir(corpo(), headers)).status, 403)
+  for (const entrada of [
+    corpo() + '&id=' + id,
+    corpo(Date.now() - 61000),
+    corpo(Date.now() + 61000),
+    corpo().slice(0, -1),
+    'x'.repeat(161),
+  ])
+    assert.equal((await abrir(entrada)).status, 403)
+  for (const escolha of [id + '.2020-01-01', '../invalido', ''])
+    assert.equal((await abrir(corpo(), {}, escolha)).status, 410)
+  assert.equal(leituras, 0)
+  const v = corpo()
+  const r = await abrir(v)
+  assert.equal(r.status, 200)
+  assert.equal(leituras, 1)
+  assert.ok(r.headers.get('content-security-policy')?.includes('frame-ancestors ' + portal))
+  assert.equal(r.headers.get('access-control-allow-origin'), null)
+  const html = await r.text()
+  assert.equal(html.split('<article>').length, 3)
+  assert.ok(html.includes('Portugal &amp; empresas') && html.includes(exemplo.title))
+  assert.ok(html.includes('https://x.com/i/status/1900000000000000124'))
+  for (const valor of [segredo, id, v.slice(8), 'CanalExemplo', '<script', '<form', 'marca'])
+    assert.ok(!html.includes(valor))
+  const bytes = [...registos.values()][0]
+  assert.equal(registos.size, 1)
+  bd.ler = async () => undefined
+  assert.equal((await abrir(corpo())).status, 410)
+  bd.ler = async () => bytes.slice(0, 15)
+  assert.equal((await abrir(corpo())).status, 503)
 })

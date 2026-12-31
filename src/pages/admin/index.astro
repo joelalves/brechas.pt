@@ -1,4 +1,5 @@
 ---
+import { configuracaoOAuthDev } from '../../server/grok-ponte.ts'
 import Coima from '../../components/Coima.astro'
 import LigacoesRecolha from '../../components/LigacoesRecolha.astro'
 import Layout from '../../components/Layout.astro'
@@ -82,6 +83,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
     </div>
     <div class="botoes">
       <a href="/admin/pistas">Pistas por verificar ({contarPistas(Astro.locals.db!)})</a>
+      {configuracaoOAuthDev(Astro.locals, Astro.url) && <a href="/admin/grok-teste">Pistas do Grok · teste</a>}
       <a href="/admin/avisos">
         <Icon name="candado" size={16} /> Comunicações confidenciais
       </a>

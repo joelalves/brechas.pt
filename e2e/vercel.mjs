@@ -1304,7 +1304,8 @@ test('função Astro da Vercel', async (t) => {
       assert.equal((await pedido(painel, { acao: 'revogar-oauth' })).status, 404)
       process.env.BRECHAS_DEV_OAUTH_LINK = 'a'.repeat(64)
       process.env.VERCEL_ENV = 'production'
-      for (const caminho of [iniciar, consentir]) assert.equal((await pedido(caminho)).status, 404)
+      for (const caminho of [iniciar, consentir, '/admin/grok-teste'])
+        assert.equal((await pedido(caminho)).status, 404)
       process.env.VERCEL_ENV = 'preview'
       const config = await pedido(painel)
       for (const valor of [
@@ -1315,8 +1316,32 @@ test('função Astro da Vercel', async (t) => {
       ])
         assert.ok(config.html.includes(valor))
       assert.ok(!config.html.includes(process.env.BRECHAS_DEV_OAUTH_LINK))
+      const vista = '/admin/grok-teste'
+      const destino = emissor + '/interno/consulta-teste'
+      assert.ok(config.html.includes('href="' + vista + '"'))
+      assert.ok(!config.headers.get('content-security-policy').includes(destino))
+      assert.ok((await pedido('/admin/pistas')).html.includes('href="' + vista + '"'))
+      const antes = revisao()
+      const consulta = await pedido(vista)
+      assert.equal(consulta.status, 200)
+      assert.equal(consulta.headers.get('cache-control'), 'private, no-store')
+      assert.equal(consulta.headers.get('referrer-policy'), 'strict-origin')
+      assert.ok(
+        consulta.headers
+          .get('content-security-policy')
+          .includes("form-action 'self' " + destino + '; frame-src ' + destino),
+      )
+      assert.ok(consulta.html.includes('action="' + destino + '"'))
+      assert.match(consulta.html, /<iframe[^>]+sandbox="allow-popups allow-popups-to-escape-sandbox"/)
+      const bilhete = consulta.html.match(/name="bilhete"\s+value="([\w.-]+)"/)?.[1]
+      assert.ok(bilhete && !consulta.html.includes(process.env.BRECHAS_DEV_OAUTH_LINK))
+      verificarAusencia(bilhete)
+      assert.equal((await pedido(vista, {})).status, 405)
+      assert.equal(antes, revisao())
+      assert.equal(chamadas.length, 0)
 
       cookie = csrf = ''
+      assert.equal((await pedido(vista)).headers.get('location'), login + '?teste=1')
       const invalido = await pedido(iniciar.replace('S256', 'plain'))
       assert.equal(invalido.status, 400)
       assert.equal(invalido.headers.get('set-cookie'), null)
@@ -1417,9 +1442,7 @@ test('função Astro da Vercel', async (t) => {
       validarRetorno(await pedido(consentir, { id: idFila, acao: 'autorizar-pistas' }), { code })
       assert.equal(chamadas.length, 3)
       assert.equal(JSON.parse(chamadas[2].body).escrita, true)
-      const testar = iniciar
-        .replace('leads%3Asimulate', 'leads%3Atest')
-        .replace('%2Fmcp&', '%2Fmcp%2Fteste&')
+      const testar = iniciar.replace('leads%3Asimulate', 'leads%3Atest').replace('%2Fmcp&', '%2Fmcp%2Fteste&')
       const inicioTeste = await pedido(testar)
       assert.equal(inicioTeste.status, 200)
       assert.match(inicioTeste.html, /Ligar o Grok à base de teste/)

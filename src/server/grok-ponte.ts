@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { armazenamentoDev, dominioDev } from './ambiente.ts'
 import {
   assinar,
+  assinaturaConsulta,
   confere,
   emissor,
   hash,
@@ -99,4 +100,11 @@ export async function decidirGrok(cookie: string, aceitar: boolean, opcao?: 'sim
 
 export async function revogarOAuthGrok() {
   await enviar('revogar')
+}
+
+export function bilheteConsulta(locals: App.Locals, url: URL) {
+  const segredo = chave()
+  if (!locals.sessao || !segredo || !configuracaoOAuthDev(locals, url)) return
+  const valor = Date.now() + '.' + randomBytes(16).toString('hex')
+  return valor + '.' + assinaturaConsulta(segredo, valor)
 }

@@ -113,3 +113,10 @@ for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copiar]'))
 }
 if (tema && 'serviceWorker' in navigator && location.protocol === 'https:')
   navigator.serviceWorker.register('/sw.js').catch(() => {})
+
+// O navegador abre a vista no próprio serviço de teste, sem copiar as pistas para o portal.
+const consulta = document.querySelector<HTMLFormElement>('form#consultar-teste')
+if (consulta) {
+  consulta.requestSubmit()
+  consulta.hidden = true
+}

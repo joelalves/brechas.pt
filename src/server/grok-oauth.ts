@@ -97,3 +97,10 @@ export function parametrosGrok(p: NonNullable<ReturnType<typeof pedidoAutorizaca
     ...(p.escolha ? { scope: ambito + ' ' + ambitoTeste } : destinoGrok(p.escrita, p.teste)),
   })
 }
+
+// A vista privada só aceita um pedido breve da página autenticada de DEV.
+// Nunca transporta um token OAuth, o identificador do ensaio ou um caminho.
+export const consultaGrok = emissor + '/interno/consulta-teste'
+export function assinaturaConsulta(segredo: string, valor: string) {
+  return assinar(segredo, ['vista-grok-v1', portal, consultaGrok, valor].join(':'))
+}

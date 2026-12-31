@@ -490,3 +490,16 @@ test('A lista de âmbitos descoberta pelo Grok é limitada pelo recurso e pelo c
   for (const valor of [parametros.state, parametros.code_challenge, segredo, verificador, 'leads:unknown'])
     assert.ok(!logs.join('').includes(valor))
 })
+
+test('A consulta do ensaio recusa acessos públicos, GET e tokens do conector', async () => {
+  const bd = memoria()
+  assert.equal((await req(bd, '/interno/prontidao-teste')).status, 404)
+  assert.equal((await req(bd, '/interno/consulta-teste')).status, 405)
+  const r = await req(bd, '/interno/consulta-teste', {
+    method: 'POST',
+    headers: { authorization: 'Bearer teste' },
+  })
+  assert.equal(r.status, 403)
+  assert.equal(r.headers.get('cache-control'), 'private, no-store')
+  assert.equal(await r.text(), '')
+})

@@ -23,7 +23,7 @@ import {
   segredoValido,
   unico,
 } from '../../src/server/grok-oauth.ts'
-import { testarPistas } from './teste.ts'
+import { consultarTeste, testarPistas, vistaPronta } from './teste.ts'
 import { receberPistas, enviarPistas, type Medidas } from './pistas.ts'
 import { cofre, type Estado, type Cofre } from './estado.ts'
 
@@ -242,15 +242,16 @@ async function trocar(req: Request, segredo: string, bd: Cofre) {
 async function processar(req: Request, url: URL, segredo: string, bd: Cofre, medir: (m: Medidas) => void) {
   const caminho = url.pathname
   if (!segredoValido(segredo)) return vazio(404)
-  // Só no domínio imutável do deploy protegido pela Vercel. O teste não
-  // recebe argumentos e verifica apenas a leitura da réplica, sem inserir.
+  // Diagnósticos sem argumentos ou dados na resposta, apenas no domínio protegido.
   if (
-    caminho === '/interno/prontidao' &&
+    (caminho === '/interno/prontidao' || caminho === '/interno/prontidao-teste') &&
     req.method === 'GET' &&
     process.env.VERCEL_URL &&
     url.origin === 'https://' + process.env.VERCEL_URL &&
     url.origin !== emissor
   ) {
+    if (caminho === '/interno/prontidao-teste')
+      return vazio((await vistaPronta(process.env.BRECHAS_GROK_VISTA)) ? 204 : 503)
     return vazio((await enviarPistas(segredo)) === 'pronta' ? 204 : 503)
   }
   if (url.origin !== emissor) return vazio(404)
@@ -264,6 +265,10 @@ async function processar(req: Request, url: URL, segredo: string, bd: Cofre, med
     )
   )
     return falha('invalid_request')
+  if (caminho === '/interno/consulta-teste') {
+    if (req.method !== 'POST') return vazio(405, { Allow: 'POST' })
+    return consultarTeste(req, segredo, process.env.BRECHAS_GROK_VISTA)
+  }
   const escrita = caminho === '/mcp/pistas'
   const teste = caminho === '/mcp/teste'
   if (caminho === '/mcp' || escrita || teste) {
@@ -331,6 +336,8 @@ export async function atender(req: Request, segredo: string, bd: Cofre) {
     '/mcp/pistas',
     '/mcp/teste',
     '/interno/prontidao',
+    '/interno/prontidao-teste',
+    '/interno/consulta-teste',
     '/oauth/token',
     '/oauth/authorize',
     '/interno/decisao',
@@ -367,10 +374,11 @@ export async function atender(req: Request, segredo: string, bd: Cofre) {
   resposta.headers.set('X-Content-Type-Options', 'nosniff')
   resposta.headers.set('X-Robots-Tag', 'noindex, nofollow')
   resposta.headers.set('Referrer-Policy', 'no-referrer')
-  resposta.headers.set(
-    'Content-Security-Policy',
-    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-  )
+  if (rota !== '/interno/consulta-teste' || !resposta.headers.has('Content-Security-Policy'))
+    resposta.headers.set(
+      'Content-Security-Policy',
+      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    )
   return resposta
 }
 
