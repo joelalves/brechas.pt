@@ -67,6 +67,7 @@ const permitidos = new Set([
   'src/server/grok-diario.ts',
   'src/server/grok-cofre.ts',
   'src/server/grok-pistas.ts',
+  'src/server/referencias-pistas.ts',
   'src/server/observacao.ts',
   'src/server/pistas.ts',
   'src/server/transporte-mcp.ts',

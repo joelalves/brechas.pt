@@ -1,3 +1,4 @@
+import { associarPistas } from './associacoes-pistas.ts'
 import { createHash } from 'node:crypto'
 import { compactarPistas } from './arquivo-pistas.ts'
 import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
@@ -54,6 +55,7 @@ export type TriagemPistas = {
   irrelevantes: number
   semEvidencia?: number
   prazoGrok?: number
+  ligadas?: number
   reabertas?: number
   motivos?: Record<MotivoPendente, number>
 }
@@ -261,6 +263,8 @@ export function concluirPistas(
     compactarPistas(db)
     return resumo
   }
+  const ligadas = associarPistas(db)
+  if (ligadas) resumo.ligadas = ligadas
   const associadas = identificadas(db)
   const versoes = new Map(
     plano.semNovidade.size
@@ -365,7 +369,7 @@ export function guardarPistas(
     for (const p of r.pistas ?? []) {
       if (r.apenasVideos && !/^https:\/\/www\.youtube\.com\/watch\?v=[a-zA-Z0-9_-]{11}$/.test(p.fonte))
         continue
-      if (ignorar.has(p.id)) continue
+      if (ignorar.has(p.id) && !(modo === 'apenas-inserir' && r.id === 'grok')) continue
       if (p.id.startsWith('pt-')) {
         if (
           !r.id ||

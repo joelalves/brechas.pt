@@ -87,15 +87,22 @@ test('A verificação de DEV relê a publicação oficial sem usar o título pri
   assert.ok(!JSON.stringify(resultado).includes(titulo))
   assert.ok(!pedidos.some((u) => u.includes('grok') || u.includes('ai-gateway') || u === 'erro'))
 })
-test('O agente pesquisa pelo sinal do X apenas nos canais do catálogo e mantém revisão humana', async (t) => {
+test('O agente verifica o ID pelo oEmbed e só aceita provas dos canais editoriais', async (t) => {
   const { db, pistas, pedidos, respostas } = prepararCaso(t, [x])
   respostas.set(indice, link)
   const revisoes = await reverGrok(db)
   assert.equal(revisoes[0].estado, 'oficial')
   assert.deepEqual(revisoes[0].fontes, [cnpd])
+  const consultas = pedidos.filter((u) => u.includes('x.com/'))
+  assert.equal(consultas.length, 1)
+  assert.equal(new URL(consultas[0]).searchParams.get('url'), 'https://x.com/i/status/1900000000000000123')
   assert.equal(
     pedidos.some(
-      (u) => u.includes('x.com/') || u.includes('CanalExemplo') || u.includes('grok') || u === 'erro',
+      (u) =>
+        (u.includes('x.com/') && !u.startsWith('https://publish.x.com/oembed?')) ||
+        u.includes('CanalExemplo') ||
+        u.includes('grok') ||
+        u === 'erro',
     ),
     false,
   )

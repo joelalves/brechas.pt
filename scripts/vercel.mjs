@@ -15,10 +15,14 @@ if (
 ) {
   // Exercitar o percurso MCP → SQLite → verificação antes de ativar o Preview.
   // Processo sem credenciais, com armazenamento e respostas das fontes em memória.
-  const ensaio = spawnSync(process.execPath, ['--test', 'e2e/fila-grok.test.ts', 'e2e/agente-grok.test.ts'], {
-    env: { TZ: 'Europe/Lisbon' },
-    stdio: 'inherit',
-  })
+  const ensaio = spawnSync(
+    process.execPath,
+    ['--test', 'e2e/fila-grok.test.ts', 'e2e/agente-grok.test.ts', 'e2e/associacoes-pistas.test.ts'],
+    {
+      env: { TZ: 'Europe/Lisbon' },
+      stdio: 'inherit',
+    },
+  )
   if (ensaio.error || ensaio.status !== 0) throw Error('Falhou a verificação de pistas em DEV.')
   const { iniciarDev } = await import('./replica-dev.ts')
   await iniciarDev()

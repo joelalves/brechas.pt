@@ -80,7 +80,17 @@ O painel lê os novos blocos com um pedido assinado entre servidores. A operaç�
 
 Com o painel fechado, cada entrega continua guardada na fila do MCP. Ao iniciar uma recolha o agente consulta essa fila antes de escolher as pistas, mesmo sem visitas ao backoffice. A leitura tem um limite de 12 blocos por ronda e deixa o excedente na fila. Se uma pista for corrigida durante a pesquisa, a versão nova aguarda a recolha seguinte. O Preview não agenda recolhas. **Recolher agora** inicia a ronda normal em DEV. **Verificar agora** antecipa apenas a pesquisa privada do Grok.
 
-O agente usa o título, a organização e as referências para orientar a pesquisa. Só considera evidência obtida pelo próprio leitor em fontes permitidas. O agente não abre ligações ao X nem aceita a classificação do Grok como prova. As conclusões ficam em `verificacoes_grok`, visíveis junto das pistas. Uma confirmação oficial ou fontes jornalísticas independentes continuam sujeitas a revisão humana. A sincronização e a verificação privada não publicam notícias nem alteram fichas.
+O agente usa o título, a organização e as referências para orientar a pesquisa. Só considera evidência obtida pelo próprio leitor em fontes permitidas. O agente usa os alertas para orientar a revisão. A classificação do Grok, o X e o THREAT.PT não contam como prova independente. As conclusões ficam em `verificacoes_grok`, visíveis junto das pistas. Uma confirmação oficial ou fontes jornalísticas independentes continuam sujeitas a revisão humana. A sincronização e a verificação privada não publicam notícias nem alteram fichas.
+
+### Fontes e associações privadas em DEV
+
+O agente lê o [RSS do THREAT.PT para Portugal](https://threat.pt/feed/pt/portugal.xml). A recolha normal guarda como pistas privadas o título, a data e a ligação aos casos dos últimos 30 dias. A verificação privada só procura referências relacionadas com as pistas já recebidas. O MCP de teste admite ligações HTTPS diretas a casos em `threat.pt/pt/ciberataques/`, sem parâmetros ou fragmentos.
+
+O Grok continua a descobrir publicações no X, incluindo as da DailyDarkWeb. O agente consulta a disponibilidade de posts conhecidos pelo ID no [oEmbed do X](https://docs.x.com/x-for-websites/oembed-api). Verifica a correspondência do ID e descarta o HTML e as ligações do post. Cada ronda consulta até oito posts e assinala os adiados ou indisponíveis. O diagnóstico no painel de DEV permite testar ambos os canais sem guardar uma pista.
+
+O painel mostra as [associações privadas](https://brechas-pt-git-dev-brechas.vercel.app/admin/pistas?arquivo=associadas#pendentes) e o motivo de cada ligação. O agente recalcula a relação no momento da importação e da verificação do Grok e na triagem da recolha normal. Procura primeiro uma referência inequívoca na ficha. Para ligar por contexto exige uma única entidade compatível, datas de divulgação a até três dias de distância e dois detalhes do incidente em comum, ou um detalhe com a mesma data de incidente. Datas de incidente contraditórias impedem essa ligação. Se várias fichas forem possíveis, a decisão fica para o editor.
+
+As relações ficam na tabela privada `associacoes_pistas` e aparecem também nos rascunhos. Não alteram os textos, as fontes públicas, o estado das notícias nem a regra dos 14 dias. As fichas rejeitadas ou retiradas ficam excluídas.
 
 ### Testes e operação em DEV
 

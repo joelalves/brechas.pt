@@ -1,3 +1,4 @@
+import { associarPistas } from './associacoes-pistas.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { comDecisao } from './decisoes.ts'
 import { contexto, ErroEditorial, fecha, hoje, validar, type Ficha } from '../data/registro.ts'
@@ -88,7 +89,7 @@ export async function reverGrok(db: Base, log?: LogPedido) {
   )
   if (!grok) return []
   const fontes = fontesAtivas().filter(
-    (f) => ['Oficial', 'Imprensa'].includes(f.tipo) && !['F31', 'F43'].includes(f.id),
+    (f) => f.id === 'F67' || (['Oficial', 'Imprensa'].includes(f.tipo) && !['F31', 'F43'].includes(f.id)),
   )
   const pausas = new Map([...cacheAgente(db)].filter(([, l]) => l.retomarEm && l.retomarEm > agora))
   const ronda = await observar(paraAcompanhamento(db), pausas, agora, fontes, {
@@ -102,7 +103,10 @@ export async function reverGrok(db: Base, log?: LogPedido) {
   })
   log?.fontesGrok(ronda.resultados, [...grok.sinais.keys(), ...grok.referencias])
   const revisoes = ronda.verificacoesGrok ?? []
-  transacao(db, () => guardarRevisoesGrok(db, revisoes))
+  transacao(db, () => {
+    guardarRevisoesGrok(db, revisoes)
+    associarPistas(db, true)
+  })
   return revisoes
 }
 

@@ -62,6 +62,7 @@ function contagensPistas(triagem: Relatorio['triagemPistas']) {
     semNovidade,
     irrelevantes,
     ...(triagem.semEvidencia !== undefined && { semEvidencia: triagem.semEvidencia }),
+    ...(triagem.ligadas !== undefined && { ligadas: triagem.ligadas }),
     ...(triagem.prazoGrok !== undefined && { prazoGrok: triagem.prazoGrok }),
     ...(triagem.reabertas !== undefined && { reabertas: triagem.reabertas }),
   }
@@ -184,6 +185,8 @@ export class LogPedido {
 
   fontesGrok(resultados: Resultado[], referencias: Iterable<string>) {
     const dominios = new Set(Array.from(referencias, (url) => new URL(url).hostname))
+    dominios.add('publish.x.com')
+    dominios.add('threat.pt')
     this.consultaGrok = [...porDominio(resultados).values()]
       .filter((d) => dominios.has(d.dominio))
       .slice(0, 20)

@@ -3,7 +3,9 @@ import { randomBytes } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { consultarFila, receberPistas, type Deposito } from '../scripts/grok-dev/pistas.ts'
 import { abrir } from '../src/server/db.ts'
-import { publicadas } from '../src/server/editorial.ts'
+import { criar, publicadas } from '../src/server/editorial.ts'
+import { lerFicha } from '../src/data/registro.ts'
+import { pistasAssociadas } from '../src/server/associacoes-pistas.ts'
 import {
   arquivoPrazoGrok,
   atualizarFilaGrok,
@@ -132,7 +134,12 @@ test('DEV com dados fictícios · 2 + 5 pistas, 7 revistas, 1 fonte oficial simu
   assert.equal(revisoes.filter((r) => r.estado === 'pendente').length, 6)
   assert.equal(pedidos.filter((u) => u === comunicado).length, 1)
   assert.ok(
-    !pedidos.some((u) => u.includes('x.com/') || u.includes('consulta-teste') || u.includes('ai-gateway')),
+    !pedidos.some(
+      (u) =>
+        (u.includes('x.com/') && !u.startsWith('https://publish.x.com/oembed?')) ||
+        u.includes('consulta-teste') ||
+        u.includes('ai-gateway'),
+    ),
   )
   assert.equal(contextoGrok(db, [id]).get(id)?.execucao, 'teste-local')
   assert.equal(filaPistas(db).pendentes.length, 7)
@@ -178,6 +185,37 @@ test('Retoma por blocos após 73 envios, incluindo envios durante a leitura', as
   assert.equal((await prepararFilaGrok(db))?.aplicar?.(db), 1)
   assert.equal(filaPistas(db).pendentes.length, 74)
   assert.equal((await prepararFilaGrok(db))?.estado, 'vazia')
+})
+
+test('O MCP associa na receção e desfaz a ligação quando o Grok corrige as fontes', async (t) => {
+  const { db, enviar } = preparar(t)
+  const caso = 'https://threat.pt/pt/ciberataques/teste-privado-2026-12'
+  const ficha = criar(
+    db,
+    lerFicha(
+      new URLSearchParams({
+        entidade: 'Exemplo',
+        titulo: 'Alegação sob análise',
+        fontes: caso,
+        emInvestigacao: 'sim',
+        certeza: 'Exposição por confirmar',
+      }),
+    ),
+    'editor',
+  )
+  const fonte = { url: caso }
+  await enviar([{ ...sinal(2), sources: [...sinal(2).sources, fonte] }])
+  await atualizarFilaGrok(db)
+  assert.equal(pistasAssociadas(db, null, ficha).pagina.total, 1)
+  await enviar([sinal(2)])
+  await atualizarFilaGrok(db)
+  assert.equal(pistasAssociadas(db, null).pagina.total, 0)
+  assert.equal(paginaPistas(db, null, true).pagina.total, 1)
+  await enviar([{ ...sinal(3), sources: [fonte] }])
+  await atualizarFilaGrok(db)
+  assert.equal(pistasAssociadas(db, null, ficha).pistas[0].fonte, caso)
+  assert.equal(contextoGrok(db, [idPublica(caso)]).size, 1)
+  assert.equal(publicadas(db).length, 0)
 })
 
 test('Uma correção recebida durante a análise aguarda a ronda seguinte, sem duplicar a pista', async (t) => {

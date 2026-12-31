@@ -1,3 +1,4 @@
+import { casoThreat, publicacaoX } from './referencias-pistas.ts'
 import { z } from 'astro/zod'
 import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { fonteHoraria } from '../data/pesquisa.ts'
@@ -8,14 +9,12 @@ const publicacoes = catalogo.fontes.filter((f) => fonteHoraria(f) && ['Oficial',
 const origens = new Set(publicacoes.map((f) => new URL(f.url).origin))
 const semBarra = (s: string) => s.replace(/\/$/, '')
 const indices = new Set(publicacoes.flatMap((f) => [semBarra(f.url), semBarra(urlIndice(f))]))
-const estadoX =
-  /^https:\/\/(?:www\.)?(?:x|twitter)\.com\/(?:[A-Za-z0-9_]{1,15}|i\/web)\/status\/([1-9]\d{0,19})$/
 const contacto = /(?:\p{Nd}[\p{Z}\p{P}+]*){9}/u
 
 // Apenas referências públicas diretas. Não consultar o destino nem conservar o nome de utilizador.
 function canonica(url: string) {
-  const estado = estadoX.exec(url)
-  if (estado) return 'https://x.com/i/status/' + estado[1]
+  const sinal = publicacaoX(url) ?? casoThreat(url)
+  if (sinal) return sinal
   if (!/^https:\/\/[a-z0-9.-]+\/[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*(?:\.html?)?\/?$/.test(url)) return
   if (!URL.canParse(url)) return
   const { origin, pathname } = new URL(url)
@@ -52,7 +51,7 @@ const fonte = z.strictObject({
       return z.NEVER
     })
     .describe(
-      'URL HTTPS direto de publicação do X/Twitter ou artigo da imprensa ou autoridade ativa no catálogo. Sem parâmetros ou fragmento.',
+      'URL HTTPS direto de uma publicação no X, caso português em threat.pt/pt/ciberataques/ ou artigo de imprensa ou autoridade ativa no catálogo. Sem parâmetros ou fragmento.',
     ),
   publication_date: data.nullish(),
   type: campo,

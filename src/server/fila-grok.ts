@@ -1,3 +1,4 @@
+import { associarPistas } from './associacoes-pistas.ts'
 import { transacao, type Base } from './db.ts'
 import { consultarLotes, filaConfigurada } from './grok-ponte.ts'
 import { paginacao } from '../data/paginacao.ts'
@@ -110,6 +111,14 @@ export async function prepararFilaGrok(db: Base, log?: LogPedido, paginas = 3) {
         ? destino.prepare('DELETE FROM verificacoes_grok WHERE id=?')
         : undefined
       const ids = [...contextos.keys()]
+      // Uma referência do RSS já na fila recebe o contexto completo do MCP.
+      // Preservar arquivos, decisões editoriais e pistas de outros canais.
+      destino
+        .prepare(
+          `UPDATE triagem_pistas SET canal='grok' WHERE canal='F67' AND motivo IS NULL
+          AND id IN (SELECT value FROM json_each(?)) AND id IN (SELECT id FROM pistas WHERE arquivada=0)`,
+        )
+        .run(JSON.stringify(ids))
       const anteriores = contextoGrok(destino, ids)
       preservarParecerGrok(destino, ids)
       for (const [id, c] of contextos) {
@@ -126,6 +135,7 @@ export async function prepararFilaGrok(db: Base, log?: LogPedido, paginas = 3) {
         atualizar.run(p.titulo, p.data, id)
         limpar?.run(id)
       }
+      associarPistas(destino, true)
       destino.prepare('INSERT OR REPLACE INTO grok_cursor_v2(id,cursor) VALUES (1,?)').run(proximo)
       log?.pistasGrok(mais ? 'parcial' : 'concluida', recebido, novas, recebido - novas)
       return novas

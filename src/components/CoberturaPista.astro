@@ -1,0 +1,16 @@
+---
+import type { CoberturaPista } from '../server/cobertura-pistas'
+const { dados } = Astro.props as { dados?: CoberturaPista }
+---
+{dados?.x && (
+  <p class="fine">X · {dados.x === 'disponivel'
+    ? dados.dailyDarkWeb ? 'Publicação da DailyDarkWeb localizada' : 'Publicação localizada'
+    : dados.x === 'adiada' ? 'Consulta adiada' : 'Publicação indisponível'}
+  </p>
+)}
+{dados?.rss && (
+  <p class="fine">THREAT.PT · {dados.threat
+    ? <a href={dados.threat} rel="noreferrer" target="_blank">Caso relacionado, sem confirmação independente</a>
+    : dados.rss === 'indisponivel' ? 'RSS indisponível' : 'Sem correspondência no RSS consultado'}
+  </p>
+)}

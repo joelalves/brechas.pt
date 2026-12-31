@@ -1,7 +1,7 @@
 {
   "projeto": "Brechas.pt",
-  "versao": 6,
-  "verificacao": "2026-12-30",
+  "versao": 7,
+  "verificacao": "2026-12-31",
   "modo": "APLICAR",
   "execucao_automatica": true,
   "dias_recentes": 30,
@@ -717,8 +717,8 @@
       "formato": "Manual",
       "configurada": false,
       "url": "https://x.com/DailyDarkWeb",
-      "uso": "Apenas sinalização pública. Acesso não verificado. Nunca seguir ligações a dados furtados.",
-      "teste": "A consulta automática não foi possível.",
+      "uso": "Descoberta pelo Grok. O agente consulta pelo ID apenas os posts públicos sinalizados, através de oEmbed. Uma publicação não comprova o incidente.",
+      "teste": "A pesquisa do perfil fica a cargo do Grok. O agente não abre ligações contidas nos posts.",
       "ativa": false
     },
     {
@@ -818,6 +818,19 @@
       "ativa": true,
       "indice": "https://www.cncs.gov.pt/docs/noticias/feed-rss/index.xml",
       "videos": "https://www.youtube.com/feeds/videos.xml?channel_id=UCxWGbCv8YC8a0ImlYebUblg"
+    },
+    {
+      "id": "F67",
+      "nome": "THREAT.PT · Casos em Portugal",
+      "grupo": "Portugal",
+      "tipo": "Pista",
+      "formato": "RSS",
+      "configurada": true,
+      "url": "https://threat.pt/pt/portugal",
+      "indice": "https://threat.pt/feed/pt/portugal.xml",
+      "uso": "Sinalização privada a partir do RSS português. Atribuir a fonte e ligar ao caso. Não conta como confirmação independente.",
+      "teste": "Usar apenas o título, a data e o endereço do caso no RSS. Ignorar anexos e links externos.",
+      "ativa": true
     }
   ]
 }

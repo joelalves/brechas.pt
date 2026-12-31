@@ -152,6 +152,7 @@ test('retoma uma pista fora do índice e publica a notícia Por validar, uma só
     arquivadas: 1,
     pendentes: 0,
     associadas: 1,
+    ligadas: 1,
     irrelevantes: 0,
     semNovidade: 0,
   })

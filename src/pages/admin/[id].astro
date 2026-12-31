@@ -1,4 +1,5 @@
 ---
+import { pistasAssociadas } from '../../server/associacoes-pistas.ts'
 import Layout from '../../components/Layout.astro'
 import Noticia from '../../components/Noticia.astro'
 import Editor from '../../components/Editor.astro'
@@ -57,6 +58,7 @@ if (form) {
     Astro.response.status = conflito ? 409 : 422
   }
 }
+const relacionadas = r ? pistasAssociadas(db,null,r.id) : null
 const versoes = r ? anteriores(db, r.id) : new Map()
 const eventos = r ? historico(db, r.id) : []
 const link = '/admin/' + id
@@ -98,6 +100,20 @@ const ultima = eventos[0]
   {editar && !conflito && <Editor f={ficha} versao={versao} csrf={s.csrf} publica={!!r?.publicada} />}
   {!editar && r && (
     <>
+      {relacionadas && relacionadas.pagina.total>0 && (
+        <section class="box stack" id="pistas">
+          <h2>Pistas associadas · {relacionadas.pagina.total}</h2>
+          <p>Fontes privadas para revisão. A associação não confirma o incidente nem altera a versão pública.</p>
+          <ul>
+            {relacionadas.pistas.map(p=>(
+              <li><a href={p.fonte} target="_blank" rel="noreferrer">{p.titulo}</a>
+                <p class="fine muted">{p.data} · {p.motivo}{p.arquivada ? ' · Pista arquivada' : ''}</p>
+              </li>
+            ))}
+          </ul>
+          <a href="/admin/pistas?arquivo=associadas#pendentes">Consultar as associações no backoffice</a>
+        </section>
+      )}
       <div class="box review">
         <div class="between">
           <h3>Decisão editorial</h3>

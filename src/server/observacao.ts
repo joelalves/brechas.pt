@@ -1,3 +1,5 @@
+import { casoThreat } from './referencias-pistas.ts'
+import { complementarGrok } from './cobertura-pistas.ts'
 import { parse, walkSync, type Node } from 'ultrahtml'
 import { decodeHTML } from 'entities'
 import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
@@ -273,6 +275,13 @@ function selecionar(
       const data = semData ? hoje : local(ms)
       const titulo = textoRss(i.title, f.id === 'F66')
       if (!titulo || titulo.includes('@')) continue
+      if (f.id === 'F67') {
+        // RSS nacional do THREAT.PT, apenas metadados. Sem abrir páginas, imagens ou links.
+        const url = casoThreat(i.link.trim())
+        if (url && !r.pistas?.some((p) => p.fonte === url) && !/[<>]|https?:|\d{9}/i.test(titulo))
+          (r.pistas ??= []).push(pistaPublica(url, data, 'THREAT.PT · ' + titulo.slice(0, 180)))
+        continue
+      }
       if (!f.indice || (!apenasIndice.has(f.id) && f.id !== 'F51')) {
         adicionar(i.link.trim(), titulo, data, i.html)
         continue
@@ -478,7 +487,9 @@ export async function observar(
         destino(
           indiceUrl,
           f.formato === 'Web' || f.id === 'F66' ? 3_000_000 : 1_500_000,
-          cache?.dia === hoje && !(f.id === 'F66' && comunicados.size) ? cache.etag : undefined,
+          cache?.dia === hoje && !(f.id === 'F66' && comunicados.size) && !(f.id === 'F67' && grok)
+            ? cache.etag
+            : undefined,
         ),
         (corpo) => {
           if (!corpo && cache) {
@@ -1079,6 +1090,9 @@ export async function observar(
             ? 'aguarda_confirmacao'
             : 'revisao_editorial',
     )
+  }
+  if (grok && verificacoes) {
+    await complementarGrok(grok, verificacoes, resultados, agora, limite, emPausa, verificarLimite)
   }
   leituras.push(...pausas.values())
   return {

@@ -1365,7 +1365,16 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(registo.status, 303)
       assert.equal(ultimo(registo).verificacaoGrok.pesquisadas, 5)
       assert.ok(enderecos.length > 0)
-      assert.ok(!enderecos.some((s) => s.includes('x.com/') || s.includes('brechas-mcp-dev')))
+      const posts = enderecos.filter((s) => s.includes('x.com/'))
+      assert.ok(posts.length >= 5)
+      assert.ok(
+        posts.every(
+          (s) =>
+            s.startsWith('https://publish.x.com/oembed?') &&
+            new URL(s).searchParams.get('url')?.startsWith('https://x.com/i/status/'),
+        ),
+      )
+      assert.ok(!enderecos.some((s) => s.includes('CanalExemplo') || s.includes('brechas-mcp-dev')))
       assert.equal((await pedido('/dados/registo.json')).html, antesPublico)
       assert.doesNotMatch((await pedido(filtro)).html, /Aguarda verificação pelo agente/)
       const renovar = await token({ grant_type: 'refresh_token', refresh_token })
@@ -1589,6 +1598,16 @@ test('função Astro da Vercel', async (t) => {
           return servico(url, op)
         }
         pesquisa.push(url)
+        if (url.startsWith('https://publish.x.com/oembed?')) {
+          const post = new URL(url).searchParams.get('url')
+          return Response.json({
+            url: post,
+            type: 'rich',
+            provider_name: 'Twitter',
+            html: '<blockquote>Alerta</blockquote>',
+            author_url: 'https://x.com/DailyDarkWeb',
+          })
+        }
         if (url === urlIndice(fonte))
           return new Response('<a href="' + referencia + '">Exemplo confirma fuga de dados pessoais</a>')
         if (url === referencia)
@@ -1762,7 +1781,7 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(revisao(), antesSync)
       csrf = antesFila.html.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
       assert.ok(csrf)
-      for (const acao of ['rever-grok', 'atualizar-grok'])
+      for (const acao of ['rever-grok', 'atualizar-grok', 'testar-fontes'])
         assert.equal((await pedido('/admin/pistas', { acao, csrf: 'invalido' })).status, 403)
       assert.equal(chamadas.length, 2)
       const rever = () => pedido('/admin/pistas', { acao: 'rever-grok' })
@@ -1796,7 +1815,10 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(feita.status, 303)
       assert.equal(feita.headers.get('location'), '/admin/pistas?grok=revistas#grok')
       assert.equal(pesquisa.filter((u) => u === referencia).length, 1)
-      assert.ok(!pesquisa.some((u) => /x\.com|grok|ai-gateway|mcp/.test(u)))
+      const postsDev = pesquisa.filter((u) => u.includes('x.com/'))
+      assert.equal(postsDev.length, 7)
+      assert.ok(postsDev.every((u) => u.startsWith('https://publish.x.com/oembed?')))
+      assert.ok(!pesquisa.some((u) => /CanalFicticio|grok|ai-gateway|mcp/.test(u)))
       assert.deepEqual(ultimo(feita).grok, { estado: 'concluida', recebidas: 0, inseridas: 0, repetidas: 0 })
       assert.deepEqual(ultimo(feita).verificacaoGrok, { pesquisadas: 7, comEvidencia: 1, porRever: 6 })
       const relida = await pedido('/admin/pistas')
@@ -1804,7 +1826,18 @@ test('função Astro da Vercel', async (t) => {
       assert.match(relida.html, /encontrada evidência oficial/)
       assert.match(relida.html, /Sem confirmação nas fontes consultadas/)
       assert.match(relida.html, /Resumo reservado da pista 1/)
+      assert.match(relida.html, /Publicação da DailyDarkWeb localizada/)
+      assert.match(relida.html, /Sem correspondência no RSS consultado/)
       assert.ok(!relida.html.includes('CanalFicticio'))
+      const antesEnsaio = revisao()
+      const ensaio = (post) => pedido('/admin/pistas', { acao: 'testar-fontes', post })
+      assert.equal((await ensaio('https://x.com.evil.example/test/status/1234')).status, 422)
+      const diagnostico = await ensaio(lead(2).sources[0].url)
+      assert.equal(diagnostico.status, 200)
+      assert.match(diagnostico.html, /Publicação da DailyDarkWeb localizada · THREAT.PT/)
+      assert.match(diagnostico.html, /Nenhuma pista gravada/)
+      assert.equal(revisao(), antesEnsaio)
+      assert.equal((await pedido('/admin/pistas?arquivo=associadas')).status, 200)
       const repetida = await rever()
       assert.deepEqual(ultimo(repetida).grok, {
         estado: 'concluida',

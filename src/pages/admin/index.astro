@@ -88,6 +88,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
     <div class="botoes" data-resumo-grok>
       <a href="/admin/pistas">Pistas por verificar ({contarPistas(Astro.locals.db!)})</a>
       {fila && <a href="/admin/pistas?origem=grok#pendentes">Pistas do Grok ({fila.pendentes})</a>}
+      <a href="/admin/pistas?arquivo=associadas#pendentes">Pistas associadas</a>
       {grok && <a href="/admin/grok">Conector Grok</a>}
       {Astro.locals.dev && grok && <a href="/admin/grok-teste">Ensaio anterior do Grok · isolado</a>}
       <a href="/admin/avisos">
@@ -135,6 +136,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
               Triagem de pistas · {quantidade(triagem.analisadas, 'analisada')} ·{' '}
               {quantidade(triagem.arquivadas, 'arquivada')} · {quantidade(triagem.pendentes, 'pendente')}
               {triagem.semEvidencia && ' · ' + triagem.semEvidencia + ' sem indícios de exposição'}
+              {triagem.ligadas && <a href="/admin/pistas?arquivo=associadas#pendentes"> · {triagem.ligadas} ligações a notícias</a>}
               {triagem.reabertas && ' · ' + quantidade(triagem.reabertas, 'reaberta')}
             </p>
           )}

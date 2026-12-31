@@ -1,3 +1,4 @@
+import type { CoberturaPista } from './cobertura-pistas.ts'
 import { normalizar } from '../data/busqueda.ts'
 import { hash } from './grok-oauth.ts'
 import {
@@ -29,6 +30,7 @@ export type RevisaoGrok = {
   fontes: string[]
   quando: string
   versaoSinal?: string
+  cobertura?: CoberturaPista
 }
 
 function versaoSinal(contexto: ReturnType<typeof contextoGrok> | undefined, id: string) {
@@ -55,7 +57,7 @@ export function pesquisaGrok(
   agora: number,
   contexto?: ReturnType<typeof contextoGrok>,
 ) {
-  const sinais = new Map<string, { id: string; titulo: string; data: string }>()
+  const sinais = new Map<string, { id: string; titulo: string; data: string; entidade?: string }>()
   const palavras = new Set<string>()
   const adicionais = new Map<string, string[]>()
   const referencias = new Set<string>()
@@ -90,7 +92,12 @@ export function pesquisaGrok(
     const outras = dados?.sources.slice(1).map((s) => s.url) ?? []
     adicionais.set(p.fonte, outras)
     for (const url of outras) referencias.add(url)
-    sinais.set(p.fonte, { id: p.id, titulo: ' ' + termos(pesquisa) + ' ', data: p.data })
+    sinais.set(p.fonte, {
+      id: p.id,
+      entidade: dados?.organisation ?? undefined,
+      titulo: ' ' + termos(pesquisa) + ' ',
+      data: p.data,
+    })
     for (const t of chaves(pesquisa)) palavras.add(t)
   }
   if (!sinais.size) return
@@ -178,10 +185,19 @@ export function guardarRevisoesGrok(db: Base, revisoes?: RevisaoGrok[]) {
     id TEXT PRIMARY KEY REFERENCES pistas(id) ON DELETE CASCADE,
     quando TEXT NOT NULL, estado TEXT NOT NULL, fontes TEXT NOT NULL CHECK(json_valid(fontes))
   ) STRICT, WITHOUT ROWID`)
-  const guardar = db.prepare(`INSERT INTO verificacoes_grok(id,quando,estado,fontes)
-    SELECT id,?,?,? FROM pistas JOIN triagem_pistas USING(id)
+  if (
+    !db
+      .prepare('PRAGMA table_info(verificacoes_grok)')
+      .all()
+      .some((c) => c.name === 'cobertura')
+  )
+    db.exec(
+      'ALTER TABLE verificacoes_grok ADD COLUMN cobertura TEXT CHECK(cobertura IS NULL OR json_valid(cobertura))',
+    )
+  const guardar = db.prepare(`INSERT INTO verificacoes_grok(id,quando,estado,fontes,cobertura)
+    SELECT id,?,?,?,? FROM pistas JOIN triagem_pistas USING(id)
     WHERE id=? AND arquivada=0 AND canal='grok' AND motivo IS NULL
-    ON CONFLICT(id) DO UPDATE SET quando=excluded.quando,estado=excluded.estado,fontes=excluded.fontes
+    ON CONFLICT(id) DO UPDATE SET quando=excluded.quando,estado=excluded.estado,fontes=excluded.fontes,cobertura=excluded.cobertura
     WHERE verificacoes_grok.quando <= excluded.quando`)
   // Outra janela pode ter importado uma retificação enquanto o agente lia
   // as fontes. Uma revisão anterior nunca deve validar o novo conteúdo.
@@ -190,7 +206,16 @@ export function guardarRevisoesGrok(db: Base, revisoes?: RevisaoGrok[]) {
   for (const r of revisoes) {
     const c = atuais.get(r.id)
     if (r.versaoSinal !== versaoSinal(atuais, r.id)) continue
-    if (!guardar.run(r.quando, r.estado, JSON.stringify(r.fontes), r.id).changes) continue
+    if (
+      !guardar.run(
+        r.quando,
+        r.estado,
+        JSON.stringify(r.fontes),
+        r.cobertura ? JSON.stringify(r.cobertura) : null,
+        r.id,
+      ).changes
+    )
+      continue
     // Só um parecer desta ronda, sobre a versão que ainda está na fila,
     // é elegível. Uma verificação privada guarda o parecer e ignora o conjunto.
     if (
@@ -219,7 +244,13 @@ export function lerRevisoesGrok(db: Base, ids: string[]) {
     const id = String(r.id)
     const estado = String(r.estado) as RevisaoGrok['estado']
     if (Object.hasOwn(estadosGrok, estado))
-      revisoes.set(id, { id, estado, quando: String(r.quando), fontes: JSON.parse(String(r.fontes)) })
+      revisoes.set(id, {
+        id,
+        estado,
+        quando: String(r.quando),
+        fontes: JSON.parse(String(r.fontes)),
+        ...(r.cobertura ? { cobertura: JSON.parse(String(r.cobertura)) } : {}),
+      })
   }
   return revisoes
 }
