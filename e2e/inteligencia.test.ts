@@ -67,7 +67,7 @@ test('apenas os índices verificados de cada artigo podem chegar à ficha e o ga
     pedido,
     /example.org|exemplo.org|351 912|privado=sim|xxxxxxxx|identidade-ficticia|www.cnpd.pt/,
   )
-  assert.equal(JSON.parse(pedido).model, 'openai/gpt-5.4-nano')
+  assert.equal(JSON.parse(pedido).model, 'mistral/mistral-5-nano')
   assert.equal(JSON.parse(pedido).store, false)
   assert.equal(JSON.parse(pedido).tools, undefined)
   const d = resultados.get(c)!
@@ -76,6 +76,119 @@ test('apenas os índices verificados de cada artigo podem chegar à ficha e o ga
   assert.equal(confirmarCampos(undefined, d), undefined)
   assert.equal(confirmarCampos(evidencia, { id: 0, decision: 'review', fields: [] }), undefined)
   assert.equal(confirmarCampos(evidencia, { id: 0, decision: 'supported', fields: [1] }), undefined)
+})
+
+test('só o Mistral decide quando há uma resposta válida, incluindo a revisão e o arquivo', async (t) => {
+  const pedidos: string[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, op: RequestInit) => {
+    const body = JSON.parse(String(op.body))
+    pedidos.push(body.model)
+    return resposta({ a0: 'review', a1: 'irrelevant' })
+  })
+  const { ia } = await avaliar([candidato, { artigo }], token)
+  assert.deepEqual(pedidos, ['mistral/mistral-5-nano'])
+  assert.equal(ia.modelo, pedidos[0])
+  assert.equal(ia.analisados, 2)
+  assert.equal(ia.motivoAlternativa, undefined)
+})
+
+test('mesmo lote e esquema no Nano após falha do Mistral, sem aproveitar decisões parciais', async (t) => {
+  const pedidos: any[] = []
+  t.mock.method(globalThis, 'fetch', async (_url: string, op: RequestInit) => {
+    const body = JSON.parse(String(op.body))
+    pedidos.push(body)
+    const primeira = pedidos.length === 1
+    return Response.json({
+      choices: [
+        {
+          finish_reason: 'stop',
+          message: { content: primeira ? '{"a0":[0],"a1":[99]}' : '{"a0":"review","a1":"irrelevant"}' },
+        },
+      ],
+      usage: {
+        prompt_tokens: primeira ? 130 : 150,
+        completion_tokens: primeira ? 11 : 25,
+        prompt_tokens_details: { cached_tokens: primeira ? 0 : 50 },
+      },
+    })
+  })
+  const { ia, resultados } = await avaliar([candidato, { artigo }], token)
+  assert.equal(pedidos.length, 2)
+  assert.equal(pedidos[0].reasoning_effort, undefined)
+  assert.equal(pedidos[0].max_completion_tokens, 2400)
+  assert.deepEqual(pedidos[1], { ...pedidos[0], model: 'openai/gpt-5.4-nano', reasoning_effort: 'medium' })
+  assert.equal(resultados.get(candidato)?.decision, 'review')
+  assert.deepEqual(ia, {
+    modelo: 'openai/gpt-5.4-nano',
+    motivoAlternativa: 'resposta_invalida',
+    pedidos: 2,
+    analisados: 2,
+    falhas: 0,
+    pendentes: 0,
+    estado: 'concluida',
+    tokensEntrada: 280,
+    tokensSaida: 36,
+    tokensCache: 50,
+  })
+})
+
+test('o Nano só recupera falhas técnicas, nunca contorna recusas, credenciais ou créditos', async (t) => {
+  const casos = [
+    [() => new Response(null, { status: 401 }), 'http_401', false],
+    [() => new Response(null, { status: 402 }), 'sem_creditos', false],
+    [() => new Response(null, { status: 403 }), 'http_403', false],
+    [() => mensagem('privado', 'content_filter'), 'recusada', false],
+    [() => Response.json({ choices: [{ message: { refusal: 'privado' } }] }), 'recusada', false],
+    [() => new Response(null, { status: 429 }), 'http_429', true],
+    [() => new Response(null, { status: 503 }), 'http_503', true],
+    [() => mensagem('', 'length'), 'incompleta', true],
+    [() => new Response('privado'), 'formato_gateway', true],
+    [
+      () => {
+        throw Error('privado')
+      },
+      'rede_ia',
+      true,
+    ],
+  ] as const
+  let i = 0
+  let n = 0
+  t.mock.method(globalThis, 'fetch', async () => (++n === 1 ? casos[i][0]() : resposta(aceite)))
+  for (; i < casos.length; i++) {
+    n = 0
+    const [, motivo, trocar] = casos[i]
+    const { ia, resultados } = await avaliar([candidato], token)
+    assert.equal(n, trocar ? 2 : 1)
+    assert.equal(ia.estado, trocar ? 'concluida' : motivo)
+    assert.equal(ia.motivoAlternativa, trocar ? motivo : undefined)
+    assert.equal(ia.pendentes, trocar ? 0 : 1)
+    assert.equal(resultados.size, trocar ? 1 : 0)
+    assert.doesNotMatch(JSON.stringify(ia), /privado/)
+  }
+})
+
+test('o limite de 24 s é partilhado e não inicia o Nano após o prazo total', async (t) => {
+  const sinais = new Map<number, AbortController>()
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => {
+    const c = new AbortController()
+    sinais.set(ms, c)
+    return c.signal
+  })
+  let expirar = 16_000
+  t.mock.method(globalThis, 'fetch', async (_url: string, op: RequestInit) => {
+    if (JSON.parse(String(op.body)).model === 'mistral/mistral-5-nano') sinais.get(expirar)!.abort()
+    op.signal!.throwIfAborted()
+    return resposta(aceite)
+  })
+  const recuperada = await avaliar([candidato], token)
+  assert.equal(recuperada.ia.motivoAlternativa, 'timeout')
+  assert.equal(recuperada.ia.pedidos, 2)
+  assert.equal(recuperada.ia.estado, 'concluida')
+  expirar = 24_000
+  const adiada = await avaliar([candidato], token)
+  assert.equal(adiada.ia.estado, 'timeout')
+  assert.equal(adiada.ia.pedidos, 1)
+  assert.equal(adiada.ia.pendentes, 1)
 })
 
 test('a resposta exige todas as chaves exatas, sem inventar, omitir ou repetir índices', async (t) => {
@@ -253,7 +366,7 @@ test('a data de deteção oficial completa a ficha validada do mesmo episódio e
   }
 })
 
-test('22 pendentes após erro são analisados em 8, 8 e 6 sem cobrar de novo pelos mesmos artigos', async (t) => {
+test('após falha dos dois modelos, retoma os 22 pendentes em 8, 8 e 6 sem repetir decisões', async (t) => {
   const vistos: string[] = []
   const cache = new Map<string, import('../src/server/observacao.ts').Leitura>()
   const canal = Array.from(
@@ -261,7 +374,7 @@ test('22 pendentes após erro são analisados em 8, 8 e 6 sem cobrar de novo pel
     (_, i) =>
       '<a href="' + fonte.url + 'aviso-privado-' + i + '/">Suspeita de fuga de dados pessoais ' + i + '</a>',
   ).join('')
-  let primeiro = true
+  const falhas = ['mistral/mistral-5-nano', 'openai/gpt-5.4-nano']
   t.mock.method(globalThis, 'fetch', async (url: string, op: RequestInit) => {
     if (url === fonte.url) return new Response(canal)
     if (url.startsWith(fonte.url)) {
@@ -272,8 +385,8 @@ test('22 pendentes após erro são analisados em 8, 8 e 6 sem cobrar de novo pel
           '</h1><p>Há uma suspeita sobre dados pessoais de clientes de uma empresa em Portugal.</p></article>',
       )
     }
-    if (primeiro) {
-      primeiro = false
+    if (falhas.length) {
+      assert.equal(JSON.parse(String(op.body)).model, falhas.shift())
       return mensagem('incompleta', 'length')
     }
     const entradas = JSON.parse(JSON.parse(String(op.body)).messages[1].content)
@@ -295,6 +408,7 @@ test('22 pendentes após erro são analisados em 8, 8 e 6 sem cobrar de novo pel
     [0, 0],
   ]) {
     const x = await observar([], cache, Date.now(), [fonte], { ia: { token }, fila })
+    if (pendentes === 22) assert.equal(x.ia?.pedidos, 2)
     assert.equal(x.ia?.analisados, analisados)
     assert.equal(x.ia?.pendentes, pendentes)
     assert.equal(x.fila.length, pendentes)

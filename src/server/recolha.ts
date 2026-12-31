@@ -16,7 +16,7 @@ import {
   referencia,
   type TriagemPistas,
 } from './pistas.ts'
-import { consumoSeguro } from './inteligencia.ts'
+import { admiteAlternativa, alternativa, consumoSeguro, principal } from './inteligencia.ts'
 import { aplicar, guardarLeituras, type Ronda } from './ronda.ts'
 import { pistaPublica } from './provas.ts'
 import { medirFontes, type MedicaoFonte } from './saude-fontes.ts'
@@ -173,7 +173,7 @@ function relerAlteracoes(db: Base, seq: number, resultados: Resultado[], ronda?:
 export function resumoIA(ia: NonNullable<Relatorio['ia']>) {
   const contador = (n: number) => (Number.isSafeInteger(n) && n >= 0 ? n : 0)
   return {
-    modelo: ia.modelo === 'openai/gpt-5.4-nano' ? ia.modelo : 'outro',
+    modelo: ia.modelo === principal || ia.modelo === alternativa ? ia.modelo : 'outro',
     pedidos: contador(ia.pedidos),
     analisados: contador(ia.analisados),
     falhas: contador(ia.falhas),
@@ -303,7 +303,16 @@ export function integrar(
     quando: new Date().toISOString(),
     iniciativa,
     ...(contexto ? { ronda: contexto.id } : {}),
-    ...(ronda?.ia ? { ia: { ...resumoIA(ronda.ia), ...consumoSeguro(ronda.ia) } } : {}),
+    ...(ronda?.ia && {
+      ia: {
+        ...resumoIA(ronda.ia),
+        ...consumoSeguro(ronda.ia),
+        ...(ronda.ia.modelo === alternativa &&
+          ronda.ia.pedidos === 2 &&
+          ronda.ia.motivoAlternativa &&
+          admiteAlternativa(ronda.ia.motivoAlternativa) && { motivoAlternativa: ronda.ia.motivoAlternativa }),
+      },
+    }),
     ...(ronda ? { hora: ronda.hora, atualizadas: 0, pendentes: 0 } : {}),
     fontes: resultados
       .filter(fonteConsultada)

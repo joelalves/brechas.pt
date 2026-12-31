@@ -1,6 +1,7 @@
 import type { Artigo, Prova } from './provas.ts'
 
-const modelo = 'openai/gpt-5.4-nano'
+export const principal = 'mistral/mistral-5-nano'
+export const alternativa = 'openai/gpt-5.4-nano'
 const limite = 8
 
 // The worker retrieves articles, checks independent sources and controls the
@@ -166,73 +167,109 @@ export function consumoSeguro({ tokensEntrada, tokensSaida, tokensCache }: Consu
   }
 }
 
-// Um único lote sem ferramentas, modelos alternativos, recargas ou novas tentativas.
-// Não transportar o token para os pedidos às fontes nem guardar texto bruto no SQLite.
+// Só falhas técnicas permitem consultar o segundo modelo. Uma recusa, falta de
+// acesso ou de saldo nunca desencadeia outro pedido.
+export function admiteAlternativa(estado: string) {
+  return /^(rede_ia|timeout|http_(404|408|429|5\d{2})|formato_gateway|incompleta|resposta_invalida)$/.test(
+    estado,
+  )
+}
+
+function acumular(total: Consumo, atual: Consumo) {
+  for (const chave of ['tokensEntrada', 'tokensSaida', 'tokensCache'] as const) {
+    const n = atual[chave]
+    if (n !== undefined) total[chave] = (total[chave] ?? 0) + n
+  }
+}
+
+// Um único lote de excertos filtrados. Validar todas as decisões antes de
+// aceitar qualquer uma e nunca misturar resultados das duas tentativas.
 export async function avaliar(candidatos: Candidato[], token?: string) {
   const ia = {
-    modelo,
+    modelo: principal,
     pedidos: 0,
     analisados: 0,
     falhas: 0,
     pendentes: candidatos.length,
     estado: 'sem_novidades',
   }
-  let consumo: Consumo = {}
+  const consumo: Consumo = {}
+  let motivoAlternativa: string | undefined
   const resultados = new Map<Candidato, Decisao>()
   const fim = (estado: string) => {
     ia.estado = estado
     ia.analisados = resultados.size
     ia.pendentes -= ia.analisados
     ia.falhas = ia.pedidos && !resultados.size ? 1 : 0
-    return { ia: { ...ia, ...consumo }, resultados }
+    return {
+      ia: { ...ia, ...consumoSeguro(consumo), ...(motivoAlternativa && { motivoAlternativa }) },
+      resultados,
+    }
   }
   if (!candidatos.length) return fim('sem_novidades')
   if (!token) return fim('sem_acesso')
   const lote = candidatos.slice(0, limite)
   const enviados = lote.map(extrato)
-  const signal = AbortSignal.timeout(24_000)
-  let falha = 'rede_ia'
-  try {
-    ia.pedidos++
-    const resposta = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
-      method: 'POST',
-      redirect: 'error',
-      signal,
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: modelo,
-        store: false,
-        stream: false,
-        reasoning_effort: 'medium',
-        max_completion_tokens: 2400,
-        messages: [
-          { role: 'system', content: instrucoes },
-          { role: 'user', content: JSON.stringify(enviados) },
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: { name: 'news_evidence', strict: true, schema: esquema(enviados) },
-        },
-      }),
-    })
-    if (!resposta.ok) return fim(resposta.status === 402 ? 'sem_creditos' : 'http_' + resposta.status)
-    falha = 'formato_gateway'
-    const respostaIA = await resposta.json()
-    const uso = respostaIA?.usage
-    consumo = consumoSeguro({
-      tokensEntrada: uso?.prompt_tokens,
-      tokensSaida: uso?.completion_tokens,
-      tokensCache: uso?.prompt_tokens_details?.cached_tokens,
-    })
-    const escolha = respostaIA?.choices?.[0]
-    if (escolha?.message?.refusal || escolha?.finish_reason === 'content_filter') return fim('recusada')
-    if (escolha?.finish_reason === 'length') return fim('incompleta')
-    if (escolha?.finish_reason !== 'stop' || typeof escolha.message?.content !== 'string')
-      return fim('formato_gateway')
-    falha = 'resposta_invalida'
-    for (const d of validar(escolha.message.content, enviados)) resultados.set(lote[d.id], d)
-    return fim(lote.length < candidatos.length ? 'limite' : 'concluida')
-  } catch {
-    return fim(signal.aborted ? 'timeout' : falha)
+  const total = AbortSignal.timeout(24_000)
+  const pedido = {
+    store: false,
+    stream: false,
+    max_completion_tokens: 2400,
+    messages: [
+      { role: 'system', content: instrucoes },
+      { role: 'user', content: JSON.stringify(enviados) },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: 'news_evidence', strict: true, schema: esquema(enviados) },
+    },
   }
+
+  async function consultar(modelo: typeof principal | typeof alternativa, signal: AbortSignal) {
+    let falha = 'rede_ia'
+    ia.modelo = modelo
+    ia.pedidos++
+    try {
+      const resposta = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
+        method: 'POST',
+        redirect: 'error',
+        signal,
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...pedido,
+          model: modelo,
+          // Mistral usa o nível predefinido e não reconhece "medium".
+          ...(modelo === alternativa && { reasoning_effort: 'medium' }),
+        }),
+      })
+      if (!resposta.ok) return resposta.status === 402 ? 'sem_creditos' : 'http_' + resposta.status
+      falha = 'formato_gateway'
+      const respostaIA = await resposta.json()
+      const uso = respostaIA?.usage
+      acumular(
+        consumo,
+        consumoSeguro({
+          tokensEntrada: uso?.prompt_tokens,
+          tokensSaida: uso?.completion_tokens,
+          tokensCache: uso?.prompt_tokens_details?.cached_tokens,
+        }),
+      )
+      const escolha = respostaIA?.choices?.[0]
+      if (escolha?.message?.refusal || escolha?.finish_reason === 'content_filter') return 'recusada'
+      if (escolha?.finish_reason === 'length') return 'incompleta'
+      if (escolha?.finish_reason !== 'stop' || typeof escolha.message?.content !== 'string')
+        return 'formato_gateway'
+      falha = 'resposta_invalida'
+      for (const d of validar(escolha.message.content, enviados)) resultados.set(lote[d.id], d)
+      return lote.length < candidatos.length ? 'limite' : 'concluida'
+    } catch {
+      return signal.aborted ? 'timeout' : falha
+    }
+  }
+
+  // Reservar até oito segundos para o Nano em caso de timeout do Mistral.
+  const estado = await consultar(principal, AbortSignal.any([total, AbortSignal.timeout(16_000)]))
+  if (!admiteAlternativa(estado) || total.aborted) return fim(estado)
+  motivoAlternativa = estado
+  return fim(await consultar(alternativa, total))
 }
