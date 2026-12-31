@@ -7,8 +7,10 @@ import { endereco, fontesAtivas, observar, type Leitura, type Espera } from './o
 import { enriquecer, resumo, type Revisao } from './provas.ts'
 import { emDev } from './ambiente.ts'
 import { guardarRevisoesGrok, pesquisaGrok } from './revisao-grok.ts'
+import { chaveProducao } from './grok-producao.ts'
 import { contextoGrok } from './fila-grok.ts'
 import { filaPistas } from './pistas.ts'
+import type { LogPedido } from './logs.ts'
 import type { PlanoMarcas } from './marcas.ts'
 
 export type Ronda = Omit<Awaited<ReturnType<typeof observar>>, 'fila'> & {
@@ -72,8 +74,8 @@ function cacheAgente(db: Base) {
 
 // Esta ação privada usa o leitor e as regras da ronda normal. Nunca chama
 // integrar(), que poderia criar ou alterar notícias, nem toca na BD do ensaio.
-export async function reverGrokDev(db: Base) {
-  if (!emDev(process.env)) throw Error('Apenas em DEV.')
+export async function reverGrok(db: Base, log?: LogPedido) {
+  if (!emDev(process.env) && !chaveProducao()) throw Error('Conector indisponível.')
   const agora = Date.now()
   const fila = filaPistas(db, agora)
   const grok = pesquisaGrok(
@@ -98,6 +100,7 @@ export async function reverGrokDev(db: Base) {
       arquivadas: fila.arquivadas,
     },
   })
+  log?.fontesGrok(ronda.resultados, [...grok.sinais.keys(), ...grok.referencias])
   const revisoes = ronda.verificacoesGrok ?? []
   transacao(db, () => guardarRevisoesGrok(db, revisoes))
   return revisoes
@@ -119,16 +122,17 @@ export async function preparar(db: Base, id: string, hora?: string, oidc?: strin
       manual: !hora,
       fila,
       pistas,
-      grok: emDev(process.env)
-        ? pesquisaGrok(
-            pistas.pendentes,
-            Date.now(),
-            contextoGrok(
-              db,
-              pistas.pendentes.filter((p) => p.canal === 'grok').map((p) => p.id),
-            ),
-          )
-        : undefined,
+      grok:
+        emDev(process.env) || chaveProducao()
+          ? pesquisaGrok(
+              pistas.pendentes,
+              Date.now(),
+              contextoGrok(
+                db,
+                pistas.pendentes.filter((p) => p.canal === 'grok').map((p) => p.id),
+              ),
+            )
+          : undefined,
       ia: process.env.VERCEL_ENV === 'production' ? { token: oidc } : undefined,
     })),
   }

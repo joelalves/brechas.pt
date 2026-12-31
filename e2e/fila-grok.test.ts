@@ -7,7 +7,7 @@ import { publicadas } from '../src/server/editorial.ts'
 import { atualizarFilaGrok, prepararFilaGrok, contextoGrok } from '../src/server/fila-grok.ts'
 import { emissor, portal, recursoTeste } from '../src/server/grok-oauth.ts'
 import { arquivarPista, filaPistas, idPublica, paginaPistas } from '../src/server/pistas.ts'
-import { reverGrokDev } from '../src/server/ronda.ts'
+import { reverGrok } from '../src/server/ronda.ts'
 import { guardarRevisoesGrok, lerRevisoesGrok, pesquisaGrok } from '../src/server/revisao-grok.ts'
 
 const dia = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
@@ -118,7 +118,7 @@ test('DEV com dados fictícios · 2 + 5 pistas, 7 revistas, 1 fonte oficial simu
   assert.equal(fila?.aplicar?.(db), 7)
   assert.equal(fila?.aplicar?.(db), 0)
   assert.equal((await prepararFilaGrok(db))?.estado, 'vazia')
-  const revisoes = await reverGrokDev(db)
+  const revisoes = await reverGrok(db)
   assert.equal(revisoes.length, 7)
   const id = idPublica('https://x.com/i/status/1001')
   assert.equal(lerRevisoesGrok(db, [id]).get(id)?.estado, 'oficial')
@@ -180,7 +180,7 @@ test('Uma correção recebida durante a análise aguarda a ronda seguinte, sem d
   const antes = await atualizarFilaGrok(db)
   assert.equal(antes?.pendentes, 1)
   const id = idPublica('https://x.com/i/status/1001')
-  const anterior = await reverGrokDev(db)
+  const anterior = await reverGrok(db)
   assert.equal(anterior[0].estado, 'oficial')
   await enviar([{ ...sinal(1), summary: 'Retificação da pista durante a consulta' }])
   const depois = await atualizarFilaGrok(db)
@@ -189,7 +189,7 @@ test('Uma correção recebida durante a análise aguarda a ronda seguinte, sem d
   assert.equal(paginaPistas(db, null, true).pagina.total, 1)
   guardarRevisoesGrok(db, anterior)
   assert.equal(lerRevisoesGrok(db, [id]).size, 0)
-  await reverGrokDev(db)
+  await reverGrok(db)
   assert.equal(lerRevisoesGrok(db, [id]).size, 1)
   const futura = Date.now() + 40 * 86400000
   assert.equal(pesquisaGrok(filaPistas(db).pendentes, futura, contextoGrok(db, [id]))?.sinais.size, 1)

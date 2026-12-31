@@ -2,7 +2,8 @@
 import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
 import { entrar, duracao, Limite } from '../../server/auth.ts'
-const grok = Astro.locals.dev && Astro.url.searchParams.get('oauth') === '1'
+import { configuracaoGrok } from '../../server/grok-ponte.ts'
+const grok = !!configuracaoGrok(Astro.locals, Astro.url) && Astro.url.searchParams.get('oauth') === '1'
 const teste = Astro.locals.dev && Astro.url.searchParams.get('teste') === '1'
 const destino = grok ? '/admin/autorizar-grok' : teste ? '/admin/grok-teste' : '/admin'
 if (Astro.locals.sessao) return Astro.redirect(destino)

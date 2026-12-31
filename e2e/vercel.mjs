@@ -1183,6 +1183,212 @@ test('função Astro da Vercel', async (t) => {
     }
   })
   await t.test(
+    'Grok em produção · OAuth, recibo privado, painel, recolha, rotação e revogação',
+    async (sub) => {
+      const anterior = { host, origem, cookie, csrf }
+      const ambiente = { ...process.env }
+      const db = abrir(':memory:')
+      // A primeira recolha normal também importa o arquivo editorial existente.
+      const { integrar } = await import('../src/server/recolha.ts')
+      integrar(db, [], 'manual')
+      const repor = substituirExternamente(Buffer.from(db.serialize()))
+      db.close()
+      sub.after(() => {
+        repor()
+        process.env = ambiente
+        ;({ host, origem, cookie, csrf } = anterior)
+      })
+      host = 'brechas-pt.vercel.app'
+      origem = 'https://' + host
+      cookie = ''
+      csrf = ''
+      const chave = 'p'.repeat(64)
+      const recurso = origem + '/mcp/grok'
+      const cliente = 'https://grok.com/oauth/mcp-client.json'
+      const retorno = 'https://grok.com/connectors-oauth-exchange-code/'
+      const inicio = '/oauth/authorize?'
+      const validacao = '/admin/autorizar-grok'
+      const meta = '/.well-known/oauth-protected-resource/mcp/grok'
+      const pkce = 'g'.repeat(60)
+      const comum = { client_id: cliente, resource: recurso, scope: 'leads:submit' }
+      const pedidoOAuth = {
+        ...comum,
+        response_type: 'code',
+        redirect_uri: retorno,
+        code_challenge: hash(pkce),
+        code_challenge_method: 'S256',
+        state: randomUUID(),
+      }
+      const autenticar = (troca = {}) => pedido(inicio + new URLSearchParams({ ...pedidoOAuth, ...troca }))
+      const post = async (path, body, headers = {}) => {
+        const r = await app.fetch(
+          new Request(origem + path, {
+            method: 'POST',
+            headers: { host, 'x-forwarded-proto': 'https', ...headers },
+            body,
+          }),
+        )
+        return { headers: r.headers, status: r.status, html: await r.text() }
+      }
+      const token = (args) => post('/oauth/token', new URLSearchParams({ ...comum, ...args }))
+      const mcp = (bearer, method, params = {}, headers = {}) =>
+        post('/mcp/grok', JSON.stringify({ jsonrpc: '2.0', id: 10, method, params }), {
+          'content-type': 'application/json',
+          ...(bearer ? { authorization: 'Bearer ' + bearer } : {}),
+          ...headers,
+        })
+      process.env.VERCEL_PROJECT_PRODUCTION_URL = host
+      const antesPublico = (await pedido('/dados/registo.json')).html
+      assert.equal((await pedido(meta)).status, 404)
+      process.env.BRECHAS_MCP_AUTH_KEY = chave
+      assert.equal((await pedido('/mcp/teste')).status, 404)
+      assert.equal((await pedido('/admin/grok-teste')).status, 404)
+      assert.equal((await pedido('/interno/fila-dev')).status, 404)
+      assert.equal((await pedido('/mcp/grok')).status, 401)
+      const anonimo = await mcp(null, 'tools/list')
+      assert.equal(anonimo.status, 401)
+      assert.ok(anonimo.headers.get('www-authenticate').includes(origem + meta))
+      assert.equal(JSON.parse((await pedido(meta)).html).resource, recurso)
+      assert.equal(JSON.parse((await pedido('/.well-known/oauth-protected-resource')).html).resource, recurso)
+      const config = JSON.parse((await pedido('/.well-known/oauth-authorization-server')).html)
+      assert.deepEqual(config.scopes_supported, ['leads:submit'])
+      assert.equal(config.issuer, origem)
+      assert.equal(config.token_endpoint, origem + '/oauth/token')
+      assert.equal(
+        (await autenticar({ resource: 'https://brechas-mcp-dev.vercel.app/mcp/teste' })).status,
+        400,
+      )
+      assert.equal((await autenticar({ scope: 'leads:test' })).status, 400)
+      assert.equal((await autenticar({ client_id: 'brechas-grok-dev' })).status, 400)
+      assert.equal((await autenticar({ code_challenge_method: 'plain' })).status, 400)
+      const popup = await autenticar()
+      assert.equal(popup.status, 200)
+      assert.ok(popup.html.includes('/admin/autorizar-grok'))
+      const pedidoGuardado = popup.headers.get('set-cookie').split(';')[0]
+      cookie = pedidoGuardado
+      assert.equal((await pedido(validacao)).headers.get('location'), '/admin/entrar?oauth=1')
+      const editor = await pedido('/admin/entrar?oauth=1', { nome: 'editor', segredo })
+      assert.equal(editor.headers.get('location'), validacao)
+      const sessao = editor.headers.get('set-cookie').split(';')[0]
+      cookie = sessao + '; ' + pedidoGuardado
+      const confirmar = await pedido(validacao)
+      assert.match(confirmar.html, /Autorizar gravação e análise em produção/)
+      assert.doesNotMatch(confirmar.html, /leads:test|mcp\/teste|brechas-mcp-dev/)
+      csrf = confirmar.html.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
+      const id = confirmar.html.match(/name="id"\s+value="([\w-]{43})"/)?.[1]
+      assert.ok(id && csrf)
+      const aprovar = { id, acao: 'autorizar-producao' }
+      assert.equal((await pedido(validacao, { ...aprovar, csrf: 'no' })).status, 403)
+      assert.equal((await pedido(validacao, { ...aprovar, acao: 'autorizar-fila-v2' })).status, 400)
+      const decisao = await pedido(validacao, aprovar)
+      assert.equal(decisao.status, 303)
+      const retornoReal = new URL(decisao.headers.get('location'))
+      assert.equal(retornoReal.searchParams.get('iss'), origem)
+      assert.equal(retornoReal.searchParams.get('state'), pedidoOAuth.state)
+      const code = retornoReal.searchParams.get('code')
+      assert.ok(code)
+      cookie = sessao
+      const trocar = { grant_type: 'authorization_code', code, code_verifier: pkce, redirect_uri: retorno }
+      assert.equal((await token({ ...trocar, code_verifier: 'q'.repeat(60) })).status, 400)
+      assert.equal(
+        (await token({ ...trocar, resource: 'https://brechas-mcp-dev.vercel.app/mcp/teste' })).status,
+        400,
+      )
+      const troca = await token(trocar)
+      assert.equal(troca.status, 200)
+      const { access_token, refresh_token, scope } = JSON.parse(troca.html)
+      assert.ok(access_token && refresh_token)
+      assert.equal(scope, 'leads:submit')
+      assert.equal((await token(trocar)).status, 400)
+      assert.equal(
+        (await mcp(access_token, 'tools/list', {}, { origin: 'https://externo.invalid' })).status,
+        403,
+      )
+      const oferecer = await mcp(access_token, 'tools/list')
+      assert.deepEqual(
+        JSON.parse(oferecer.html).result.tools.map((t) => t.name),
+        ['submeter_pistas_grok'],
+      )
+      assert.doesNotMatch(oferecer.html, /DEV|brechas-pt-teste/)
+      const dia = new Date().toISOString().slice(0, 10)
+      const leads = Array.from({ length: 5 }, (_, i) => ({
+        country: 'PT',
+        title: 'Pista fictícia reservada ' + i,
+        sources: [{ url: 'https://x.com/CanalExemplo/status/1912345678901234' + i }],
+        publication_date: dia,
+        requires_editorial_validation: true,
+      }))
+      const enviar = (dry_run) =>
+        mcp(access_token, 'tools/call', {
+          name: 'submeter_pistas_grok',
+          arguments: {
+            source: 'grok',
+            status: 'success',
+            total_leads: leads.length,
+            leads,
+            dry_run,
+          },
+        })
+      const ler = (r) => JSON.parse(r.html).result.structuredContent
+      assert.equal(ler(await enviar(true)).inserted, 0)
+      const filtro = '/admin/pistas?origem=grok'
+      assert.match((await pedido(filtro)).html, /Pistas do Grok · 0/)
+      const recebidas = await enviar(false)
+      assert.deepEqual(ler(recebidas), {
+        environment: 'production',
+        dry_run: false,
+        received: 5,
+        unique_in_batch: 5,
+        inserted: 5,
+        duplicates: 0,
+        read_back: 5,
+        verified: true,
+        published: 0,
+      })
+      assert.equal(ultimo(recebidas).grok.relidas, 5)
+      assert.equal(ler(await enviar(false)).duplicates, 5)
+      const lista = await pedido(filtro)
+      assert.match(lista.html, /Pistas do Grok · 5/)
+      assert.doesNotMatch(lista.html, /Grok · DEV|Ensaio anterior|mcp\/teste/)
+      assert.match(lista.html, /Pista fictícia reservada 2/)
+      assert.equal((await pedido('/admin/pistas', { acao: 'atualizar-grok' })).status, 200)
+      const enderecos = []
+      sub.mock.method(globalThis, 'fetch', async (url) => {
+        enderecos.push(String(url))
+        return new Response(indices.get(url) || '<rss><channel></channel></rss>')
+      })
+      const privada = await pedido('/admin/pistas', { acao: 'rever-grok' })
+      assert.equal(privada.status, 303)
+      assert.deepEqual(ultimo(privada).verificacaoGrok, { pesquisadas: 5, comEvidencia: 0, porRever: 5 })
+      assert.equal((await pedido('/dados/registo.json')).html, antesPublico)
+      const registo = await pedido('/admin', { acao: 'recolher' })
+      assert.equal(registo.status, 303)
+      assert.equal(ultimo(registo).verificacaoGrok.pesquisadas, 5)
+      assert.ok(enderecos.length > 0)
+      assert.ok(!enderecos.some((s) => s.includes('x.com/') || s.includes('brechas-mcp-dev')))
+      assert.equal((await pedido('/dados/registo.json')).html, antesPublico)
+      assert.doesNotMatch((await pedido(filtro)).html, /Aguarda verificação pelo agente/)
+      const renovar = await token({ grant_type: 'refresh_token', refresh_token })
+      assert.equal(renovar.status, 200)
+      const proximo = JSON.parse(renovar.html).access_token
+      assert.equal((await mcp(access_token, 'tools/list')).status, 401)
+      assert.equal((await mcp(proximo, 'tools/list')).status, 200)
+      assert.equal((await pedido('/admin/grok', { acao: 'revogar-oauth' })).status, 303)
+      assert.equal((await mcp(proximo, 'tools/list')).status, 401)
+      assert.match((await pedido(filtro)).html, /Pistas do Grok · 5/)
+      for (const privado of [
+        chave,
+        code,
+        access_token,
+        refresh_token,
+        proximo,
+        leads[0].title,
+        pedidoOAuth.state,
+      ])
+        verificarAusencia(privado)
+    },
+  )
+  await t.test(
     'a substituição da palavra-passe revoga sessões e a falta de configuração bloqueia a edição',
     async () => {
       process.env.BRECHAS_ADMIN_PASSWORD = randomUUID()

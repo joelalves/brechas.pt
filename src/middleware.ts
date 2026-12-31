@@ -5,6 +5,7 @@ import { base } from './server/db.ts'
 import { lerRegisto } from './server/registo-publico.ts'
 import { sessao } from './server/auth.ts'
 import { consultaGrok } from './server/grok-oauth.ts'
+import { configuracaoGrok } from './server/grok-ponte.ts'
 import { emDev } from './server/ambiente.ts'
 import { abrirEdicao, segredoEditorial, configuracao, Conflito, Indisponivel } from './server/vercel.ts'
 
@@ -55,17 +56,26 @@ const processar = defineMiddleware(async (ctx, next) => {
   if (locals.dev && !cloud?.persistente) return negar(503, 'A réplica de desenvolvimento está indisponível.')
   locals.demonstracao = !!cloud && !cloud.persistente
   locals.semEdicao = !!cloud && !cloud.editar
-  if (caminho === '/mcp/grok' || caminho === '/api/grok-pistas') return negar(404, 'Recurso indisponível.')
+  const entradaGrok = caminho === '/mcp/grok' || caminho === '/oauth/token'
+  if (
+    caminho === '/api/grok-pistas' ||
+    (entradaGrok && (!cloud?.editar || locals.dev || !configuracaoGrok(locals, url)))
+  )
+    return negar(404, 'Recurso indisponível.')
   const consulta = caminho === '/admin/grok-teste'
   if (consulta && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
   if (consulta && request.method !== 'GET') return negar(405, 'Método inválido.')
   const consentimento = caminho === '/admin/autorizar-grok'
-  if (consentimento && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
+  if (consentimento && (!cloud?.editar || !configuracaoGrok(locals, url)))
+    return negar(404, 'Recurso indisponível.')
   if (caminho === '/mcp' && request.method === 'OPTIONS')
     return new Response(null, { status: 204, headers: { Allow: 'POST, OPTIONS' } })
   if (
     !['GET', 'HEAD'].includes(request.method) &&
-    !(post && (admin || caminho === '/api/recolher' || caminho === '/mcp' || caminho === '/api/aviso'))
+    !(
+      post &&
+      (admin || entradaGrok || caminho === '/api/recolher' || caminho === '/mcp' || caminho === '/api/aviso')
+    )
   )
     return negar(405, 'Método inválido.')
 
@@ -155,7 +165,8 @@ const processar = defineMiddleware(async (ctx, next) => {
     resp.headers.set('X-Frame-Options', 'DENY')
     resp.headers.set('Cache-Control', admin ? 'private, no-store' : 'no-store')
     resp.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
-    if (admin || locals.demonstracao || locals.dev) resp.headers.set('X-Robots-Tag', 'noindex, nofollow')
+    if (admin || entradaGrok || caminho === '/oauth/authorize' || locals.demonstracao || locals.dev)
+      resp.headers.set('X-Robots-Tag', 'noindex, nofollow')
     if (import.meta.env.PROD) {
       // Alguns navegadores aplicam form-action também ao redirecionamento após o consentimento.
       const retorno = consentimento ? ' https://grok.com/connectors-oauth-exchange-code/' : ''

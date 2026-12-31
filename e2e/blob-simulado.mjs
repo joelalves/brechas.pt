@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 
 // Armazenamento isolado em memória. Os testes nunca fazem pedidos à Vercel.
+export class BlobNotFoundError extends Error {}
+const grok = new Map()
+const privado = (nome) =>
+  !dev && /^brechas-pt\/grok\/(?:oauth-v1|fila-v2\/(?:atual|bloco-\d+))\.json$/.test(nome)
 let dev = false
 export function prepararDev(base) {
   dev = true
@@ -46,6 +50,17 @@ export const tamanho = () => dados?.length ?? 0
 export class BlobPreconditionFailedError extends Error {}
 
 export async function get(caminho, opcoes) {
+  if (privado(caminho)) {
+    assert.equal(opcoes.access, 'private')
+    assert.equal(opcoes.useCache, false)
+    const obj = grok.get(caminho)
+    if (!obj) return null
+    return {
+      statusCode: 200,
+      stream: new Response(obj.dados).body,
+      blob: { size: obj.dados.length, etag: obj.etag },
+    }
+  }
   consultas++
   verificarDestino(caminho, opcoes)
   assert.equal(opcoes.access, 'private')
@@ -70,12 +85,27 @@ export async function get(caminho, opcoes) {
 }
 
 export async function head(caminho, opcoes) {
+  if (privado(caminho)) {
+    const obj = grok.get(caminho)
+    if (!obj) throw new BlobNotFoundError()
+    return { etag: obj.etag }
+  }
   verificarDestino(caminho, opcoes)
   assert.ok(dados)
   return { etag: String(versao) }
 }
 
 export async function put(caminho, buffer, opcoes) {
+  if (privado(caminho)) {
+    assert.equal(opcoes.access, 'private')
+    assert.equal(opcoes.addRandomSuffix, false)
+    const anterior = grok.get(caminho)
+    if ((anterior && !opcoes.allowOverwrite) || (opcoes.ifMatch && opcoes.ifMatch !== anterior?.etag))
+      throw new BlobPreconditionFailedError()
+    const etag = String(Number(anterior?.etag ?? 0) + 1)
+    grok.set(caminho, { etag, dados: Buffer.from(buffer) })
+    return { etag }
+  }
   verificarDestino(caminho, opcoes)
   assert.equal(opcoes.access, 'private')
   assert.equal(opcoes.addRandomSuffix, false)

@@ -1,10 +1,12 @@
 ---
-import { ambitoTeste } from '../../server/grok-oauth.ts'
 import Pagina from '../../components/Pagina.astro'
-import { configuracaoOAuthDev, decidirGrok, lerPedidoGrok } from '../../server/grok-ponte.ts'
+import { configuracaoGrok, decidirGrok, lerPedidoGrok } from '../../server/grok-ponte.ts'
 
 const { sessao, form } = Astro.locals
-if (!sessao || !configuracaoOAuthDev(Astro.locals, Astro.url)) return new Response(null, { status: 404 })
+const perfil = configuracaoGrok(Astro.locals, Astro.url)
+const ambiente = Astro.locals.dev ? 'DEV' : 'produção'
+const autorizar = Astro.locals.dev ? 'autorizar-fila-v2' : 'autorizar-producao'
+if (!sessao || !perfil) return new Response(null, { status: 404 })
 const cookie = Astro.cookies.get('bpt_grok_pedido')?.value
 const pedido = lerPedidoGrok(cookie)
 let erro = ''
@@ -15,7 +17,7 @@ if (!cookie || !pedido) {
   const acao = form.get('acao')
   if (
     form.getAll('id').length !== 1 || form.get('id') !== pedido.id ||
-    form.getAll('acao').length !== 1 || (acao !== 'recusar' && acao !== 'autorizar-fila-v2')
+    form.getAll('acao').length !== 1 || (acao !== 'recusar' && acao !== autorizar)
   ) {
     Astro.response.status = 400
     erro = 'Este formulário não corresponde ao pedido atual. Inicia uma nova ligação no Grok.'
@@ -33,9 +35,9 @@ if (!cookie || !pedido) {
 ---
 
 <Pagina
-  grupo="Backoffice · DEV"
+  grupo={'Backoffice · ' + ambiente}
   titulo="Autorizar o Grok?"
-  intro="O Grok poderá enviar pistas públicas para a fila privada de DEV."
+  intro={'O Grok poderá enviar pistas públicas para a fila privada de ' + ambiente + '.'}
 >
   <section class="painel leitura">
     {erro || !pedido ? (
@@ -45,17 +47,17 @@ if (!cookie || !pedido) {
       </>
     ) : (
       <>
-        <h2>Guardar pistas em DEV</h2>
-        <p>O cliente <code>{pedido.cliente}</code> pede a permissão <code>{ambitoTeste}</code> em <code>/mcp/teste</code>.</p>
-        <p>Permite vários pedidos, até cinco pistas por pedido. Os dados das pistas e as referências ficam guardados no serviço privado de DEV e são importados para análise pelo agente de DEV. O ensaio anterior permanece isolado.</p>
+        <h2>Guardar pistas em {ambiente}</h2>
+        <p>O cliente <code>{pedido.cliente}</code> pede a permissão <code>{perfil.ambito}</code> em <code>{perfil.recurso}</code>.</p>
+        <p>Permite vários pedidos, até cinco pistas por pedido. Os dados das pistas e as referências ficam guardados na fila privada de {ambiente} para análise pelo agente interno.</p>
         <p>O Grok não pode consultar a fila, editar nem publicar notícias. O acesso dura uma hora e pode ser renovado pelo Grok durante 30 dias.</p>
         <p>Autoriza apenas se iniciaste esta ligação. A autorização substitui a anterior. Podes revogar o acesso em
-          <a href="/admin/grok">Conector Grok</a>. A produção fica isolada.</p>
+          <a href="/admin/grok">Conector Grok</a>. Os dois ambientes têm autorizações separadas.</p>
         <form method="post" class="botoes">
           <input type="hidden" name="csrf" value={sessao.csrf} />
           <input type="hidden" name="id" value={pedido.id} />
           <button class="btn" name="acao" value="recusar">Recusar</button>
-          <button class="btn primary" name="acao" value="autorizar-fila-v2">Autorizar gravação e análise em DEV</button>
+          <button class="btn primary" name="acao" value={autorizar}>Autorizar gravação e análise em {ambiente}</button>
         </form>
       </>
     )}

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import type { Medidas } from './grok-diario.ts'
 import type { Resultado } from './fontes.ts'
 import catalogo from '../../docs/brechas-pt-fontes.json' with { type: 'json' }
 import { fonteConsultada, porDominio, type Dominio } from './ligacoes.ts'
@@ -27,6 +28,7 @@ nomes.set('entidade', 'Comunicados das entidades')
 function eventoDaRota(rota: string, metodo: string) {
   if (rota === '/api/recolher') return 'recolha.acesso'
   if (rota === '/api/aviso') return 'aviso'
+  if (rota === '/mcp/grok') return 'mcp.grok'
   if (rota === '/mcp') return 'mcp'
   if (rota === '/rss.xml') return 'rss'
   if (rota.startsWith('/brecha/')) return 'noticia'
@@ -102,7 +104,8 @@ export class LogPedido {
   private acao?: string
   private resultados?: number
   private verificacaoGrok?: { pesquisadas: number; comEvidencia: number; porRever: number }
-  private grok?: { estado: string; recebidas: number; inseridas: number; repetidas: number }
+  private consultaGrok?: Pick<Dominio, 'dominio' | 'pedidos' | 'adiados' | 'http' | 'motivos'>[]
+  private grok?: Medidas
   private armazenamento?: ReturnType<typeof metricasBlob>
   private ficheiro?: string
   private iniciativa?: 'manual' | 'diaria' | 'horaria'
@@ -170,8 +173,20 @@ export class LogPedido {
     }
   }
 
+  rececaoGrok({ estado, recebidas, inseridas, repetidas, relidas }: Medidas) {
+    this.grok = { estado, recebidas, inseridas, repetidas, relidas }
+  }
+
   pistasGrok(estado: 'indisponivel' | 'concluida' | 'parcial', recebidas = 0, inseridas = 0, repetidas = 0) {
     this.grok = { estado, recebidas, inseridas, repetidas }
+  }
+
+  fontesGrok(resultados: Resultado[], referencias: Iterable<string>) {
+    const dominios = new Set(Array.from(referencias, (url) => new URL(url).hostname))
+    this.consultaGrok = [...porDominio(resultados).values()]
+      .filter((d) => dominios.has(d.dominio))
+      .slice(0, 20)
+      .map(({ dominio, pedidos, adiados, http, motivos }) => ({ dominio, pedidos, adiados, http, motivos }))
   }
 
   reverGrok(estados: string[]) {
@@ -397,6 +412,7 @@ export class LogPedido {
       acao: this.acao,
       resultados: this.resultados,
       grok: this.grok,
+      consultaGrok: status < 400 ? this.consultaGrok : undefined,
       verificacaoGrok: status < 400 ? this.verificacaoGrok : undefined,
       blob: m && { ...m, ...capacidade },
       iniciativa: this.iniciativa,

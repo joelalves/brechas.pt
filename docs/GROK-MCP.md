@@ -1,8 +1,34 @@
-# Pistas do Grok em DEV
+# Pistas do Grok
 
-## Ligação
+## Produção
 
-No Grok, usar apenas **Brechas.pt Teste** com Streamable HTTP e OAuth. O serviço de receção tem um único recurso. A aplicação principal conserva a pesquisa pública de notícias, que não aceita pistas.
+Em **Connect Apps → Add MCP Server**, ligar apenas a entrada de produção para o envio real. A pesquisa pública em `/mcp` não disponibiliza a ferramenta de receção. A autorização e o histórico de DEV continuam isolados.
+
+| Campo | Valor |
+| --- | --- |
+| Nome | Brechas.pt Pistas |
+| Server URL | `https://brechas-pt.vercel.app/mcp/grok` |
+| Transporte | Streamable HTTP |
+| Headers e Client Secret | Deixar vazios |
+| Autenticação | OAuth com PKCE S256 e descoberta automática |
+| Scope | `leads:submit` |
+| Client ID se o Grok pedir configuração manual | `brechas-grok` |
+| Autorização | `https://brechas-pt.vercel.app/oauth/authorize` |
+| Token | `https://brechas-pt.vercel.app/oauth/token` |
+| Retorno do Grok | `https://grok.com/connectors-oauth-exchange-code/` |
+
+1. Na janela de autorização, escolher **Continuar para o backoffice**, iniciar sessão como editor e confirmar **Autorizar gravação e análise em produção**. Cada nova autorização substitui a anterior. O token dura até uma hora e pode ser renovado durante 30 dias se o cliente suportar a renovação. Para interromper o acesso, [revogar no backoffice](https://brechas-pt.vercel.app/admin/grok).
+2. Executar [um teste manual com notícias reais](GROK-PRODUCAO.txt). A única ferramenta é `submeter_pistas_grok`. Aceita até cinco pistas por pedido. O conector pode enviar pistas mas não pode ler a fila ou publicar. A simulação usa `dry_run=true` e não escreve. Para gravar, passar `dry_run=false`.
+3. Conferir `environment=production`, `published=0` e os contadores. Num lote não vazio gravado, `verified=true` e `read_back` confirmam a persistência das versões distintas, incluindo repetições já registadas. `inserted` conta apenas as versões novas. Um lote vazio devolve `verified=false` e `read_back=null`. O recibo não comprova o incidente nem a análise pelo agente. Na Vercel, consultar os eventos `mcp.grok` e o estado `fila_guardada`, `fila_simulacao` ou `fila_vazia`.
+4. Abrir as [pistas de produção](https://brechas-pt.vercel.app/admin/pistas?origem=grok#pendentes). O painel consulta o diário ao abrir e, quando visível, a cada 15 segundos. O agente sincroniza mesmo com o painel fechado, no início da próxima recolha. **Verificar agora** faz apenas a análise privada. Consultar o parecer e as referências em cada pista. Os logs da verificação manual agregam os códigos HTTP e falhas por domínio em `consultaGrok`.
+
+O próprio projeto `brechas-pt` guarda cada versão distinta no Blob privado em `brechas-pt/grok/fila-v2/`. O agente e o backoffice leem o diário internamente e atualizam as tabelas da base editorial SQLite numa transação com o cursor. A fila respeita referências já associadas e arquivos. O ficheiro privado `brechas-pt/grok/oauth-v1.json` guarda o estado do consentimento. Não se importam lotes de DEV.
+
+Em Production, configurar `BRECHAS_MCP_AUTH_KEY` como variável sensível gerada com 48 bytes aleatórios em base64url, exclusiva deste projeto e ambiente. Nunca a enviar para o Grok. Para substituir a chave, revogar o acesso, alterar a variável, voltar a fazer deploy de produção e autorizar novamente. A automação do Grok e os horários de recolha são independentes da configuração deste conector.
+
+## Ensaio isolado em DEV
+
+Para testar em DEV, usar **Brechas.pt Teste** com Streamable HTTP e OAuth. O serviço de receção tem um único recurso. A aplicação principal conserva a pesquisa pública de notícias, que não aceita pistas.
 
 | Campo | Valor |
 | --- | --- |
@@ -19,7 +45,7 @@ Voltar a ligar o conector e escolher **Autorizar gravação e análise em DEV** 
 
 A automação do Grok é externa. Este projeto não cria nem altera tarefas. O modelo antigo em GROK-TAREFA-DEV.txt é histórico e não deve ser utilizado com a nova versão.
 
-## Controlo de acesso
+### Controlo de acesso em DEV
 
 O URL e os metadados de descoberta são públicos. Para emitir um código, o backoffice de DEV exige uma sessão de editor, o formulário do pedido e consentimento. O serviço confirma o cliente, o endereço de retorno e a prova PKCE. Cada pedido MCP exige um token de acesso válido, presente no registo privado e dentro do prazo.
 
@@ -27,7 +53,7 @@ No projeto isolado `brechas-mcp-dev`, configurar `BRECHAS_MCP_AUTH_KEY` como seg
 
 A sessão já aprovada na versão anterior conserva o prazo original. A primeira renovação válida passa para a chave dedicada, sem prolongar o consentimento. A compatibilidade com acessos antigos termina até à 01h00 UTC de 1 de janeiro de 2027 e com a renovação antiga até às 00h00 UTC de 31 de janeiro de 2027. Para cortar o acesso de imediato, revogar no backoffice. Se for preciso substituir a chave, revogar a ligação, atualizar o segredo apenas no serviço isolado, voltar a fazer o deploy e autorizar novamente o conector.
 
-## Receção e confirmação
+### Receção e confirmação em DEV
 
 - Enviar de zero a cinco pistas por pedido. Utilizar vários lotes para mais pistas. O [esquema](../src/server/grok-pistas.ts) exige referências públicas diretas, ligação a Portugal, datas elegíveis e revisão editorial. Omitir dados pessoais, amostras e segredos. Um erro de validação rejeita o lote inteiro.
 - `dry_run=false` guarda. O valor por omissão é `true` e apenas simula. A lista vazia não cria registos.
@@ -35,7 +61,7 @@ A sessão já aprovada na versão anterior conserva o prazo original. A primeira
 - O serviço confirma a escrita por releitura. `environment=test`, `stage=dev`, `test_id` identifica a ligação, `verified` e `read_back` dizem respeito à persistência. `published` é sempre zero. Se a resposta se perder, repetir o mesmo lote.
 - `inserted` conta versões novas. O índice de deduplicação cobre as 4096 versões mais recentes e ignora mudanças no identificador da execução. Uma referência que traga informação nova pode gerar uma nova versão no diário. A fila editorial usa a URL principal normalizada como identidade. Mantém a versão mais recente da pista aberta e respeita arquivos e associações existentes.
 
-## Verificação pelo agente
+### Verificação pelo agente em DEV
 
 O [painel de DEV](https://brechas-pt-git-dev-brechas.vercel.app/admin) e a [lista de pistas do Grok](https://brechas-pt-git-dev-brechas.vercel.app/admin/pistas?origem=grok#pendentes) consultam a fila privada ao abrir. O filtro Grok mostra primeiro as entregas mais recentes, mesmo quando a publicação original é antiga. A página visível procura alterações a cada 15 segundos e ao voltar ao separador. Conserva a última lista disponível em caso de falha.
 
@@ -45,7 +71,7 @@ Com o painel fechado, cada entrega continua guardada na fila do MCP. Ao iniciar 
 
 O agente usa o título, a organização e as referências para orientar a pesquisa. Só considera evidência obtida pelo próprio leitor em fontes permitidas. O agente não abre ligações ao X nem aceita a classificação do Grok como prova. As conclusões ficam em `verificacoes_grok`, visíveis junto das pistas. Uma confirmação oficial ou fontes jornalísticas independentes continuam sujeitas a revisão humana. A sincronização e a verificação privada não publicam notícias nem alteram fichas.
 
-## Testes e operação
+### Testes e operação em DEV
 
 1. Correr `npm run check`, `npm test`, `npm run test:vercel` e `node scripts/build-grok-dev.mjs`. O build do Preview dev exercita o agente com SQLite em memória, dados fictícios e respostas simuladas, sem credenciais. Depois de preparar a base privada, o build atualiza a fila de DEV e regista apenas contagens após nova leitura.
 2. O serviço de DEV tem publicação separada a partir dos três ficheiros gerados em `.vercel/grok-dev`. A ligação entre os dois serviços utiliza a configuração de DEV já existente. Preservar a proteção do Preview.

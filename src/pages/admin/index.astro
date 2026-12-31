@@ -1,5 +1,5 @@
 ---
-import { configuracaoOAuthDev } from '../../server/grok-ponte.ts'
+import { configuracaoGrok } from '../../server/grok-ponte.ts'
 import AtualizacaoGrok from '../../components/AtualizacaoGrok.astro'
 import { atualizarFilaGrok } from '../../server/fila-grok.ts'
 import Coima from '../../components/Coima.astro'
@@ -27,7 +27,7 @@ if (Astro.locals.form?.get('acao') === 'recolher') {
     })
   return Astro.redirect('/admin#recolha', 303)
 }
-const grok = configuracaoOAuthDev(Astro.locals, Astro.url)
+const grok = configuracaoGrok(Astro.locals, Astro.url)
 const fila = grok && !Astro.locals.form ? await atualizarFilaGrok(Astro.locals.db!) : undefined
 const [ultima, ...anteriores] = relatorios(Astro.locals.db!)
 const bytes = tamanhoBase(Astro.locals.db!)
@@ -88,7 +88,8 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
     <div class="botoes" data-resumo-grok>
       <a href="/admin/pistas">Pistas por verificar ({contarPistas(Astro.locals.db!)})</a>
       {fila && <a href="/admin/pistas?origem=grok#pendentes">Pistas do Grok ({fila.pendentes})</a>}
-      {grok && <a href="/admin/grok-teste">Ensaio anterior do Grok · isolado</a>}
+      {grok && <a href="/admin/grok">Conector Grok</a>}
+      {Astro.locals.dev && grok && <a href="/admin/grok-teste">Ensaio anterior do Grok · isolado</a>}
       <a href="/admin/avisos">
         <Icon name="candado" size={16} /> Comunicações confidenciais
       </a>

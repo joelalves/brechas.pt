@@ -1,11 +1,12 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
+import { LogPedido } from '../src/server/logs.ts'
 import { abrir } from '../src/server/db.ts'
 import { filaPistas, guardarPistas, arquivarPista } from '../src/server/pistas.ts'
 import { pesquisaGrok, lerRevisoesGrok } from '../src/server/revisao-grok.ts'
 import { validarGrok } from '../src/server/grok-pistas.ts'
 import { fontesAtivas, urlIndice } from '../src/server/observacao.ts'
-import { preparar, reverGrokDev } from '../src/server/ronda.ts'
+import { preparar, reverGrok } from '../src/server/ronda.ts'
 import { integrar } from '../src/server/recolha.ts'
 import { publicadas } from '../src/server/editorial.ts'
 
@@ -70,7 +71,7 @@ function prepararCaso(t: TestContext, urls: string[], nome = titulo) {
 
 test('A verificação de DEV relê a publicação oficial sem usar o título privado ou publicar', async (t) => {
   const { db, pistas, pedidos } = prepararCaso(t, [cnpd, eco])
-  const resultado = await reverGrokDev(db)
+  const resultado = await reverGrok(db)
   assert.equal(resultado.length, 2)
   assert.equal(pedidos.filter((u) => u === cnpd).length, 1)
   assert.equal(pedidos.filter((u) => u === eco).length, 1)
@@ -89,7 +90,7 @@ test('A verificação de DEV relê a publicação oficial sem usar o título pri
 test('O agente pesquisa pelo sinal do X apenas nos canais do catálogo e mantém revisão humana', async (t) => {
   const { db, pistas, pedidos, respostas } = prepararCaso(t, [x])
   respostas.set(indice, link)
-  const revisoes = await reverGrokDev(db)
+  const revisoes = await reverGrok(db)
   assert.equal(revisoes[0].estado, 'oficial')
   assert.deepEqual(revisoes[0].fontes, [cnpd])
   assert.equal(
@@ -100,7 +101,7 @@ test('O agente pesquisa pelo sinal do X apenas nos canais do catálogo e mantém
   )
   assert.equal(publicadas(db).length, 0)
   respostas.set(indice, '<a href="/">Início</a>')
-  assert.equal((await reverGrokDev(db))[0].estado, 'pendente')
+  assert.equal((await reverGrok(db))[0].estado, 'pendente')
   assert.equal(lerRevisoesGrok(db, [pistas[0].id]).get(pistas[0].id)?.estado, 'pendente')
   assert.equal(filaPistas(db).pendentes.length, 1)
 })
@@ -130,7 +131,7 @@ test('Indisponibilidade, negação explícita e uma só notícia de imprensa nã
   const { db, respostas } = prepararCaso(t, [cnpd, eco], 'Exemplo em Portugal')
   respostas.set(cnpd, 503)
   respostas.set(eco, 503)
-  assert.equal((await reverGrokDev(db)).find((v) => v.estado === 'indisponivel')?.estado, 'indisponivel')
+  assert.equal((await reverGrok(db)).find((v) => v.estado === 'indisponivel')?.estado, 'indisponivel')
   respostas.set(
     cnpd,
     html(
@@ -138,12 +139,12 @@ test('Indisponibilidade, negação explícita e uma só notícia de imprensa nã
       'Comunicado da Exemplo',
     ),
   )
-  assert.ok((await reverGrokDev(db)).some((r) => r.estado === 'negativa'))
+  assert.ok((await reverGrok(db)).some((r) => r.estado === 'negativa'))
   respostas.set(eco, html())
-  const rs = await reverGrokDev(db)
+  const rs = await reverGrok(db)
   assert.ok(rs.some((r) => r.estado === 'conflito'))
   respostas.set(cnpd, 503)
-  assert.ok((await reverGrokDev(db)).some((r) => r.estado === 'parcial'))
+  assert.ok((await reverGrok(db)).some((r) => r.estado === 'parcial'))
   assert.equal(filaPistas(db).pendentes.length, 2)
   assert.equal(publicadas(db).length, 0)
 })
@@ -156,9 +157,9 @@ test('Sem fila elegível o agente não consulta sequer os índices nem o serviç
   )
   assert.equal(pesquisaGrok([{ ...fila.pendentes[0], canal: 'teste' }], Date.now()), undefined)
   assert.ok(arquivarPista(db, pistas[0].id))
-  assert.deepEqual(await reverGrokDev(db), [])
+  assert.deepEqual(await reverGrok(db), [])
   process.env.VERCEL_ENV = 'production'
-  await assert.rejects(reverGrokDev(db))
+  await assert.rejects(reverGrok(db))
   assert.equal(pedidos.length, 0)
 })
 
@@ -172,7 +173,7 @@ test('Um comunicado oficial sem palavras de incidente no índice permite verific
       'Comunicado da Exemplo',
     ),
   )
-  const [v] = await reverGrokDev(db)
+  const [v] = await reverGrok(db)
   assert.equal(v.estado, 'negativa')
   assert.deepEqual(v.fontes, [cnpd])
   assert.equal(pedidos.filter((u) => u === cnpd).length, 1)
@@ -206,4 +207,35 @@ test('Notícias com uma única origem ou conteúdo repetido não dão confirmaç
   assert.equal(estado({ ...outra, origem: 'propria' }), 'cruzada')
   assert.equal(estado({ ...outra, origem: 'propria', entidade: 'Outra organização' }), 'parcial')
   assert.equal(estado({ ...outra, origem: 'propria', data: '2020-04-04' }), 'parcial')
+})
+
+test('Grok usa a forma canónica do ECO e consulta o artigo se falhar o índice do Público', async (t) => {
+  const segmento = dia.replaceAll('-', '/')
+  const noticia = 'https://eco.sapo.pt/' + segmento + '/exemplo-comunicado'
+  const publico = 'https://www.publico.pt/' + segmento + '/economia/noticia/nota-exemplo-1234567'
+  const { db, respostas, pedidos } = prepararCaso(t, [noticia, publico])
+  respostas.set(noticia + '/', html())
+  respostas.set(urlIndice(canal('F45')), 503)
+  respostas.set(publico, html())
+  const log = new LogPedido('/admin/pistas', 'POST')
+  const resultados = await reverGrok(db, log)
+  assert.equal(resultados.length, 2)
+  assert.ok(pedidos.includes(noticia + '/'))
+  assert.ok(!pedidos.includes(noticia))
+  assert.ok(pedidos.includes(publico))
+  assert.ok(resultados.every((r) => r.fontes.length && r.estado !== 'indisponivel'))
+  const medidas = JSON.stringify(log['consultaGrok'])
+  assert.match(medidas, /www.publico.pt/)
+  assert.match(medidas, /eco.sapo.pt/)
+  assert.ok(!medidas.includes('exemplo') && !medidas.includes('1234567'))
+  assert.equal(publicadas(db).length, 0)
+})
+
+test('Um bloqueio ou limite de acesso ao índice impede a tentativa direta do Grok', async (t) => {
+  const { db, respostas, pedidos } = prepararCaso(t, [cnpd])
+  for (const status of [403, 429]) {
+    respostas.set(indice, status)
+    await reverGrok(db)
+    assert.ok(!pedidos.includes(cnpd))
+  }
 })

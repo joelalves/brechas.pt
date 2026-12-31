@@ -828,7 +828,17 @@ export async function observar(
     const anterior = anteriores.get(chave(l))
     const operacao = l.ficha || ligacoesAtuais.has(l.url) ? 'seguimento' : 'artigo'
     const retomar = adiadas.has(origem(l)) || filaEditorial.has(l.url)
-    if (retomar && r.falhou) {
+    // Uma falha do índice RSS não implica que o artigo direto esteja em baixo.
+    // Só tentar uma referência já validada pelo catálogo. Respeitar bloqueios
+    // e limites do editor, sem seguir redirecionamentos nem consultar o X.
+    const doGrok = grok?.sinais.has(l.url) || grok?.referencias.has(l.url)
+    const direto =
+      doGrok &&
+      r.falha &&
+      !['pausa_429', 'http_429', 'http_401', 'http_403', 'http_451'].includes(r.falha) &&
+      (new URL(urlIndice(l.fonte)).hostname !== new URL(l.url).hostname ||
+        /^(?:formato|http_30[1278]|http_404|http_5\d\d)$/.test(r.falha))
+    if (retomar && r.falhou && !direto) {
       adiar(l)
       if (filaEditorial.has(l.url) && r.falha !== 'pausa_429')
         motivos.set(idPublica(l.url), 'fonte_indisponivel')
@@ -945,7 +955,11 @@ export async function observar(
       processar({ texto: l.corpo })
       return
     }
-    await consultar(r, operacao, destino(rssArquivo || l.url, 1_500_000, etag), processar)
+    // Preservar a chave do sinal mesmo que o ECO use a barra final no artigo.
+    const urlLeitura =
+      doGrok && /^https:\/\/eco\.sapo\.pt\/20\d\d\/\d\d\/\d\d\/[a-z0-9-]+$/i.test(l.url) ? l.url + '/' : l.url
+    if (urlLeitura !== l.url) grok?.reservadas.add(urlLeitura)
+    await consultar(r, operacao, destino(rssArquivo || urlLeitura, 1_500_000, etag), processar)
     if (!concluido && filaEditorial.has(l.url)) motivos.set(idPublica(l.url), 'fonte_indisponivel')
     if (!concluido && l.fonte.id === 'F51' && l.titulo && !l.ficha)
       pistaIndice(r, l.url, l.data, 'Conferir artigo indisponível')
@@ -1051,6 +1065,9 @@ export async function observar(
       triagem.semNovidade.set(id, { ficha: p.id, versao: p.versao })
   }
   for (const v of verificacoes ?? []) {
+    // O parecer do modelo sobre o artigo não encerra a pista do Grok.
+    triagem.irrelevantes.delete(v.id)
+    negativas.delete(v.id)
     if (v.estado !== 'adiada' && v.estado !== 'indisponivel') triagem.analisadas.add(v.id)
     motivos.set(
       v.id,

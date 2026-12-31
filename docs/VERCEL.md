@@ -35,6 +35,8 @@ A recolha agendada, o formulário confidencial, o Web Analytics e a indexação 
 
 O [conector Grok em DEV](GROK-MCP.md) usa exclusivamente `/mcp/teste` no serviço isolado `brechas-mcp-dev`. Exige OAuth com PKCE e consentimento no Preview protegido. Os novos lotes ficam em armazenamento privado. O painel e `/admin/pistas?origem=grok` consultam a fila ao abrir e atualizam-se automaticamente enquanto estão visíveis. O agente consulta a fila de novo no início de cada recolha, mesmo que o painel esteja fechado. A revogação está em `/admin/grok`. A configuração da automação é independente.
 
+O [conector Grok de produção](GROK-MCP.md#produção) funciona no domínio principal `https://brechas-pt.vercel.app/mcp/grok`. Usa a base editorial e o Blob privado deste projeto. Para o ativar, configurar `BRECHAS_MCP_AUTH_KEY` apenas em Production como variável sensível com 48 bytes aleatórios em base64url. Manter a chave de DEV e `BRECHAS_DEV_OAUTH_LINK` fora de produção. O deploy de `main` não copia dados de teste. A autorização é feita no backoffice.
+
 ## 2. Ativar o registo e a área editorial
 
 1. No projeto, abre **Storage → Create Database → Blob**. Cria um armazenamento **Private** dedicado ao brechas.pt. Escolhe uma região europeia disponível e liga o armazenamento ao projeto apenas em **Production**. Mantém os nomes de variáveis propostos pela Vercel.

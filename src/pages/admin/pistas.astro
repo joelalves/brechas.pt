@@ -1,7 +1,7 @@
 ---
 import AtualizacaoGrok from '../../components/AtualizacaoGrok.astro'
 import { atualizarFilaGrok, contextoGrok } from '../../server/fila-grok.ts'
-import { configuracaoOAuthDev } from '../../server/grok-ponte.ts'
+import { configuracaoGrok } from '../../server/grok-ponte.ts'
 import Paginas from '../../components/Paginas.astro'
 import Pagina from '../../components/Pagina.astro'
 import Icon from '../../components/Icon.astro'
@@ -11,14 +11,14 @@ import { fecha, instante } from '../../data/registro'
 import { recolher } from '../../server/fontes'
 import { integrar, relatorios } from '../../server/recolha'
 import { estadosGrok, lerRevisoesGrok } from '../../server/revisao-grok.ts'
-import { reverGrokDev } from '../../server/ronda.ts'
+import { reverGrok } from '../../server/ronda.ts'
 import { prefixoGrok } from '../../server/grok-pistas'
 import { arquivarPista, paginaPistas } from '../../server/pistas'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
 const db = Astro.locals.db!
 const form = Astro.locals.form
-const grok = configuracaoOAuthDev(Astro.locals, Astro.url)
+const grok = configuracaoGrok(Astro.locals, Astro.url)
 const soGrok = !!grok && Astro.url.searchParams.get('origem') === 'grok'
 const acao = form?.get('acao')
 if (form && form.getAll('acao').length !== 1) return new Response(null, {status:422})
@@ -30,9 +30,9 @@ if (form) {
     if (!fila) return new Response(null, {status:404})
     return Response.json({ estado: fila.estado, versao: fila.versao })
   }
-  if (acao === 'rever-grok' && Astro.locals.dev) {
+  if (acao === 'rever-grok' && (Astro.locals.dev || grok)) {
     Astro.locals.log?.fase('fontes')
-    const resultados = await reverGrokDev(db)
+    const resultados = await reverGrok(db, Astro.locals.log)
     Astro.locals.log?.reverGrok(resultados.map(v => v.estado))
     const destino = fila?.estado==='indisponivel'||fila?.estado==='parcial' ? fila.estado : resultados.length ? 'revistas' : 'vazia'
     return Astro.redirect('/admin/pistas?grok=' + destino + '#grok', 303)
@@ -57,8 +57,8 @@ if (form) {
   Astro.response.status = 422
 }
 const { pistas, pagina } = paginaPistas(db, Astro.url.searchParams.get('pagina'), soGrok)
-const contextos = Astro.locals.dev ? contextoGrok(db,pistas.map(p=>p.id)) : undefined
-const revisoes = Astro.locals.dev ? lerRevisoesGrok(db, pistas.map(p=>p.id)) : undefined
+const contextos = grok || Astro.locals.dev ? contextoGrok(db,pistas.map(p=>p.id)) : undefined
+const revisoes = grok || Astro.locals.dev ? lerRevisoesGrok(db, pistas.map(p=>p.id)) : undefined
 const resultadoGrok = Astro.url.searchParams.get('grok')
 const recente = relatorios(db).find((r) =>
   r.fontes.some((f) => f.nome.startsWith('RansomFeed') || f.nome.startsWith('Hacker News')),
@@ -73,8 +73,8 @@ const recente = relatorios(db).find((r) =>
   <div class="botoes">
     <a href="/admin">Voltar às notícias</a>
     <a href="/fontes">Fontes e filtros</a>
-    {Astro.locals.dev && <a href="/admin/grok">Conector Grok · DEV</a>}
-    {grok && <a href="/admin/grok-teste">Ensaio anterior · isolado</a>}
+    {(grok || Astro.locals.dev) && <a href="/admin/grok">Conector Grok{Astro.locals.dev && ' · DEV'}</a>}
+    {Astro.locals.dev && grok && <a href="/admin/grok-teste">Ensaio anterior · isolado</a>}
     <a href="/admin/agente?ficheiro=pesquisa">Preparar pesquisa em HTML</a>
     <a href="/admin/agente">Descarregar o prompt do agente</a>
     <a href="/admin/agente?ficheiro=fontes">Fontes em JSON</a>
@@ -84,7 +84,7 @@ const recente = relatorios(db).find((r) =>
       Não foi possível aplicar a alteração. Atualiza a página e tenta novamente.
     </p>
   )}
-  {Astro.locals.dev && (
+  {(grok || Astro.locals.dev) && (
     <section class="painel leitura" id="grok">
       <h2>Verificação das pistas do Grok</h2>
       {fila && <AtualizacaoGrok fila={fila} csrf={s.csrf} />}
@@ -97,7 +97,7 @@ const recente = relatorios(db).find((r) =>
       <p class="fine muted">Esta ação só guarda a análise privada. Não publica nem altera notícias.</p>
       {resultadoGrok === 'indisponivel' && <p role="alert">Não foi possível importar as novas pistas. A verificação usou as pistas já guardadas.</p>}
       {resultadoGrok === 'parcial' && <p role="status">Os restantes lotes serão verificados na próxima recolha.</p>}
-      {resultadoGrok === 'vazia' && <p role="status">Sem pistas recentes do Grok para verificar na fila de DEV.</p>}
+      {resultadoGrok === 'vazia' && <p role="status">Sem pistas elegíveis do Grok para verificar na fila.</p>}
       {resultadoGrok === 'revistas' && <p role="status">Verificação concluída. Consulta as fontes e o resultado junto de cada pista.</p>}
     </section>
   )}
@@ -181,7 +181,7 @@ const recente = relatorios(db).find((r) =>
             ? 'RansomFeed'
             : p.id.startsWith('hn-')
               ? 'Hacker News'
-              : Astro.locals.dev && p.titulo.startsWith(prefixoGrok) ? 'Grok · DEV' : 'Revisão editorial'}{' '}
+              : (grok || Astro.locals.dev) && p.titulo.startsWith(prefixoGrok) ? (Astro.locals.dev ? 'Grok · DEV' : 'Grok') : 'Revisão editorial'}{' '}
           · {fecha(p.data, true)}
         </span>
         <h3>{p.titulo}</h3>
