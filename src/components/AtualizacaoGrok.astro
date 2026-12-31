@@ -1,0 +1,80 @@
+---
+import type { atualizarFilaGrok } from '../server/fila-grok'
+interface Props {
+  fila: NonNullable<Awaited<ReturnType<typeof atualizarFilaGrok>>>
+  csrf: string
+}
+const { fila, csrf } = Astro.props
+---
+<p class="fine muted" role="status" data-fila-grok data-csrf={csrf} data-versao={fila.versao}
+  data-imediato={fila.alterada ? 'sim' : 'nao'}>
+  {fila.estado === 'indisponivel'
+    ? 'Fila do Grok indisponível. A nova tentativa é automática.'
+    : fila.estado === 'parcial'
+      ? 'A receber mais pistas do Grok…'
+      : 'As pistas do Grok são atualizadas automaticamente.'}
+</p>
+
+<script>
+  function acompanhar(aviso: HTMLElement) {
+    const intervalo = 15_000
+    let temporizador: number
+    let ocupado = false
+    let expirou = false
+    function agendar(ms: number) {
+      clearTimeout(temporizador)
+      if (!document.hidden && !expirou) temporizador = window.setTimeout(atualizar, ms)
+    }
+    // Substituir apenas a lista ou os contadores. Conservar a pesquisa e os detalhes abertos.
+    async function mostrar() {
+      const resposta = await fetch(location.href, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(18000) })
+      if (!resposta.ok) throw Error()
+      const doc = new DOMParser().parseFromString(await resposta.text(), 'text/html')
+      const lista = document.querySelector('[data-resumo-grok]')
+      const nova = doc.querySelector('[data-resumo-grok]')
+      const marcador = doc.querySelector<HTMLElement>('[data-fila-grok]')
+      if (!lista || !nova || !marcador?.dataset.versao || marcador.dataset.csrf !== aviso.dataset.csrf) throw Error()
+      if (document.hidden) return
+      for (const artigo of lista.querySelectorAll<HTMLElement>('[data-pista]')) {
+        const itens = nova.querySelectorAll<HTMLDetailsElement>('[data-pista="' + CSS.escape(artigo.dataset.pista!) + '"] details')
+        artigo.querySelectorAll('details').forEach((item, i) => { if (itens[i]) itens[i].open = item.open })
+      }
+      lista.replaceWith(nova)
+      aviso.dataset.versao = marcador.dataset.versao
+      return marcador.dataset.imediato === 'sim'
+    }
+    async function atualizar() {
+      if (ocupado || document.hidden || expirou) return
+      ocupado = true
+      let espera = intervalo
+      try {
+        const resposta = await fetch('/admin/pistas', {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+          body: new URLSearchParams({ acao: 'atualizar-grok', csrf: aviso.dataset.csrf! }),
+          signal: AbortSignal.timeout(18000),
+        })
+        if (resposta.status === 401 || resposta.status === 403) {
+          expirou = true
+          aviso.textContent = 'A sessão expirou. Volta a entrar para receber pistas.'
+          return
+        }
+        if (!resposta.ok) throw Error()
+        const { estado, versao } = await resposta.json()
+        if (estado === 'indisponivel') throw Error()
+        if (versao !== aviso.dataset.versao && await mostrar()) espera = 1000
+        if (estado === 'parcial') espera = 1000
+        aviso.textContent = estado === 'parcial' ? 'A receber mais pistas do Grok…' : 'As pistas do Grok são atualizadas automaticamente.'
+      } catch {
+        aviso.textContent = 'Não foi possível atualizar as pistas do Grok. A nova tentativa é automática.'
+      } finally {
+        ocupado = false
+        agendar(espera)
+      }
+    }
+    document.addEventListener('visibilitychange', () => agendar(0))
+    window.addEventListener('pageshow', (e) => { if (e.persisted) agendar(0) })
+    agendar(aviso.dataset.imediato === 'sim' ? 0 : intervalo)
+  }
+  const aviso = document.querySelector<HTMLElement>('[data-fila-grok]')
+  if (aviso) acompanhar(aviso)
+</script>

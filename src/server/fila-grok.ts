@@ -1,7 +1,7 @@
 import { transacao, type Base } from './db.ts'
 import { consultarLotes, filaConfigurada } from './grok-ponte.ts'
 import { interpretarGrok, type SinalGrok } from './grok-pistas.ts'
-import { guardarPistas, idPublica, type Pista } from './pistas.ts'
+import { contarPistas, guardarPistas, idPublica, type Pista } from './pistas.ts'
 import type { LogPedido } from './logs.ts'
 
 type Contexto = { dados: SinalGrok; execucao?: string; instante: number }
@@ -23,7 +23,7 @@ export function contextoGrok(db: Base, ids: string[]) {
 
 // Validar à data da receção. Uma indisponibilidade prolongada do agente não
 // pode invalidar um bloco nem fazer saltar pistas recebidas entretanto.
-export async function prepararFilaGrok(db: Base, log?: LogPedido) {
+export async function prepararFilaGrok(db: Base, log?: LogPedido, paginas = 3) {
   if (!filaConfigurada()) return
   const cursor = posicao(db)
   const pistas: Pista[] = []
@@ -33,7 +33,8 @@ export async function prepararFilaGrok(db: Base, log?: LogPedido) {
     mais = false
   try {
     // Limitar a duração por ronda. O resto fica guardado para a próxima.
-    for (let i = 0; i < 3; i++) {
+    const limite = Date.now() + 10_000
+    for (let i = 0; i < paginas && Date.now() < limite; i++) {
       const pagina = await consultarLotes(proximo)
       if (
         !Array.isArray(pagina.lotes) ||
@@ -121,4 +122,22 @@ export async function prepararFilaGrok(db: Base, log?: LogPedido) {
     })
   }
   return { estado: mais ? ('parcial' as const) : ('concluida' as const), aplicar }
+}
+
+// A fila do MCP é durável. O GET mostra a projeção na cópia do pedido.
+// Só o POST com sessão e CSRF ou uma operação interna confirma a imagem.
+export function resumoFilaGrok(db: Base) {
+  const ultima = existe(db, 'verificacoes_grok')
+    ? db.prepare('SELECT max(quando) AS data FROM verificacoes_grok').get()?.data
+    : null
+  const pendentes = contarPistas(db, true)
+  const cursor = posicao(db)
+  return { cursor, pendentes, versao: [cursor, pendentes, ultima].join('/') }
+}
+
+export async function atualizarFilaGrok(db: Base, log?: LogPedido) {
+  const lote = await prepararFilaGrok(db, log)
+  if (!lote) return
+  const novas = lote.aplicar?.(db) ?? 0
+  return { estado: lote.estado, alterada: !!lote.aplicar, novas, ...resumoFilaGrok(db) }
 }

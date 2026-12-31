@@ -503,14 +503,7 @@ export async function observar(
           } else {
             // A pesquisa privada também procura o nome da entidade em comunicados
             // cujo título não menciona o incidente. Não envia consultas às fontes.
-            links = selecionar(
-              f,
-              corpo.texto,
-              agora,
-              r,
-              comunicados,
-              opcoes.apenasGrok ? grok?.relevante : undefined,
-            )
+            links = selecionar(f, corpo.texto, agora, r, comunicados, grok?.relevante)
             // Reutilizar 304 apenas se a lista anterior não deixou artigos por cruzar.
             if (!links.length && corpo.etag)
               leituras.push({ chave: chaveCanal, dia: hoje, etag: corpo.etag, assinatura: '', indice: '' })

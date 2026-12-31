@@ -1,5 +1,6 @@
 import { normalizar } from '../data/busqueda.ts'
-import type { contextoGrok } from './fila-grok.ts'
+import { hash } from './grok-oauth.ts'
+import { contextoGrok } from './fila-grok.ts'
 import type { Base } from './db.ts'
 import { prefixoGrok, validarGrok } from './grok-pistas.ts'
 import type { MotivoPendente, PistaPendente } from './pistas.ts'
@@ -20,6 +21,12 @@ export type RevisaoGrok = {
   estado: keyof typeof estadosGrok
   fontes: string[]
   quando: string
+  versaoSinal?: string
+}
+
+function versaoSinal(contexto: ReturnType<typeof contextoGrok> | undefined, id: string) {
+  const envio = contexto?.get(id)
+  return envio ? hash(JSON.stringify(envio)) : undefined
 }
 
 const termos = (s: string) =>
@@ -67,7 +74,7 @@ export function pesquisaGrok(
             },
           ],
         },
-        agora,
+        contexto?.get(p.id)?.instante ?? agora,
       ).pistas
       if (v.id !== p.id || v.fonte !== p.fonte || v.titulo !== p.titulo) continue
     } catch {
@@ -144,6 +151,7 @@ export function pesquisaGrok(
         else if (semFontes || causa === 'fonte_indisponivel') estado = 'indisponivel'
         revisoes.push({
           id: s.id,
+          versaoSinal: versaoSinal(contexto, s.id),
           estado,
           fontes: [...fontes].slice(0, 6),
           quando: new Date(agora).toISOString(),
@@ -165,7 +173,16 @@ export function guardarRevisoesGrok(db: Base, revisoes?: RevisaoGrok[]) {
     WHERE id=? AND arquivada=0 AND canal='grok' AND motivo IS NULL
     ON CONFLICT(id) DO UPDATE SET quando=excluded.quando,estado=excluded.estado,fontes=excluded.fontes
     WHERE verificacoes_grok.quando <= excluded.quando`)
-  for (const r of revisoes) guardar.run(r.quando, r.estado, JSON.stringify(r.fontes), r.id)
+  // Outra janela pode ter importado uma retificação enquanto o agente lia
+  // as fontes. Uma revisão anterior nunca deve validar o novo conteúdo.
+  const atuais = contextoGrok(
+    db,
+    revisoes.map((r) => r.id),
+  )
+  for (const r of revisoes) {
+    if (r.versaoSinal !== versaoSinal(atuais, r.id)) continue
+    guardar.run(r.quando, r.estado, JSON.stringify(r.fontes), r.id)
+  }
 }
 
 export function lerRevisoesGrok(db: Base, ids: string[]) {

@@ -4,6 +4,8 @@ import Noticia from '../../components/Noticia.astro'
 import Editor from '../../components/Editor.astro'
 import Icon from '../../components/Icon.astro'
 import { anteriores, completarRecolha } from '../../server/ronda'
+import { atualizarFilaGrok } from '../../server/fila-grok.ts'
+import { configuracaoOAuthDev } from '../../server/grok-ponte.ts'
 import { obterPista } from '../../server/pistas'
 import { alterar, criar, historico, obter } from '../../server/editorial'
 import { contexto, ErroEditorial, lerFicha, instante } from '../../data/registro'
@@ -18,10 +20,12 @@ const form = Astro.locals.form
 const envio = ['guardar', 'corrigir'].includes(form?.get('acao') || '')
 const editar = nova || Astro.url.searchParams.has('editar') || envio
 const ficha = envio ? lerFicha(form!) : (r?.trabalho ?? lerFicha(new URLSearchParams()))
-const pista =
-  nova && !form && Astro.url.searchParams.has('pista')
-    ? obterPista(db, Astro.url.searchParams.get('pista')!)
-    : undefined
+const idPista = nova && !form && Astro.url.searchParams.get('pista')
+let pista = idPista ? obterPista(db, idPista) : undefined
+if (idPista && !pista && configuracaoOAuthDev(Astro.locals, Astro.url)) {
+  await atualizarFilaGrok(db)
+  pista = obterPista(db, idPista)
+}
 if (pista) {
   ficha.fontes = [pista.fonte]
   ficha.data = pista.data

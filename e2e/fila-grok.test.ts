@@ -4,11 +4,11 @@ import assert from 'node:assert/strict'
 import { consultarFila, receberPistas, type Deposito } from '../scripts/grok-dev/pistas.ts'
 import { abrir } from '../src/server/db.ts'
 import { publicadas } from '../src/server/editorial.ts'
-import { prepararFilaGrok, contextoGrok } from '../src/server/fila-grok.ts'
+import { atualizarFilaGrok, prepararFilaGrok, contextoGrok } from '../src/server/fila-grok.ts'
 import { emissor, portal, recursoTeste } from '../src/server/grok-oauth.ts'
-import { arquivarPista, filaPistas, idPublica } from '../src/server/pistas.ts'
+import { arquivarPista, filaPistas, idPublica, paginaPistas } from '../src/server/pistas.ts'
 import { reverGrokDev } from '../src/server/ronda.ts'
-import { lerRevisoesGrok } from '../src/server/revisao-grok.ts'
+import { guardarRevisoesGrok, lerRevisoesGrok, pesquisaGrok } from '../src/server/revisao-grok.ts'
 
 const dia = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
 const comunicado = 'https://www.cnpd.pt/comunicacao-publica/noticias/nota-triagem/'
@@ -171,4 +171,27 @@ test('Retoma por blocos após 73 envios, incluindo envios durante a leitura', as
   assert.equal((await prepararFilaGrok(db))?.aplicar?.(db), 1)
   assert.equal(filaPistas(db).pendentes.length, 74)
   assert.equal((await prepararFilaGrok(db))?.estado, 'vazia')
+})
+
+test('Uma correção recebida durante a análise aguarda a ronda seguinte, sem duplicar a pista', async (t) => {
+  const { db, enviar } = preparar(t)
+  assert.equal(paginaPistas(db, null, true).pagina.total, 0)
+  await enviar([sinal(1)])
+  const antes = await atualizarFilaGrok(db)
+  assert.equal(antes?.pendentes, 1)
+  const id = idPublica('https://x.com/i/status/1001')
+  const anterior = await reverGrokDev(db)
+  assert.equal(anterior[0].estado, 'oficial')
+  await enviar([{ ...sinal(1), summary: 'Retificação da pista durante a consulta' }])
+  const depois = await atualizarFilaGrok(db)
+  assert.equal(depois?.novas, 0)
+  assert.notEqual(antes?.versao, depois?.versao)
+  assert.equal(paginaPistas(db, null, true).pagina.total, 1)
+  guardarRevisoesGrok(db, anterior)
+  assert.equal(lerRevisoesGrok(db, [id]).size, 0)
+  await reverGrokDev(db)
+  assert.equal(lerRevisoesGrok(db, [id]).size, 1)
+  const futura = Date.now() + 40 * 86400000
+  assert.equal(pesquisaGrok(filaPistas(db).pendentes, futura, contextoGrok(db, [id]))?.sinais.size, 1)
+  assert.equal(publicadas(db).length, 0)
 })

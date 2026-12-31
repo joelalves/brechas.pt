@@ -22,4 +22,8 @@ if (
   if (ensaio.error || ensaio.status !== 0) throw Error('Falhou a verificação de pistas em DEV.')
   const { iniciarDev } = await import('./replica-dev.ts')
   await iniciarDev()
+  // Uma falha temporária não deve impedir o painel de voltar a tentar.
+  const { sincronizarGrokDev } = await import('./sincronizar-grok-dev.ts')
+  const resumo = await sincronizarGrokDev().catch(() => ({ estado: 'indisponivel' }))
+  console.log('DEV · fila Grok', JSON.stringify(resumo))
 }

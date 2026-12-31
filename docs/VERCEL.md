@@ -33,7 +33,7 @@ Sem armazenamento ligado, o site mostra uma demonstração identificada com seis
 
 A recolha agendada, o formulário confidencial, o Web Analytics e a indexação ficam desativados em DEV. Uma recolha manual altera apenas a cópia. Os restantes previews continuam em demonstração. Não guardes a base ou a palavra-passe no Git.
 
-O [conector Grok em DEV](GROK-MCP.md) usa exclusivamente `/mcp/teste` no serviço isolado `brechas-mcp-dev`. Exige OAuth com PKCE e consentimento no Preview protegido. Os novos lotes ficam em armazenamento privado. Em `/admin/pistas`, o editor inicia a sincronização e a verificação pelo agente. A revogação está em `/admin/grok`. A configuração da automação é independente.
+O [conector Grok em DEV](GROK-MCP.md) usa exclusivamente `/mcp/teste` no serviço isolado `brechas-mcp-dev`. Exige OAuth com PKCE e consentimento no Preview protegido. Os novos lotes ficam em armazenamento privado. O painel e `/admin/pistas?origem=grok` consultam a fila ao abrir e atualizam-se automaticamente enquanto estão visíveis. O agente consulta a fila de novo no início de cada recolha, mesmo que o painel esteja fechado. A revogação está em `/admin/grok`. A configuração da automação é independente.
 
 ## 2. Ativar o registo e a área editorial
 

@@ -26,7 +26,7 @@ if (form && acao !== 'revogar-oauth') return new Response(null, {status:422})
 ---
 <Pagina grupo="Backoffice · DEV" titulo="Conector Grok" intro="As novas pistas ficam na fila privada até o agente as analisar.">
   <div class="botoes">
-    <a href="/admin/pistas#grok">Sincronizar e verificar pistas</a>
+    <a href="/admin/pistas?origem=grok#pendentes">Ver pistas do Grok</a>
     {oauth && <a href="/admin/grok-teste">Consultar o ensaio anterior isolado</a>}
   </div>
   <section class="painel leitura">
@@ -36,7 +36,7 @@ if (form && acao !== 'revogar-oauth') return new Response(null, {status:422})
         <p>Em Connect Apps no Grok, usa apenas <code>{oauth.recursoTeste}</code>. Deixa os cabeçalhos vazios e autoriza a ligação por OAuth.</p>
         <p>A autorização anterior era temporária. Volta a ligar o conector para permitir vários envios de até cinco pistas públicas por pedido.</p>
         <p>Usa <code>dry_run=false</code> para guardar e <code>dry_run=true</code> para simular. A confirmação de gravação é independente da verificação dos factos.</p>
-        <p>A análise em DEV é manual. O agente cruza as pistas com fontes oficiais e da imprensa. A decisão editorial fica contigo.</p>
+        <p>O painel atualiza-se automaticamente. Na próxima recolha, o agente cruza as pistas com fontes oficiais e da imprensa. A decisão editorial fica contigo.</p>
         {revogado && <p role="status">Acesso revogado.</p>}
         {erroOAuth && <p role="alert">Não foi possível confirmar a revogação. Volta a tentar.</p>}
         <form method="post" class="botoes">

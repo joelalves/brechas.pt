@@ -1,5 +1,7 @@
 ---
 import { configuracaoOAuthDev } from '../../server/grok-ponte.ts'
+import AtualizacaoGrok from '../../components/AtualizacaoGrok.astro'
+import { atualizarFilaGrok } from '../../server/fila-grok.ts'
 import Coima from '../../components/Coima.astro'
 import LigacoesRecolha from '../../components/LigacoesRecolha.astro'
 import Layout from '../../components/Layout.astro'
@@ -25,6 +27,8 @@ if (Astro.locals.form?.get('acao') === 'recolher') {
     })
   return Astro.redirect('/admin#recolha', 303)
 }
+const grok = configuracaoOAuthDev(Astro.locals, Astro.url)
+const fila = grok && !Astro.locals.form ? await atualizarFilaGrok(Astro.locals.db!) : undefined
 const [ultima, ...anteriores] = relatorios(Astro.locals.db!)
 const bytes = tamanhoBase(Astro.locals.db!)
 const capacidade = capacidadeBlob(bytes)
@@ -81,14 +85,16 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
         Nova notícia
       </a>
     </div>
-    <div class="botoes">
+    <div class="botoes" data-resumo-grok>
       <a href="/admin/pistas">Pistas por verificar ({contarPistas(Astro.locals.db!)})</a>
-      {configuracaoOAuthDev(Astro.locals, Astro.url) && <a href="/admin/grok-teste">Ensaio anterior do Grok · isolado</a>}
+      {fila && <a href="/admin/pistas?origem=grok#pendentes">Pistas do Grok ({fila.pendentes})</a>}
+      {grok && <a href="/admin/grok-teste">Ensaio anterior do Grok · isolado</a>}
       <a href="/admin/avisos">
         <Icon name="candado" size={16} /> Comunicações confidenciais
       </a>
       <a href="/estatisticas">Consultar estatísticas</a>
     </div>
+    {fila && <AtualizacaoGrok fila={fila} csrf={s.csrf} />}
     <p class:list={['fine', capacidade.alerta ? 'erro' : 'muted']} role="status">
       Base de dados · {(bytes / 1048576).toLocaleString('pt-PT', { maximumFractionDigits: 2 })} MiB de{' '}
       {capacidade.limite_bytes / 1048576} MiB · {capacidade.ocupacao_pct.toLocaleString('pt-PT')}%

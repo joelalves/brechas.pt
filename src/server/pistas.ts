@@ -394,27 +394,41 @@ function excluir(db: Base) {
   if (!existe(db) || !db.prepare('SELECT 1 FROM pistas WHERE arquivada=0 LIMIT 1').get()) return
   return JSON.stringify([...identificadas(db)])
 }
-function contar(db: Base, ids: string | undefined) {
-  return ids ? Number(db.prepare('SELECT count(*) AS n FROM pistas WHERE ' + abertas).get(ids)!.n) : 0
+const abertasGrok = 'pistas JOIN grok_contexto_v2 USING(id) WHERE ' + abertas
+function contar(db: Base, ids: string | undefined, soGrok = false) {
+  if (
+    !ids ||
+    (soGrok &&
+      !db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='grok_contexto_v2'").get())
+  )
+    return 0
+  return Number(
+    db.prepare('SELECT count(*) AS n FROM ' + (soGrok ? abertasGrok : 'pistas WHERE ' + abertas)).get(ids)!.n,
+  )
 }
 function lerPista(r: Record<string, unknown>): Pista {
   return { id: String(r.id), titulo: String(r.titulo), data: String(r.data), fonte: String(r.fonte) }
 }
-export function contarPistas(db: Base) {
-  return contar(db, excluir(db))
+export function contarPistas(db: Base, soGrok = false) {
+  return contar(db, excluir(db), soGrok)
 }
 export function obterPista(db: Base, id: string) {
   if (!existe(db)) return
   const r = db.prepare('SELECT id,titulo,data,fonte FROM pistas WHERE arquivada=0 AND id=?').get(id)
   if (r && !identificadas(db).has(id)) return lerPista(r)
 }
-export function paginaPistas(db: Base, numero: string | null) {
+export function paginaPistas(db: Base, numero: string | null, soGrok = false) {
   const ids = excluir(db)
-  const pagina = paginacao(contar(db, ids), numero, 25)
+  const pagina = paginacao(contar(db, ids, soGrok), numero, 25)
+  const consulta = soGrok
+    ? 'SELECT id,titulo,data,fonte FROM ' +
+      abertasGrok +
+      " ORDER BY json_extract(dados,'$.instante') DESC,id DESC"
+    : ordenadas
   const pistas =
     ids && pagina.total
       ? db
-          .prepare(ordenadas + ' LIMIT ? OFFSET ?')
+          .prepare(consulta + ' LIMIT ? OFFSET ?')
           .all(ids, pagina.fim - pagina.inicio, pagina.inicio)
           .map(lerPista)
       : []

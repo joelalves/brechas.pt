@@ -125,7 +125,8 @@ export async function executarRecolha(log?: LogPedido, hora?: string, local?: Ba
     }
     reservada = true
     log?.fase('leitura')
-    const filaGrok = await prepararFilaGrok(await imagem.abrir(), log)
+    // Consultar sempre a fila antes de escolher as pistas, mesmo sem visitas ao painel.
+    const filaGrok = await prepararFilaGrok(await imagem.abrir(), log, 12)
     if (filaGrok?.aplicar)
       await imagem.gravar((atual) => {
         exigirReserva(atual, id)

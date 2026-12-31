@@ -1255,7 +1255,7 @@ test('função Astro da Vercel', async (t) => {
     },
   )
   await t.test(
-    'Grok em DEV · consentimento, 2 lotes, falha de ligação, importação, verificação, releitura e revogação',
+    'Grok em DEV · painel automático, falha, repetição, análise na ronda seguinte sem visitas e revogação',
     async (sub) => {
       const anterior = { host, origem, cookie, csrf }
       const ambiente = ['VERCEL_ENV', 'VERCEL_BRANCH_URL', 'BRECHAS_DEV_OAUTH_LINK'].map((k) => [
@@ -1370,6 +1370,7 @@ test('função Astro da Vercel', async (t) => {
       assert.ok(config.html.includes('href="' + vista + '"'))
       assert.ok(!config.headers.get('content-security-policy').includes(destino))
       assert.ok((await pedido('/admin/pistas')).html.includes('href="' + vista + '"'))
+      assert.deepEqual(chamadas.splice(0), [emissor + '/interno/fila-dev'])
       const antes = revisao()
       const consulta = await pedido(vista)
       assert.equal(consulta.status, 200)
@@ -1499,16 +1500,46 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(segundo.published, 0)
       assert.equal((await chamar([1, 2])).duplicates, 2)
       assert.equal(dados.size, 1)
-      const antesFila = await pedido('/admin/pistas')
-      assert.doesNotMatch(antesFila.html, /Resumo reservado/)
-      assert.match(antesFila.html, /Sincronizar e verificar pistas do Grok/)
+      const antesSync = revisao()
+      const filtro = '/admin/pistas?origem=grok'
+      const antesFila = await pedido(filtro)
+      assert.match(antesFila.html, /Resumo reservado da pista 1/)
+      assert.match(antesFila.html, /Pistas do Grok · 7/)
+      assert.match(antesFila.html, /data-imediato="sim"/)
+      assert.match(antesFila.html, /Verificar agora/)
+      assert.doesNotMatch(antesFila.html, /Sincronizar e verificar/)
+      assert.equal(antesFila.headers.get('cache-control'), 'private, no-store')
+      assert.equal(revisao(), antesSync)
       csrf = antesFila.html.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
       assert.ok(csrf)
-      assert.equal((await pedido('/admin/pistas', { acao: 'rever-grok', csrf: 'invalido' })).status, 403)
-      assert.equal(chamadas.length, 1)
+      for (const acao of ['rever-grok', 'atualizar-grok'])
+        assert.equal((await pedido('/admin/pistas', { acao, csrf: 'invalido' })).status, 403)
+      assert.equal(chamadas.length, 2)
       const rever = () => pedido('/admin/pistas', { acao: 'rever-grok' })
+      const atualizar = () => pedido('/admin/pistas', { acao: 'atualizar-grok' })
       offline = true
-      assert.equal((await rever()).headers.get('location'), '/admin/pistas?grok=indisponivel#grok')
+      assert.equal(JSON.parse((await atualizar()).html).estado, 'indisponivel')
+      assert.equal(revisao(), antesSync)
+      offline = false
+      const gravada = await atualizar()
+      assert.equal(gravada.status, 200)
+      assert.deepEqual(Object.keys(JSON.parse(gravada.html)).sort(), ['estado', 'versao'])
+      assert.deepEqual(ultimo(gravada).grok, {
+        estado: 'concluida',
+        recebidas: 7,
+        inseridas: 7,
+        repetidas: 0,
+      })
+      assert.equal(revisao(), antesSync + 1)
+      const repeticao = JSON.parse((await atualizar()).html)
+      assert.equal(repeticao.estado, 'vazia')
+      assert.equal(repeticao.versao, JSON.parse(gravada.html).versao)
+      assert.equal(revisao(), antesSync + 1)
+      assert.match((await pedido('/admin')).html, /Pistas do Grok \(7\)/)
+      offline = true
+      const local = await pedido(filtro)
+      assert.match(local.html, /Fila do Grok indisponível/)
+      assert.match(local.html, /Resumo reservado da pista 7/)
       assert.equal(pesquisa.length, 0)
       offline = false
       const feita = await rever()
@@ -1516,7 +1547,7 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(feita.headers.get('location'), '/admin/pistas?grok=revistas#grok')
       assert.equal(pesquisa.filter((u) => u === referencia).length, 1)
       assert.ok(!pesquisa.some((u) => /x\.com|grok|ai-gateway|mcp/.test(u)))
-      assert.deepEqual(ultimo(feita).grok, { estado: 'concluida', recebidas: 7, inseridas: 7, repetidas: 0 })
+      assert.deepEqual(ultimo(feita).grok, { estado: 'concluida', recebidas: 0, inseridas: 0, repetidas: 0 })
       assert.deepEqual(ultimo(feita).verificacaoGrok, { pesquisadas: 7, comEvidencia: 1, porRever: 6 })
       const relida = await pedido('/admin/pistas')
       assert.ok(relida.html.includes(referencia))
@@ -1532,6 +1563,27 @@ test('função Astro da Vercel', async (t) => {
         repetidas: 0,
       })
       assert.equal((await pedido('/dados/registo.json')).html, '[]')
+      // Uma nova entrega deve ser lida e analisada na ronda normal, sem GET ou POST do painel.
+      assert.equal((await chamar([8])).inserted, 1)
+      const ronda = await pedido('/admin', { acao: 'recolher' })
+      assert.equal(ronda.status, 303)
+      assert.deepEqual(ultimo(ronda).grok, { estado: 'concluida', recebidas: 1, inseridas: 1, repetidas: 0 })
+      assert.equal(ultimo(ronda).verificacaoGrok.pesquisadas, 8)
+      const depois = await pedido(filtro)
+      assert.match(depois.html, /Resumo reservado da pista 8/)
+      assert.doesNotMatch(depois.html, /Aguarda verificação pelo agente/)
+      assert.doesNotMatch(
+        (await pedido('/dados/registo.json')).html,
+        /Resumo reservado|Ficticia|Pista privada/,
+      )
+      const { sincronizarGrokDev } = await import('../scripts/sincronizar-grok-dev.ts')
+      assert.equal((await chamar([9])).inserted, 1)
+      const antesBuild = pesquisa.length
+      const resumo = await sincronizarGrokDev()
+      assert.deepEqual(resumo, { estado: 'concluida', novas: 1, pendentes: 9, lotes: 4 })
+      assert.equal((await sincronizarGrokDev()).novas, 0)
+      assert.equal(pesquisa.length, antesBuild)
+      assert.match((await pedido(filtro)).html, /Resumo reservado da pista 9/)
       assert.equal((await pedido(painel, { acao: 'revogar-oauth' })).status, 303)
       assert.equal(oauth.tipo, 'revogado')
       for (const v of [
