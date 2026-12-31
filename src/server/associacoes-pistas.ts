@@ -1,4 +1,4 @@
-import { normalizar } from '../data/busqueda.ts'
+import { contem, limpar, nomesEntidade, proximas } from './nomes-pistas.ts'
 import type { Base } from './db.ts'
 import { referenciaEditorial } from './referencias-pistas.ts'
 import type { Pista } from './pistas.ts'
@@ -16,23 +16,9 @@ type Alvo = {
   titulo: string
   data: string
   incidente?: string
+  factos?: string
+  dados?: string[]
   fontes: string[]
-}
-
-const limpar = (s: string) =>
-  normalizar(s)
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\bccdr (?:do )?centro\b/g, 'ccdrc')
-    .replace(/\bdominios pt\b/g, 'dominiospt')
-    .replace(/\b(?:s a|sa|lda|unipessoal|sgps|plc|ltd|portugal)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-const contem = (texto: string, nome: string) => (' ' + texto + ' ').includes(' ' + nome + ' ')
-const proximas = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= 3 * 86400000
-const generico =
-  /^(grupo|empresa|banco|seguradora|hospital|municipio|instituicao|universidade|servico|dados|clientes|entidade|organizacao|nacional|grupo empresarial|desconhecid[oa])$/
-function nomeUtil(s: string) {
-  return s.length >= 4 && /[a-z]/.test(s) && !generico.test(s)
 }
 
 // Uma categoria genérica ou uma coincidência de nomes não identifica o incidente.
@@ -47,14 +33,14 @@ function pormenores(s: string) {
     /\b(?:colaboradores|funcionarios|trabalhadores)\b/,
     /\b(?:fornecedor|fornecedores|prestador|subcontratante)\b/,
     /\b(?:plataforma externa|terceiros)\b/,
-    /\b(?:exposicao|extracao|exfiltracao|fuga|expostos|roubo|divulgacao|leak)\b/,
-    /\b(?:acesso (?:nao autorizado|indevido)|acedeu|intrusao)\b/,
+    /\b(?:exposicao|extracao|extraiu|extrairam|extraid[oa]s?|exfiltracao|fuga|expost[oa]s?|roubo|divulgacao|leak)\b/,
+    /\b(?:acesso (?:nao autorizado|indevido|a (?:dados|nomes|certidoes|ficheiros|registos))|acede|acedeu|acedidos|intrusao)\b/,
     /\b(?:nif|contribuinte)\b/,
     /\b(?:credenciais|palavras passe|passwords)\b/,
     /\b(?:d[d]?os|indisponibilidade|interrupcao)\b/,
     /\b(?:contabilidade|contabilistic[ao]s?)\b/,
     /\b(?:moradas|enderecos postais)\b/,
-    /\b(?:dados pessoais|personal data)\b/,
+    /\b(?:dados pessoais|personal data|nomes? e moradas?|nome completo|contactos pessoais)\b/,
   ].map((r) => r.test(s))
 }
 
@@ -67,8 +53,10 @@ export function correspondencia(alvos: Alvo[]) {
       if (!porFonte.has(k)) porFonte.set(k, new Set())
       porFonte.get(k)!.add(f.id)
     }
-    const nome = limpar(f.entidade)
-    return { ...f, nome, detalhes: pormenores(limpar(f.titulo)) }
+    // Apenas a descrição factual da ficha. Conselhos genéricos e o resto da página não entram.
+    const nomes = nomesEntidade(f.entidade)
+    const detalhes = pormenores(limpar([f.titulo, f.factos, ...(f.dados ?? [])].join(' ')))
+    return { ...f, nomes, detalhes }
   })
   return (s: Sinal): { ficha: string; motivo: Motivo } | undefined => {
     const certas = new Set<string>()
@@ -78,15 +66,14 @@ export function correspondencia(alvos: Alvo[]) {
     }
     if (certas.size > 1) return
     if (certas.size === 1) return { ficha: [...certas][0], motivo: 'fonte' }
-    const declarado = limpar(s.entidade ?? '')
+    const declarados = nomesEntidade(s.entidade ?? '')
     const texto = limpar(s.titulo + ' ' + (s.resumo ?? ''))
     const detalhes = pormenores(texto)
     const possiveis = fichas.filter((f) => {
-      if (!nomeUtil(f.nome) || !proximas(f.data, s.data)) return false
+      if (!proximas(f.data, s.data)) return false
       if (f.incidente && s.incidente && f.incidente !== s.incidente) return false
-      if (declarado && ![f.nome, 'grupo ' + f.nome, 'seguradora ' + f.nome].includes(declarado)) return false
-      if (!contem(texto, f.nome) && declarado !== f.nome) return false
-      return true
+      if (s.entidade?.trim()) return f.nomes.some((nome) => declarados.includes(nome))
+      return f.nomes.some((nome) => contem(texto, nome))
     })
     if (possiveis.length !== 1) return
     const f = possiveis[0]
@@ -117,7 +104,8 @@ export function associarPistas(db: Base, apenasGrok = false) {
   const alvos = db
     .prepare(
       `SELECT id,trabalho->>'$.entidade' AS entidade,trabalho->>'$.titulo' AS titulo,
-    trabalho->>'$.data' AS data,trabalho->>'$.incidente' AS incidente,trabalho->'$.fontes' AS fontes
+    trabalho->>'$.data' AS data,trabalho->>'$.incidente' AS incidente,trabalho->'$.fontes' AS fontes,
+    trabalho->>'$.factos' AS factos,trabalho->'$.dados' AS dados
     FROM fichas WHERE estado NOT IN ('Retirada','Rejeitada')`,
     )
     .all()
@@ -126,6 +114,8 @@ export function associarPistas(db: Base, apenasGrok = false) {
       entidade: String(row.entidade ?? ''),
       titulo: String(row.titulo ?? ''),
       data: String(row.data ?? ''),
+      factos: String(row.factos ?? ''),
+      dados: JSON.parse(String(row.dados ?? '[]')) as string[],
       incidente: row.incidente ? String(row.incidente) : undefined,
       fontes: JSON.parse(String(row.fontes ?? '[]')) as string[],
     }))
@@ -153,7 +143,7 @@ export function associarPistas(db: Base, apenasGrok = false) {
       data: String(p.data),
       fonte: String(p.fonte),
       entidade: c?.organisation,
-      resumo: c?.summary,
+      resumo: [c?.summary, c?.incident_type, ...(c?.affected_data ?? [])].join(' '),
       incidente: c?.incident_date,
       outras: c?.sources?.map((s: { url: string }) => s.url),
     })

@@ -69,6 +69,18 @@ function prepararCaso(t: TestContext, urls: string[], nome = titulo) {
   return { db, pistas, pedidos, respostas }
 }
 
+test('O agente consulta a referência da pista antes de coincidências de palavras do mesmo domínio', async (t) => {
+  const { db, pedidos, respostas } = prepararCaso(t, [cnpd])
+  const alternativas = Array.from({ length: 12 }, (_, i) => cnpd.replace('nota-triagem', 'outro-aviso-' + i))
+  respostas.set(indice, alternativas.map((u) => '<a href="' + u + '">' + artigo + '</a>').join(' '))
+  await reverGrok(db)
+  const lidas = pedidos.filter((u) => alternativas.includes(u) || u === cnpd)
+  assert.ok(lidas.length > 1)
+  assert.equal(lidas[0], cnpd)
+  assert.equal(lidas.filter((u) => u === cnpd).length, 1)
+  assert.equal(publicadas(db).length, 0)
+})
+
 test('A verificação de DEV relê a publicação oficial sem usar o título privado ou publicar', async (t) => {
   const { db, pistas, pedidos } = prepararCaso(t, [cnpd, eco])
   const resultado = await reverGrok(db)

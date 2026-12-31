@@ -196,6 +196,64 @@ test('Associações · endereço, entidade, contexto e datas sem colisões ou as
   )
 })
 
+test('Associações · comparar o nome do serviço e os factos mesmo quando o título é diferente', () => {
+  const alvoBanco = {
+    ...alvo,
+    entidade: 'Fictícia',
+    titulo: 'Acesso a dados de clientes através de um prestador externo',
+    fontes: [],
+  }
+  const outra = {
+    ...pista,
+    entidade: 'Banco Fictícia',
+    titulo: 'Banco Fictícia confirma acesso não autorizado a dados de clientes via prestador externo',
+  }
+  assert.equal(correspondencia([alvoBanco])(outra)?.motivo, 'contexto')
+  assert.equal(correspondencia([alvoBanco])({ ...outra, entidade: 'Banco Fictícia Europa' }), undefined)
+  const servico = {
+    ...alvo,
+    entidade: 'ABC · Certidões Online',
+    titulo: 'Acesso indevido a certidões do registo',
+    factos: 'Incidente de segurança com possível exposição de dados pessoais.',
+    fontes: [],
+  }
+  const veiculos = {
+    ...pista,
+    entidade: undefined,
+    titulo: 'Incidente na plataforma Certidoes Online deu acesso a nomes e moradas',
+  }
+  assert.equal(correspondencia([servico])(veiculos)?.motivo, 'contexto')
+  assert.equal(
+    correspondencia([servico])({ ...veiculos, titulo: 'ABC deu acesso a nomes e moradas' }),
+    undefined,
+  )
+  assert.equal(
+    correspondencia([servico])({ ...veiculos, titulo: 'Certidoes Online está indisponível' }),
+    undefined,
+  )
+  const alojamento = {
+    ...alvo,
+    entidade: 'Hosting.pt',
+    titulo: 'Acesso a dados de clientes e pedidos de suporte',
+    factos: 'Terceiros extraíram dados de clientes.',
+    fontes: [],
+  }
+  for (const titulo of [
+    'Hosting.pt confirma extração de dados pessoais de clientes',
+    'Hosting.pt alvo de ciberataque que acede a dados pessoais de clientes',
+  ]) {
+    assert.equal(correspondencia([alojamento])({ ...pista, entidade: undefined, titulo })?.motivo, 'contexto')
+  }
+  assert.equal(
+    correspondencia([alojamento])({
+      ...pista,
+      entidade: undefined,
+      titulo: 'Outrohosting.pt confirma extração de dados de clientes',
+    }),
+    undefined,
+  )
+})
+
 test('Associações · rascunho privado, idempotência, mudança de ficha e migração de parecer antigo', (t) => {
   const db = abrir(':memory:')
   t.after(() => db.close())

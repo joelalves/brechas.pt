@@ -767,12 +767,10 @@ export async function observar(
   // Alternar domínios antes de limitar o lote. Dentro de cada domínio,
   // retomar o que ficou por abrir e deixar as releituras do dia para o fim.
   function prioridade(l: Referencia) {
-    if (
-      grok?.sinais.has(l.url) ||
-      grok?.referencias.has(l.url) ||
-      (grok && ['Oficial', 'Imprensa'].includes(l.fonte.tipo) && grok.relevante(l.titulo))
-    )
-      return -0.75
+    // Priorizar referências diretas sobre coincidências de palavras do mesmo domínio.
+    // As leituras adiadas há mais tempo mantêm a precedência.
+    if (grok?.sinais.has(l.url) || grok?.referencias.has(l.url)) return -0.9
+    if (grok && ['Oficial', 'Imprensa'].includes(l.fonte.tipo) && grok.relevante(l.titulo)) return -0.75
     const espera = adiadas.get(origem(l))
     if (espera) return (espera.desde - agora) / dia - 1
     const anterior = anteriores.get(chave(l))

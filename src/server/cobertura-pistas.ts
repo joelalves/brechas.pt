@@ -1,4 +1,4 @@
-import { normalizar } from '../data/busqueda.ts'
+import { contem, limpar, nomesEntidade, proximas } from './nomes-pistas.ts'
 import { casoThreat, publicacaoX } from './referencias-pistas.ts'
 import type { Resultado } from './fontes.ts'
 import { consultar, FalhaResposta, semPedido } from './ligacoes.ts'
@@ -54,32 +54,15 @@ export async function verificarX(url: string, r: Resultado, limite: AbortSignal)
   return resultado
 }
 
-const termos = (s: string) =>
-  normalizar(s)
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\bccdr (?:do )?centro\b/g, 'ccdrc')
-    .trim()
 function noIndice(s: { data: string; entidade?: string; titulo: string }, urls: string[], r: Resultado) {
   const diretas = new Set(urls.map(casoThreat).filter(Boolean))
-  const nome = termos(s.entidade ?? '')
-    .replace(/\b(?:s a|lda|sa|portugal|sgps|unipessoal)\b/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const nomes = nomesEntidade(s.entidade ?? '')
   const itens = r.pistas ?? []
   const iguais = itens.filter((p) => diretas.has(p.fonte))
   if (iguais.length) return iguais[0].fonte
-  if (nome.length < 4 || /^(?:banco|seguros|hospital|grupo|empresa|dados|clientes|entidade)$/.test(nome))
-    return
+  if (!nomes.length) return
   const provaveis = itens.filter(
-    (p) =>
-      Math.abs(Date.parse(s.data) - Date.parse(p.data)) <= 3 * 86400000 &&
-      (
-        ' ' +
-        termos(p.titulo)
-          .replace(/\b(?:s a|lda|sa|portugal|sgps|unipessoal)\b/g, ' ')
-          .replace(/\s+/g, ' ') +
-        ' '
-      ).includes(' ' + nome + ' '),
+    (p) => proximas(s.data, p.data) && nomes.some((nome) => contem(limpar(p.titulo), nome)),
   )
   if (provaveis.length === 1) return provaveis[0].fonte
 }
