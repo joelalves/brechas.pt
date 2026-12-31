@@ -6,6 +6,8 @@ import type { Cofre, Estado } from '../scripts/grok-dev/estado.ts'
 import {
   ambito,
   ambitoPistas,
+  ambitoTeste,
+  recursoTeste,
   recursoPistas,
   assinar,
   clienteGrok,
@@ -101,7 +103,7 @@ test('O recurso original só anuncia simulação e exige OAuth com PKCE S256', a
   assert.equal(protegido.status, 401)
   assert.match(protegido.headers.get('www-authenticate')!, /oauth-protected-resource\/mcp/)
   const meta = await (await req(bd, '/.well-known/oauth-authorization-server')).json()
-  assert.deepEqual(meta.scopes_supported, [ambito, ambitoPistas])
+  assert.deepEqual(meta.scopes_supported, [ambito, ambitoPistas, ambitoTeste])
   assert.deepEqual(meta.code_challenge_methods_supported, ['S256'])
   assert.equal(meta.token_endpoint, emissor + '/oauth/token')
   assert.equal((await (await req(bd, '/.well-known/oauth-protected-resource/mcp')).json()).resource, recurso)
@@ -279,6 +281,10 @@ test('A fila exige consentimento próprio, vincula o recurso e limita a validade
     })
   const a = await autorizar()
   assert.equal(a.scope, ambitoPistas)
+  assert.equal(
+    (await req(bd, '/mcp/teste', { headers: { authorization: 'Bearer ' + a.access_token } })).status,
+    401,
+  )
   assert.ok(a.refresh_token)
   assert.equal((await mcp(bd, a.access_token)).status, 401)
   const ferramenta = (await (await listar(a.access_token)).json()).result.tools[0]
@@ -310,4 +316,63 @@ test('A fila exige consentimento próprio, vincula o recurso e limita a validade
   assert.equal((await renovar(e.refresh_token)).status, 400)
   for (const s of [a.refresh_token, b.refresh_token, a.access_token, c.access_token, segredo])
     assert.ok(!logs.join('').includes(s))
+})
+
+test('O ensaio exige consentimento independente e não concede acesso à fila ou renovação', async (t) => {
+  t.mock.method(console, 'info', () => {})
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const anteriores = { ...process.env }
+  t.after(() => {
+    process.env = anteriores
+  })
+  process.env = {
+    VERCEL_ENV: 'preview',
+    VERCEL_GIT_COMMIT_REF: 'dev',
+    VERCEL_BRANCH_URL: new URL(portal).host,
+    BRECHAS_DEV_OAUTH_LINK: segredo,
+    BRECHAS_DEV_EDICAO: 'test',
+    BRECHAS_DEV_BLOB_STORE_ID: 'store_teste',
+  }
+  const bd = memoria()
+  const destino = { resource: recursoTeste, scope: ambitoTeste }
+  const alvo = '/mcp/teste'
+  const meta = await (await req(bd, '/.well-known/oauth-protected-resource' + alvo)).json()
+  assert.equal(meta.resource, recursoTeste)
+  assert.deepEqual(meta.scopes_supported, [ambitoTeste])
+  assert.match((await req(bd, alvo)).headers.get('www-authenticate')!, /oauth-protected-resource\/mcp\/teste/)
+  for (const scope of [ambito, ambitoPistas])
+    assert.equal((await auth(bd, { resource: recursoTeste, scope })).status, 400)
+  const listar = (token: string, path = alvo) =>
+    req(bd, path, {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'tools/list' }),
+    })
+  const simulacao = await (await trocar(bd, (await (await aprovar(bd)).json()).code)).json()
+  assert.equal((await listar(simulacao.access_token)).status, 401)
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) =>
+    atender(new Request(url, init), segredo, bd),
+  )
+  const inicio = await auth(bd, destino)
+  const cookie = prepararPedidoGrok(new URL(inicio.headers.get('location')!).searchParams)!
+  assert.equal(lerPedidoGrok(cookie)?.teste, true)
+  assert.equal(lerPedidoGrok(cookie)?.escrita, false)
+  const fim = new URL(await decidirGrok(cookie, true))
+  const code = fim.searchParams.get('code')!
+  assert.equal((await trocar(bd, code)).status, 400)
+  assert.equal((await trocar(bd, code, { resource: recursoPistas, scope: ambitoPistas })).status, 400)
+  const a = await (await trocar(bd, code, destino)).json()
+  assert.equal(a.scope, ambitoTeste)
+  assert.equal(a.expires_in, 3600)
+  assert.equal(a.refresh_token, undefined)
+  const estado = await bd.ler()
+  assert.ok(estado?.tipo === 'acesso' && estado.ensaio?.match(/^[0-9a-f]{32}$/))
+  assert.equal((await listar(a.access_token, '/mcp/pistas')).status, 401)
+  assert.equal((await mcp(bd, a.access_token)).status, 401)
+  const f = (await (await listar(a.access_token)).json()).result.tools[0]
+  assert.equal(f.name, 'submeter_pistas_grok')
+  assert.match(f.description, /base de teste/)
+  assert.equal(f.inputSchema.properties.dry_run.default, true)
+  t.mock.timers.tick(3600000)
+  assert.equal((await listar(a.access_token)).status, 401)
 })

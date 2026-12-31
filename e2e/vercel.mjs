@@ -1417,6 +1417,26 @@ test('função Astro da Vercel', async (t) => {
       validarRetorno(await pedido(consentir, { id: idFila, acao: 'autorizar-pistas' }), { code })
       assert.equal(chamadas.length, 3)
       assert.equal(JSON.parse(chamadas[2].body).escrita, true)
+      const testar = iniciar
+        .replace('leads%3Asimulate', 'leads%3Atest')
+        .replace('%2Fmcp&', '%2Fmcp%2Fteste&')
+      const inicioTeste = await pedido(testar)
+      assert.equal(inicioTeste.status, 200)
+      assert.match(inicioTeste.html, /Ligar o Grok à base de teste/)
+      cookie = anterior.cookie + '; ' + inicioTeste.headers.get('set-cookie').split(';')[0]
+      const consentirTeste = await pedido(consentir)
+      assert.match(consentirTeste.html, /Autorizar base de teste/)
+      assert.match(consentirTeste.html, /leads:test/)
+      const idTeste = consentirTeste.html.match(/name="id"\s+value="([\w-]{43})"/)?.[1]
+      assert.ok(idTeste)
+      for (const acao of ['autorizar', 'autorizar-pistas'])
+        assert.equal((await pedido(consentir, { id: idTeste, acao })).status, 400)
+      validarRetorno(await pedido(consentir, { id: idTeste, acao: 'autorizar-teste' }), { code })
+      assert.equal(chamadas.length, 4)
+      assert.equal(JSON.parse(chamadas[3].body).teste, true)
+      assert.equal(JSON.parse(chamadas[3].body).escrita, undefined)
+      assert.match(config.html, /grok-teste/)
+      assert.ok(config.html.includes(emissor + '/mcp/teste'))
       assert.match(config.html, /grok-tarefa/)
       assert.ok(config.html.includes(emissor + '/mcp/pistas'))
       for (const v of [

@@ -3,11 +3,20 @@ import { BlobPreconditionFailedError, get, head, put } from '@vercel/blob'
 // Um único consentimento ativo para o Grok DEV. A autorização seguinte ou a
 // revogação invalida a anterior. Só guardar resumos e parâmetros de vinculação.
 export type Estado =
-  | { tipo: 'codigo'; resumo: string; expira: number; desafio: string; cliente: string; escrita?: boolean }
+  | {
+      tipo: 'codigo'
+      resumo: string
+      expira: number
+      desafio: string
+      cliente: string
+      escrita?: boolean
+      teste?: boolean
+    }
   | {
       tipo: 'acesso'
       resumo: string
       expira: number
+      ensaio?: string
       renovacao?: { cliente: string; resumo: string; familia: string; limite: number }
     }
   | { tipo: 'revogado'; instante: number }

@@ -36,12 +36,15 @@ const fontes = {
   },
 }
 
-const externo = (id) =>
-  id === '@vercel/blob' || id === '@vercel/oidc' || (isBuiltin(id) && id !== 'node:sqlite')
+const externo = (id) => id === '@vercel/blob' || id === '@vercel/oidc' || isBuiltin(id)
+const importaSQLite = new Set()
 const compilacao = await rolldown({
   input: join(raiz, 'scripts/grok-dev/servico.ts'),
   platform: 'node',
-  external: externo,
+  external(id, importer) {
+    if (id === 'node:sqlite') importaSQLite.add(importer)
+    return externo(id)
+  },
   treeshake: { moduleSideEffects: false },
   plugins: [fontes],
 })
@@ -67,15 +70,31 @@ const permitidos = new Set([
   'src/server/observacao.ts',
   'src/server/pistas.ts',
   'src/server/transporte-mcp.ts',
+  'scripts/grok-dev/servico.ts',
+  'scripts/grok-dev/estado.ts',
+  'scripts/grok-dev/pistas.ts',
+  'scripts/grok-dev/teste.ts',
 ])
 for (const id of Object.keys(api.modules)) {
   const nome = relative(raiz, id).split(sep).join('/')
-  if (!permitidos.has(nome) && !nome.startsWith('scripts/grok-dev/') && !nome.startsWith('node_modules/zod/'))
+  if (importaSQLite.has(id) && nome !== 'scripts/grok-dev/teste.ts')
+    throw Error('Apenas o ensaio isolado pode importar SQLite.')
+  if (!permitidos.has(nome) && !nome.startsWith('node_modules/zod/'))
     throw Error('Módulo inesperado na função Grok DEV: ' + nome)
 }
-if (/\b(?:guardarPistas|abrirRecolha|DatabaseSync)\b|node:sqlite/.test(api.code))
+if (
+  /\b(?:guardarPistas|abrirRecolha|abrirEdicao|BRECHAS_DEV_BLOB_STORE_ID|BRECHAS_ADMIN_PASSWORD)\b|brechas-pt-dev\//.test(
+    api.code,
+  )
+)
   throw Error('A função Grok DEV não pode incluir acesso à base de dados editorial.')
 
+// O SQLite do ensaio só pode abrir bases em memória. O módulo editorial
+// permanece excluído e a função não recebe qualquer caminho do cliente.
+if (/new DatabaseSync\((?!":memory:"\))/.test(api.code))
+  throw Error('O ensaio só pode abrir SQLite em memória.')
+if (!api.code.includes('node:sqlite') || !api.code.includes('testes/grok/'))
+  throw Error('A base do ensaio isolado está em falta.')
 const json = (valor) => JSON.stringify(valor, null, 2) + '\n'
 const ficheiros = new Map([
   ['api/index.mjs', api.code],

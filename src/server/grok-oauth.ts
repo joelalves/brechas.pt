@@ -6,9 +6,17 @@ export const portal = 'https://brechas-pt-git-dev-brechas.vercel.app'
 export const recurso = emissor + '/mcp'
 export const recursoPistas = recurso + '/pistas'
 export const ambitoPistas = 'leads:submit'
+export const recursoTeste = recurso + '/teste'
+export const ambitoTeste = 'leads:test'
 export const retorno = 'https://grok.com/connectors-oauth-exchange-code/'
 export const clienteGrok = 'brechas-grok-dev'
 export const ambito = 'leads:simulate'
+export function destinoGrok(escrita: boolean, teste = false) {
+  if (escrita && teste) throw Error('Permissões incompatíveis')
+  if (teste) return { resource: recursoTeste, scope: ambitoTeste }
+  if (escrita) return { resource: recursoPistas, scope: ambitoPistas }
+  return { resource: recurso, scope: ambito }
+}
 export const clienteValido = (s: unknown): s is string =>
   s === clienteGrok || s === 'https://grok.com/oauth/mcp-client.json'
 export const segredoValido = (s: unknown): s is string =>
@@ -32,6 +40,9 @@ export function pedidoAutorizacao(p: URLSearchParams) {
   const cliente = p.get('client_id')
   // Um pedido sem âmbito nem recurso continua a pedir apenas simulação.
   const escrita = p.get('resource') === recursoPistas || p.get('scope') === ambitoPistas
+  const teste = p.get('resource') === recursoTeste || p.get('scope') === ambitoTeste
+  if (teste && escrita) return
+  const destino = destinoGrok(escrita, teste)
   const desafio = p.get('code_challenge')
   const estado = p.get('state')
   if (
@@ -44,13 +55,13 @@ export function pedidoAutorizacao(p: URLSearchParams) {
     !/^[\w-]{43}$/.test(desafio) ||
     !estado ||
     !/^[\x21-\x7e]{1,1024}$/.test(estado) ||
-    (p.has('resource') && p.get('resource') !== (escrita ? recursoPistas : recurso)) ||
-    (p.has('scope') && p.get('scope') !== (escrita ? ambitoPistas : ambito)) ||
+    (p.has('resource') && p.get('resource') !== destino.resource) ||
+    (p.has('scope') && p.get('scope') !== destino.scope) ||
     p.has('request') ||
     p.has('request_uri')
   )
     return
-  return { cliente, desafio, estado, escrita }
+  return { cliente, desafio, estado, escrita, teste }
 }
 
 // Só estes campos seguem para o backoffice, mesmo que o cliente envie outros parâmetros.
@@ -62,7 +73,6 @@ export function parametrosGrok(p: NonNullable<ReturnType<typeof pedidoAutorizaca
     code_challenge_method: 'S256',
     code_challenge: p.desafio,
     state: p.estado,
-    scope: p.escrita ? ambitoPistas : ambito,
-    resource: p.escrita ? recursoPistas : recurso,
+    ...destinoGrok(p.escrita, p.teste),
   })
 }

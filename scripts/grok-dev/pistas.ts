@@ -5,7 +5,14 @@ import { assinar, portal } from '../../src/server/grok-oauth.ts'
 import { esquemaGrok, prefixoGrok, validarGrok } from '../../src/server/grok-pistas.ts'
 import { responderMcp } from '../../src/server/transporte-mcp.ts'
 
-export type Medidas = { estado: string; recebidas: number; repetidas: number; inseridas?: number }
+export type Medidas = {
+  estado: string
+  recebidas: number
+  repetidas: number
+  inseridas?: number
+  ensaio?: string
+  relidas?: number | null
+}
 type Pistas = ReturnType<typeof validarGrok>['pistas']
 const erro = (text: string) => ({ isError: true, content: [{ type: 'text', text }] })
 

@@ -1,4 +1,5 @@
 ---
+import ensaio from '../../../docs/GROK-TESTE.txt?raw'
 import tarefa from '../../../docs/GROK-TAREFA-DEV.txt?raw'
 import Pagina from '../../components/Pagina.astro'
 import { emitirChaveGrok, estadoGrok, limiteGrok, revogarGrok } from '../../server/grok-acesso'
@@ -39,14 +40,30 @@ const expira = estado && new Intl.DateTimeFormat('pt-PT', {
 <Pagina
   titulo="Conector Grok"
   grupo="Backoffice · DEV"
-  intro="Escolhe entre simular e guardar pistas privadas em DEV. Nenhuma opção publica notícias ou inicia a recolha editorial."
+  intro="Começa por testar a recolha e a gravação numa base temporária. Nenhuma opção publica notícias ou inicia a recolha editorial."
 >
   <div class="botoes">
     <a href="/admin/pistas#pendentes">Voltar às pistas</a>
   </div>
   {oauth && (
     <section class="painel leitura oauth">
+      <h2>Teste manual com notícias reais</h2>
+      <p>Em <a href="https://grok.com/connectors" target="_blank" rel="noreferrer">Conectores do Grok</a>,
+        adiciona <strong>Brechas.pt Teste</strong> com Streamable HTTP e OAuth com PKCE.
+        Confirma <strong>Autorizar base de teste</strong>. A autorização dura uma hora e substitui a anterior.</p>
+      <dl>
+        <dt>Endereço MCP</dt><dd><code>{oauth.recursoTeste}</code></dd>
+        <dt>Scope</dt><dd><code>leads:test</code></dd>
+        <dt>Client ID manual</dt><dd><code>brechas-grok-dev</code> (sem segredo)</dd>
+      </dl>
+      <p>Um lote de até cinco pistas fica numa base SQLite privada do serviço MCP com expiração marcada para a primeira meia-noite UTC após 24 horas. A eliminação pode ocorrer mais tarde.
+        A fila editorial fica de fora. Usa só este conector na conversa e deixa as automações desligadas.</p>
+      <label for="grok-teste">Instruções para copiar para o Grok</label>
+      <textarea id="grok-teste" rows="10" readonly>{ensaio}</textarea>
+      <p>Confirma o mesmo <code>test_id</code> nos dois envios, leitura verificada, zero novas inserções na repetição
+        e zero publicações. O lote vazio valida a ligação, mas deixa a gravação por provar.</p>
       <h2>Fila privada de DEV</h2>
+      <p><strong>Em espera.</strong> Só passar a esta fase depois de validar a base de teste e o acesso ao Preview protegido.</p>
       <p>No Grok, cria o conector <strong>Brechas.pt Pistas DEV</strong> com Streamable HTTP e OAuth com PKCE.
         Seleciona <strong>Autorizar pistas em DEV</strong> para permitir inserções. Cada autorização substitui a anterior.</p>
       <dl>
@@ -75,7 +92,8 @@ const expira = estado && new Intl.DateTimeFormat('pt-PT', {
         <input type="hidden" name="csrf" value={sessao.csrf} />
         <button name="acao" value="revogar-oauth" class="btn danger">Revogar acesso OAuth</button>
       </form>
-      <h3>Preparar a automação no Grok</h3>
+      <h3>Agendamento futuro no Grok</h3>
+      <p>Mantém a tarefa inativa até confirmar o acesso à fila privada.</p>
       <p>Em <a href="https://grok.com/automations" target="_blank" rel="noreferrer">Automações</a>, escolhe o conector
         <strong>Brechas.pt Pistas DEV</strong>. Define o fuso Europe/Lisbon e os horários diários das 07h, 09h, 11h, 13h, 15h, 17h, 19h, 21h e 23h.
         Testa primeiro uma execução manual. O horário só fica ativo quando o guardares no Grok.</p>
