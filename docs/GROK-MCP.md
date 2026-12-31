@@ -9,6 +9,14 @@
 
 Cada autorização admite um lote imutável. A base SQLite fica em `testes/grok/<test_id>.sqlite` no Vercel Blob privado de `brechas-mcp-dev`, com expiração marcada para a primeira meia-noite UTC após 24 horas. A eliminação pode ocorrer mais tarde. A tabela `teste` guarda identificador, título, data de publicação, URL normalizado e marca técnica de inserção. Não há migração para a fila nem publicação. Não registar pedidos completos, títulos, URLs ou credenciais nos logs. Um novo lote exige uma nova autorização.
 
+## Ligação automática no Grok
+
+Se o formulário só mostrar nome, URL e cabeçalhos, usa o URL completo da tabela, deixa os cabeçalhos vazios e continua na janela de autorização. Não coloques o âmbito nem credenciais em Headers.
+
+O Grok pode pedir em conjunto os âmbitos publicados pelo emissor. Quando o pedido indica o recurso, o serviço seleciona apenas o âmbito desse endereço. Se vierem os âmbitos de simulação e teste sem recurso, escolhe **Autorizar base de teste** para `/mcp/teste` ou **Autorizar simulação** para `/mcp`. Essa escolha nunca dá acesso à fila. Cada autorização gera um token de âmbito único e substitui a anterior.
+
+Se uma janela antiga mostrar `invalid_request`, fecha-a e inicia uma nova ligação. Para diagnosticar a tentativa, usa a hora e o estado de `/oauth/authorize`. O serviço regista o perfil, a quantidade de âmbitos e se recebeu o recurso. Não partilhes o URL da janela de autorização, o código ou o token.
+
 ## Escolher o destino
 
 | Conector | Server URL | Scope | O que permite |

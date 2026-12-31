@@ -376,3 +376,117 @@ test('O ensaio exige consentimento independente e não concede acesso à fila ou
   t.mock.timers.tick(3600000)
   assert.equal((await listar(a.access_token)).status, 401)
 })
+
+test('A lista de âmbitos descoberta pelo Grok é limitada pelo recurso e pelo consentimento', async (t) => {
+  const logs: string[] = []
+  t.mock.method(console, 'info', (s: string) => logs.push(s))
+  const anteriores = { ...process.env }
+  t.after(() => {
+    process.env = anteriores
+  })
+  process.env = {
+    VERCEL_ENV: 'preview',
+    VERCEL_GIT_COMMIT_REF: 'dev',
+    VERCEL_BRANCH_URL: new URL(portal).host,
+    BRECHAS_DEV_OAUTH_LINK: segredo,
+    BRECHAS_DEV_EDICAO: 'test',
+    BRECHAS_DEV_BLOB_STORE_ID: 'store_teste',
+  }
+  const bd = memoria()
+  const cliente = 'https://grok.com/oauth/mcp-client.json'
+  const scopes = (
+    await (await req(bd, '/.well-known/oauth-authorization-server')).json()
+  ).scopes_supported.join(' ')
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) =>
+    atender(new Request(url, init), segredo, bd),
+  )
+  for (const [resource, scope] of [
+    [recurso, ambito],
+    [recursoTeste, ambitoTeste],
+    [recursoPistas, ambitoPistas],
+  ]) {
+    const inicio = await auth(bd, { client_id: cliente, resource, scope: scopes })
+    assert.equal(inicio.status, 302)
+    const p = new URL(inicio.headers.get('location')!).searchParams
+    assert.equal(p.get('scope'), scope)
+    assert.equal(p.get('resource'), resource)
+    const cookie = prepararPedidoGrok(p)!
+    assert.equal(lerPedidoGrok(cookie)?.escolha, false)
+    await assert.rejects(decidirGrok(cookie, true, 'testar'))
+    const codigo = new URL(await decidirGrok(cookie, true)).searchParams.get('code')!
+    assert.equal(
+      (await trocar(bd, codigo, { client_id: cliente, resource, scope: 'desconhecido ' + scope })).status,
+      400,
+    )
+    assert.equal(
+      (
+        await trocar(bd, codigo, {
+          client_id: cliente,
+          resource: resource === recurso ? recursoTeste : recurso,
+          scope: scopes,
+        })
+      ).status,
+      400,
+    )
+    const resultado = await (await trocar(bd, codigo, { client_id: cliente, resource, scope: scopes })).json()
+    assert.equal(resultado.scope, scope)
+    assert.equal(!!resultado.refresh_token, resource === recursoPistas)
+    for (const alvo of [recurso, recursoTeste, recursoPistas]) {
+      const lista = await req(bd, new URL(alvo).pathname, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + resultado.access_token, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      })
+      assert.equal(lista.status, alvo === resource ? 200 : 401)
+    }
+  }
+  for (const scope of [
+    '',
+    'leads:simulate leads:unknown',
+    ambito + ' ' + ambito,
+    ambitoTeste + ' ' + ambitoPistas,
+    ambito + '  ' + ambitoTeste,
+  ]) {
+    assert.equal((await auth(bd, { scope })).status, 400)
+  }
+  const invalidos: Record<string, string>[] = [
+    { resource: 'https://example.org/mcp' },
+    { code_challenge_method: 'plain' },
+    { redirect_uri: retorno + 'extra' },
+  ]
+  for (const p of invalidos) assert.equal((await auth(bd, { ...p, scope: scopes })).status, 400)
+  const params = new URLSearchParams({ ...parametros, scope: scopes })
+  assert.equal(
+    (await req(bd, '/oauth/authorize?' + params + '&resource=' + encodeURIComponent(recursoTeste))).status,
+    400,
+  )
+  params.delete('resource')
+  for (const opcao of ['testar', 'simular'] as const) {
+    const inicio = await req(bd, '/oauth/authorize?' + params)
+    assert.equal(inicio.status, 302)
+    const p = new URL(inicio.headers.get('location')!).searchParams
+    assert.equal(p.get('scope'), ambito + ' ' + ambitoTeste)
+    assert.equal(p.has('resource'), false)
+    const cookie = prepararPedidoGrok(p)!
+    assert.equal(lerPedidoGrok(cookie)?.escolha, true)
+    await assert.rejects(decidirGrok(cookie, true))
+    const codigo = new URL(await decidirGrok(cookie, true, opcao)).searchParams.get('code')!
+    const body = new URLSearchParams({
+      client_id: clienteGrok,
+      code: codigo,
+      code_verifier: verificador,
+      grant_type: 'authorization_code',
+      scope: scopes,
+    })
+    const r = await (await req(bd, '/oauth/token', { method: 'POST', body })).json()
+    assert.equal(r.scope, opcao === 'testar' ? ambitoTeste : ambito)
+    assert.equal(r.refresh_token, undefined)
+    assert.equal(
+      (await req(bd, '/mcp/pistas', { headers: { authorization: 'Bearer ' + r.access_token } })).status,
+      401,
+    )
+  }
+  assert.ok(logs.some((l) => JSON.parse(l).perfil === 'escolha'))
+  for (const valor of [parametros.state, parametros.code_challenge, segredo, verificador, 'leads:unknown'])
+    assert.ok(!logs.join('').includes(valor))
+})

@@ -80,7 +80,7 @@ async function enviar(
   return r
 }
 
-export async function decidirGrok(cookie: string, aceitar: boolean) {
+export async function decidirGrok(cookie: string, aceitar: boolean, opcao?: 'simular' | 'testar') {
   const pedido = lerPedidoGrok(cookie)
   if (!pedido) throw Error()
   const url = new URL(retorno)
@@ -88,7 +88,8 @@ export async function decidirGrok(cookie: string, aceitar: boolean) {
   url.searchParams.set('iss', emissor)
   if (!aceitar) url.searchParams.set('error', 'access_denied')
   else {
-    const resposta = await enviar('autorizar', pedido)
+    if (pedido.escolha ? opcao !== 'simular' && opcao !== 'testar' : opcao !== undefined) throw Error()
+    const resposta = await enviar('autorizar', { ...pedido, teste: pedido.teste || opcao === 'testar' })
     const { code } = await resposta.json()
     if (typeof code !== 'string' || !/^[\w-]{43}\.[\w-]{43}$/.test(code)) throw Error()
     url.searchParams.set('code', code)

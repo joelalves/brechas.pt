@@ -21,13 +21,14 @@ if (pedido) {
 
 <Pagina
   grupo="Conector Grok · DEV"
-  titulo={pedido ? (destino?.teste ? 'Ligar o Grok à base de teste' : destino?.escrita ? 'Ligar o Grok à fila privada de DEV' : 'Ligar o Grok ao simulador') : 'Pedido de ligação inválido'}
+  titulo={pedido ? (destino?.escolha ? 'Escolher a ligação ao Grok' : destino?.teste ? 'Ligar o Grok à base de teste' : destino?.escrita ? 'Ligar o Grok à fila privada de DEV' : 'Ligar o Grok ao simulador') : 'Pedido de ligação inválido'}
   intro={pedido
     ? 'Se iniciaste esta ligação no Grok, continua para o backoffice de desenvolvimento. Aí podes autorizar ou recusar o pedido.'
     : 'Verifica a configuração do conector e inicia uma nova ligação no Grok.'}
 >
   {pedido && (
     <div class="leitura">
+      {destino?.escolha && <p>O Grok pediu várias permissões sem identificar o conector. No passo seguinte, escolhe apenas a simulação ou a base de teste, conforme o endereço que introduziste.</p>}
       <p>O pedido expira em 10 minutos. Se não reconheces este pedido, fecha a página.</p>
       <a class="btn primary" href="/admin/autorizar-grok">Continuar para o backoffice</a>
     </div>

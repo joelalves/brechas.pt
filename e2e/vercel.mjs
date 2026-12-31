@@ -1253,7 +1253,7 @@ test('função Astro da Vercel', async (t) => {
     },
   )
   await t.test(
-    'OAuth Grok exige consentimento em DEV e só envia decisões assinadas ao simulador',
+    'OAuth Grok exige consentimento em DEV e envia uma decisão assinada para um único destino',
     async (sub) => {
       const anterior = { host, origem, cookie, csrf }
       const ambiente = ['VERCEL_ENV', 'VERCEL_BRANCH_URL', 'BRECHAS_DEV_OAUTH_LINK'].map((k) => [
@@ -1435,6 +1435,28 @@ test('função Astro da Vercel', async (t) => {
       assert.equal(chamadas.length, 4)
       assert.equal(JSON.parse(chamadas[3].body).teste, true)
       assert.equal(JSON.parse(chamadas[3].body).escrita, undefined)
+      const opcoes = new URL(iniciar, origem)
+      opcoes.searchParams.delete('resource')
+      opcoes.searchParams.set('scope', 'leads:simulate leads:test')
+      for (const acao of ['escolher-simulacao', 'escolher-teste']) {
+        const inicioEscolha = await pedido(opcoes.pathname + opcoes.search)
+        assert.equal(inicioEscolha.status, 200)
+        assert.match(inicioEscolha.html, /Escolher a ligação ao Grok/)
+        cookie = anterior.cookie + '; ' + inicioEscolha.headers.get('set-cookie').split(';')[0]
+        const escolha = await pedido(consentir)
+        assert.match(escolha.html, /Autorizar simulação/)
+        assert.match(escolha.html, /Autorizar base de teste/)
+        assert.doesNotMatch(escolha.html, /autorizar-pistas|leads:submit/)
+        const idEscolha = escolha.html.match(/name="id"\s+value="([\w-]{43})"/)?.[1]
+        assert.ok(idEscolha)
+        for (const invalida of ['autorizar', 'autorizar-pistas', 'autorizar-teste'])
+          assert.equal((await pedido(consentir, { id: idEscolha, acao: invalida })).status, 400)
+        validarRetorno(await pedido(consentir, { id: idEscolha, acao }), { code })
+        const decisao = JSON.parse(chamadas.at(-1).body)
+        assert.equal(decisao.escrita, undefined)
+        assert.equal(decisao.teste, acao === 'escolher-teste' ? true : undefined)
+      }
+      assert.equal(chamadas.length, 6)
       assert.match(config.html, /grok-teste/)
       assert.ok(config.html.includes(emissor + '/mcp/teste'))
       assert.match(config.html, /grok-tarefa/)

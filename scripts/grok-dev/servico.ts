@@ -3,6 +3,8 @@ import { leerCuerpo } from '../../src/data/cuerpo.ts'
 import { simularMcpGrok } from '../../src/server/grok-simulacao.ts'
 import {
   ambito,
+  ambitosGrok,
+  lerAmbitosGrok,
   ambitoPistas,
   recursoPistas,
   destinoGrok,
@@ -34,7 +36,7 @@ const metadados = {
   grant_types_supported: ['authorization_code', 'refresh_token'],
   response_types_supported: ['code'],
   code_challenge_methods_supported: ['S256'],
-  scopes_supported: [ambito, ambitoPistas, ambitoTeste],
+  scopes_supported: ambitosGrok,
   client_id_metadata_document_supported: true,
   authorization_response_iss_parameter_supported: true,
 }
@@ -119,10 +121,12 @@ type Renovacao = NonNullable<Extract<Estado, { tipo: 'acesso' }>['renovacao']>
 
 function vinculado(p: URLSearchParams, escrita: boolean, teste = false) {
   const destino = destinoGrok(escrita, teste)
-  return (
-    (!p.has('resource') || p.get('resource') === destino.resource) &&
-    (!p.has('scope') || p.get('scope') === destino.scope)
-  )
+  if (p.has('resource') && p.get('resource') !== destino.resource) return false
+  if (!p.has('scope')) return true
+  // O código só pode conceder o âmbito escolhido, mesmo que o cliente
+  // repita a lista da descoberta. A renovação continua estritamente vinculada.
+  if (p.get('grant_type') === 'refresh_token') return p.get('scope') === destino.scope
+  return lerAmbitosGrok(p)?.includes(destino.scope) === true
 }
 
 // Os tokens de simulação nunca recebem renovação ou acesso ao recurso da fila.
@@ -333,6 +337,8 @@ export async function atender(req: Request, segredo: string, bd: Cofre) {
   ].includes(url.pathname)
     ? url.pathname
     : 'outra'
+  // Apenas classificações fixas. Nunca registar o URL, state, PKCE ou credenciais.
+  const oauth = rota === '/oauth/authorize' ? pedidoAutorizacao(url.searchParams) : undefined
   console.info(
     JSON.stringify({
       evento: 'mcp.grok.dev',
@@ -340,6 +346,19 @@ export async function atender(req: Request, segredo: string, bd: Cofre) {
       rota,
       status: resposta.status,
       duracao_ms: Math.round(performance.now() - inicio),
+      ...(rota === '/oauth/authorize' && {
+        perfil: !oauth
+          ? 'invalido'
+          : oauth.escolha
+            ? 'escolha'
+            : oauth.teste
+              ? 'teste'
+              : oauth.escrita
+                ? 'fila'
+                : 'simulacao',
+        ambitos: lerAmbitosGrok(url.searchParams)?.length ?? 'invalidos',
+        com_recurso: url.searchParams.has('resource'),
+      }),
       ...medidas,
     }),
   )
