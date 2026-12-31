@@ -1376,6 +1376,50 @@ test('função Astro da Vercel', async (t) => {
       assert.equal((await pedido('/admin/grok', { acao: 'revogar-oauth' })).status, 303)
       assert.equal((await mcp(proximo, 'tools/list')).status, 401)
       assert.match((await pedido(filtro)).html, /Pistas do Grok · 5/)
+      // Simular a próxima janela horária depois do prazo no mesmo pacote
+      // e numa base privada em memória, sem depender de 14 dias reais.
+      const arquivoGrok = filtro + '&arquivo=prazo'
+      assert.match((await pedido(filtro)).html, /Elegível para arquivo a partir de/)
+      assert.match((await pedido(arquivoGrok)).html, /Arquivadas por prazo · 0/)
+      const relogio = Date.now()
+      try {
+        t.mock.timers.tick(14 * 86400000 + 24 * 3600000)
+        const inicio = new Date(Date.now())
+        inicio.setUTCHours(15, 0, 0, 0)
+        t.mock.timers.setTime(inicio.getTime())
+        const cron = randomUUID()
+        process.env.CRON_SECRET = cron
+        cookie = csrf = ''
+        const agendada = await pedido('/api/recolher', null, cron)
+        assert.equal(agendada.status, 200)
+        const resumo = ultimo(agendada)
+        assert.equal(resumo.iniciativa, 'horaria')
+        assert.equal(resumo.gravacao, 'confirmada')
+        assert.equal(resumo.triagemPistas.prazoGrok, 5)
+        assert.equal(resumo.triagemPistas.arquivadas, 5)
+        assert.equal(resumo.publicadas, 0)
+        assert.equal(resumo.atualizadas, 0)
+        assert.equal((await pedido(arquivoGrok)).status, 302)
+        const loginNovo = await entrar()
+        assert.equal(loginNovo.status, 303)
+        cookie = loginNovo.headers.get('set-cookie').split(';')[0]
+        assert.match((await pedido(filtro)).html, /Pistas do Grok · 0/)
+        const arquivadas = await pedido(arquivoGrok)
+        assert.equal(arquivadas.status, 200)
+        assert.match(arquivadas.html, /Arquivadas por prazo · 5/)
+        assert.match(arquivadas.html, /Pista fictícia reservada 2/)
+        assert.match(arquivadas.html, /Último parecer/)
+        assert.doesNotMatch(
+          arquivadas.html,
+          /value="arquivar"|Preparar rascunho|Verificar agora|Verificar RansomFeed/,
+        )
+        assert.match((await pedido('/admin')).html, /5 do Grok por fim do prazo/)
+        assert.equal((await pedido('/dados/registo.json')).html, antesPublico)
+        verificarAusencia(cron)
+      } finally {
+        t.mock.timers.setTime(relogio)
+        delete process.env.CRON_SECRET
+      }
       for (const privado of [
         chave,
         code,

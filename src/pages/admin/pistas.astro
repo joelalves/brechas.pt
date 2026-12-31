@@ -1,6 +1,7 @@
 ---
 import AtualizacaoGrok from '../../components/AtualizacaoGrok.astro'
-import { atualizarFilaGrok, contextoGrok } from '../../server/fila-grok.ts'
+import { diasGrok, limiteGrok, pareceresPreservadosGrok, recebidaGrok, semProvaGrok } from '../../server/prazo-grok.ts'
+import { arquivoPrazoGrok, atualizarFilaGrok, contextoGrok } from '../../server/fila-grok.ts'
 import { configuracaoGrok } from '../../server/grok-ponte.ts'
 import Paginas from '../../components/Paginas.astro'
 import Pagina from '../../components/Pagina.astro'
@@ -20,6 +21,7 @@ const db = Astro.locals.db!
 const form = Astro.locals.form
 const grok = configuracaoGrok(Astro.locals, Astro.url)
 const soGrok = !!grok && Astro.url.searchParams.get('origem') === 'grok'
+const arquivo = soGrok && Astro.url.searchParams.get('arquivo') === 'prazo'
 const acao = form?.get('acao')
 if (form && form.getAll('acao').length !== 1) return new Response(null, {status:422})
 const fila = grok && (!form || acao === 'atualizar-grok' || acao === 'rever-grok' || acao === 'arquivar')
@@ -56,7 +58,9 @@ if (form) {
   }
   Astro.response.status = 422
 }
-const { pistas, pagina } = paginaPistas(db, Astro.url.searchParams.get('pagina'), soGrok)
+const numero = Astro.url.searchParams.get('pagina')
+const { pistas, pagina } = arquivo ? arquivoPrazoGrok(db, numero) : paginaPistas(db, numero, soGrok)
+const preservadas = pareceresPreservadosGrok(db, pistas.map(p=>p.id))
 const contextos = grok || Astro.locals.dev ? contextoGrok(db,pistas.map(p=>p.id)) : undefined
 const revisoes = grok || Astro.locals.dev ? lerRevisoesGrok(db, pistas.map(p=>p.id)) : undefined
 const resultadoGrok = Astro.url.searchParams.get('grok')
@@ -66,9 +70,11 @@ const recente = relatorios(db).find((r) =>
 ---
 
 <Pagina
-  titulo="Pistas por verificar"
+  titulo={arquivo ? 'Arquivo de pistas do Grok' : 'Pistas por verificar'}
   grupo="Backoffice"
-  intro="Confirma a ligação a Portugal, procura a fonte original e compara com as notícias já publicadas. Uma pista pode acrescentar informação a uma notícia existente."
+  intro={arquivo
+    ? 'Pistas sem informação útil após ' + diasGrok + ' dias. Podes consultar a referência original e o último parecer do agente.'
+    : 'Confirma a ligação a Portugal, procura a fonte original e compara com as notícias já publicadas. Uma pista pode acrescentar informação a uma notícia existente.'}
 >
   <div class="botoes">
     <a href="/admin">Voltar às notícias</a>
@@ -84,12 +90,16 @@ const recente = relatorios(db).find((r) =>
       Não foi possível aplicar a alteração. Atualiza a página e tenta novamente.
     </p>
   )}
-  {(grok || Astro.locals.dev) && (
+  {arquivo && fila && <AtualizacaoGrok fila={fila} csrf={s.csrf} />}
+  {!arquivo && (grok || Astro.locals.dev) && (
     <section class="painel leitura" id="grok">
       <h2>Verificação das pistas do Grok</h2>
       {fila && <AtualizacaoGrok fila={fila} csrf={s.csrf} />}
       <p>Na próxima recolha, o agente cruza as pistas com fontes oficiais e da imprensa.
         Podes antecipar a verificação sem iniciar uma recolha completa.</p>
+      <p>O agente arquiva pistas sem informação útil na primeira recolha após {diasGrok} dias.
+        O prazo conta desde a primeira receção, mesmo que o Grok volte a enviar a pista.
+        As pistas com provas, desmentidos ou contradições ficam para revisão editorial.</p>
       <form method="post" class="botoes">
         <input type="hidden" name="csrf" value={s.csrf} />
         <button class="btn" name="acao" value="rever-grok">Verificar agora</button>
@@ -101,6 +111,7 @@ const recente = relatorios(db).find((r) =>
       {resultadoGrok === 'revistas' && <p role="status">Verificação concluída. Consulta as fontes e o resultado junto de cada pista.</p>}
     </section>
   )}
+  {!arquivo && (
   <section class="painel leitura">
     <h2>Agente de pesquisa</h2>
     {Astro.locals.dev && <p><strong>A recolha automática está desativada neste Preview.</strong> O horário abaixo aplica-se à produção.</p>}
@@ -160,19 +171,20 @@ const recente = relatorios(db).find((r) =>
       </div>
     )}
   </section>
+  )}
   <section class="leitura" id="pendentes" data-resumo-grok>
     {fila && (
       <nav class="botoes" aria-label="Origem das pistas">
         <a href="/admin/pistas#pendentes" aria-current={!soGrok ? 'page' : undefined}>Todas as pistas</a>
-        <a href="/admin/pistas?origem=grok#pendentes" aria-current={soGrok ? 'page' : undefined}>Grok ({fila.pendentes})</a>
+        <a href="/admin/pistas?origem=grok#pendentes" aria-current={soGrok && !arquivo ? 'page' : undefined}>Grok ({fila.pendentes})</a>
+        <a href="/admin/pistas?origem=grok&arquivo=prazo#pendentes" aria-current={arquivo ? 'page' : undefined}>Grok · Arquivadas por prazo</a>
       </nav>
     )}
-    <h2>{soGrok ? 'Pistas do Grok' : 'Por analisar'} · {pagina.total}</h2>
+    <h2>{arquivo ? 'Arquivadas por prazo' : soGrok ? 'Pistas do Grok' : 'Por analisar'} · {pagina.total}</h2>
     {!pistas.length && (
-      <p>
-        Não há pistas pendentes. As referências já associadas a uma ficha ou arquivadas ficam fora desta
-        lista.
-      </p>
+      <p>{arquivo
+        ? 'Ainda não há pistas do Grok arquivadas por fim do prazo.'
+        : 'Não há pistas pendentes. As referências já associadas a uma ficha ou arquivadas ficam fora desta lista.'}</p>
     )}
     {pistas.map((p) => (
       <article class="painel" data-pista={p.id}>
@@ -184,41 +196,61 @@ const recente = relatorios(db).find((r) =>
               : (grok || Astro.locals.dev) && p.titulo.startsWith(prefixoGrok) ? (Astro.locals.dev ? 'Grok · DEV' : 'Grok') : 'Revisão editorial'}{' '}
           · {fecha(p.data, true)}
         </span>
-        <h3>{p.titulo}</h3>
+        <h3>{arquivo ? p.titulo.slice(prefixoGrok.length) : p.titulo}</h3>
+        {contextos?.has(p.id) && (
+          <p class="fine muted">
+            Primeira receção · {instante(new Date(recebidaGrok(contextos.get(p.id)!)).toISOString())}
+            {arquivo
+              ? ' · Arquivada após ' + diasGrok + ' dias sem informação útil'
+              : preservadas.has(p.id) || (revisoes?.has(p.id) && !semProvaGrok(revisoes.get(p.id)!.estado))
+                ? ' · Revisão editorial, sem arquivo por prazo'
+                : ' · Elegível para arquivo a partir de ' + instante(new Date(limiteGrok(contextos.get(p.id)!)).toISOString())}
+          </p>
+        )}
         {contextos?.has(p.id) && (
           <details>
             <summary>Dados enviados pelo Grok · por confirmar</summary>
             {contextos.get(p.id)!.dados.organisation && <p><strong>{contextos.get(p.id)!.dados.organisation}</strong></p>}
             {contextos.get(p.id)!.dados.summary && <p>{contextos.get(p.id)!.dados.summary}</p>}
             {contextos.get(p.id)!.dados.portugal_connection && <p>{contextos.get(p.id)!.dados.portugal_connection}</p>}
-            <p class="fine muted">Recebida em {instante(new Date(contextos.get(p.id)!.instante).toISOString())}</p>
+            <p class="fine muted">Última versão recebida em {instante(new Date(contextos.get(p.id)!.instante).toISOString())}</p>
             {contextos.get(p.id)!.dados.sources.slice(1).map(f=><p><a href={f.url} target="_blank" rel="noopener noreferrer">{f.url}</a></p>)}
             <details><summary>Ver todos os campos</summary><pre>{JSON.stringify(contextos.get(p.id),null,2)}</pre></details>
           </details>
         )}
         {revisoes && p.titulo.startsWith(prefixoGrok) && (revisoes.has(p.id) ? (
           <section aria-label="Verificação do agente">
-            <p><strong>{estadosGrok[revisoes.get(p.id)!.estado]}</strong></p>
+            <p><strong>{arquivo ? 'Arquivada sem confirmação, mantendo o histórico.' : estadosGrok[revisoes.get(p.id)!.estado]}</strong></p>
+            {arquivo && <p>Último parecer · {estadosGrok[revisoes.get(p.id)!.estado]}</p>}
             <p class="fine muted">Última verificação · {instante(revisoes.get(p.id)!.quando)}</p>
             {revisoes.get(p.id)!.fontes.map(url => (
               <p><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></p>
             ))}
           </section>
         ) : <p>Aguarda verificação pelo agente na próxima recolha.</p>)}
-        <form method="post" class="botoes">
-          <input type="hidden" name="csrf" value={s.csrf} />
-          <input type="hidden" name="id" value={p.id} />
-          <a href={p.fonte} target="_blank" rel="noreferrer">
-            Abrir referência <Icon name="fora" size={14} />
-          </a>
-          <a href={'/admin/nova?pista=' + p.id}>Preparar rascunho</a>
-          <button name="acao" value="arquivar" class="btn small">
-            Arquivar
-          </button>
-        </form>
+        {preservadas.has(p.id) && (!revisoes?.has(p.id) || semProvaGrok(revisoes.get(p.id)!.estado)) && (
+          <details>
+            <summary>Parecer anterior para revisão editorial</summary>
+            <p>{estadosGrok[preservadas.get(p.id)!.estado]} · {instante(preservadas.get(p.id)!.quando)}</p>
+            {preservadas.get(p.id)!.fontes.map(url => <p><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></p>)}
+          </details>
+        )}
+        {arquivo ? (
+          <a href={p.fonte} target="_blank" rel="noreferrer">Abrir referência <Icon name="fora" size={14} /></a>
+        ) : (
+          <form method="post" class="botoes">
+            <input type="hidden" name="csrf" value={s.csrf} />
+            <input type="hidden" name="id" value={p.id} />
+            <a href={p.fonte} target="_blank" rel="noreferrer">
+              Abrir referência <Icon name="fora" size={14} />
+            </a>
+            <a href={'/admin/nova?pista=' + p.id}>Preparar rascunho</a>
+            <button name="acao" value="arquivar" class="btn small">Arquivar</button>
+          </form>
+        )}
       </article>
     ))}
-    <Paginas pagina={pagina} destino="pendentes" filtros={soGrok ? { origem: 'grok' } : {}} rotulo="Páginas de pistas" />
+    <Paginas pagina={pagina} destino="pendentes" filtros={arquivo ? { origem: 'grok', arquivo: 'prazo' } : soGrok ? { origem: 'grok' } : {}} rotulo="Páginas de pistas" />
   </section>
 </Pagina>
 <style>

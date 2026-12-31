@@ -26,6 +26,17 @@ O próprio projeto `brechas-pt` guarda cada versão distinta no Blob privado em 
 
 Em Production, configurar `BRECHAS_MCP_AUTH_KEY` como variável sensível gerada com 48 bytes aleatórios em base64url, exclusiva deste projeto e ambiente. Nunca a enviar para o Grok. Para substituir a chave, revogar o acesso, alterar a variável, voltar a fazer deploy de produção e autorizar novamente. A automação do Grok e os horários de recolha são independentes da configuração deste conector.
 
+## Prazo e arquivo das pistas do Grok
+
+O prazo é de **14 dias completos (336 horas)** desde a primeira receção da referência principal pelo MCP. A data da notícia e a primeira visita ao painel não afetam o prazo. O mesmo endereço normalizado conserva a data inicial, mesmo que o título ou o resumo mudem. Para sinais anteriores a esta versão usa-se o instante de receção já guardado.
+
+A primeira recolha completa a partir desse limite verifica a pista novamente. Se só houver falta de confirmação, indisponibilidade da fonte ou adiamento, o agente arquiva a pista. Provas oficiais, indícios parciais, confirmação cruzada, desmentidos e contradições ficam para revisão humana. Uma falha posterior na fonte não anula um parecer relevante anterior. Uma correção recebida durante a leitura invalida o parecer desatualizado e aguarda nova análise. **Verificar agora** continua a guardar apenas o parecer privado.
+
+- Nos [pendentes](https://brechas-pt.vercel.app/admin/pistas?origem=grok#pendentes), cada pista mostra a primeira receção e o limite ou a indicação de revisão editorial.
+- O [arquivo por prazo](https://brechas-pt.vercel.app/admin/pistas?origem=grok&arquivo=prazo#pendentes) permite consultar o conteúdo, as fontes e o resultado final. O arquivo mantém o histórico privado e impede que o mesmo endereço reabra por reenvio.
+- A operação é transacional. O motivo fica em `triagem_pistas.motivo` como `prazoGrok` e o relatório e os logs apresentam a contagem em `triagemPistas.prazoGrok` quando há arquivos desse tipo. O prazo não se aplica a canais diferentes do Grok.
+- Esta regra não cria nem atualiza notícias e não altera o agendamento. Em DEV, os testes avançam o relógio de uma base em memória com sinais fictícios, sem alterar a data dos dados reais.
+
 ## Ensaio isolado em DEV
 
 Para testar em DEV, usar **Brechas.pt Teste** com Streamable HTTP e OAuth. O serviço de receção tem um único recurso. A aplicação principal conserva a pesquisa pública de notícias, que não aceita pistas.

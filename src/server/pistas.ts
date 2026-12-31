@@ -53,6 +53,7 @@ export type TriagemPistas = {
   semNovidade: number
   irrelevantes: number
   semEvidencia?: number
+  prazoGrok?: number
   reabertas?: number
   motivos?: Record<MotivoPendente, number>
 }
@@ -238,7 +239,12 @@ export function reabrirPistas(db: Base, ids?: Set<string>) {
 
 // Resolver só após as escritas editoriais e na mesma transação. Não confiar
 // numa versão da ficha que tenha mudado enquanto o leitor consultava os canais.
-export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): TriagemPistas {
+export function concluirPistas(
+  db: Base,
+  plano: PlanoPistas,
+  ronda: string,
+  expiradas?: ReadonlySet<string>,
+): TriagemPistas {
   const analisadas = new Set<string>()
   const resumo: TriagemPistas = {
     analisadas: 0,
@@ -249,7 +255,7 @@ export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): Tri
     irrelevantes: 0,
   }
   const abertas = db
-    .prepare('SELECT id,artigo FROM pistas LEFT JOIN triagem_pistas USING(id) WHERE arquivada=0')
+    .prepare('SELECT id,artigo,canal FROM pistas LEFT JOIN triagem_pistas USING(id) WHERE arquivada=0')
     .all()
   if (!abertas.length) {
     compactarPistas(db)
@@ -294,7 +300,9 @@ export function concluirPistas(db: Base, plano: PlanoPistas, ronda: string): Tri
             ? 'semEvidencia'
             : plano.irrelevantes.has(id)
               ? 'irrelevantes'
-              : undefined
+              : p.canal === 'grok' && expiradas?.has(id)
+                ? 'prazoGrok'
+                : undefined
     if (!motivo) {
       resumo.pendentes++
       // Só contar as pistas que continuam abertas no fim da transação. As

@@ -1,10 +1,12 @@
 import { transacao, type Base } from './db.ts'
 import { consultarLotes, filaConfigurada } from './grok-ponte.ts'
-import { interpretarGrok, type SinalGrok } from './grok-pistas.ts'
+import { paginacao } from '../data/paginacao.ts'
+import { interpretarGrok, prefixoGrok, type SinalGrok } from './grok-pistas.ts'
 import { contarPistas, guardarPistas, idPublica, type Pista } from './pistas.ts'
+import { preservarParecerGrok, recebidaGrok } from './prazo-grok.ts'
 import type { LogPedido } from './logs.ts'
 
-type Contexto = { dados: SinalGrok; execucao?: string; instante: number }
+type Contexto = { dados: SinalGrok; execucao?: string; instante: number; primeiraRececao?: number }
 function existe(db: Base, tabela: string) {
   return !!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(tabela)
 }
@@ -60,8 +62,10 @@ export async function prepararFilaGrok(db: Base, log?: LogPedido, paginas = 3) {
         recebido += lote.total
         pistas.push(...lote.pistas)
         for (const dados of lote.dados.leads) {
-          contextos.set(idPublica(dados.sources[0].url), {
+          const id = idPublica(dados.sources[0].url)
+          contextos.set(id, {
             dados,
+            primeiraRececao: contextos.get(id)?.primeiraRececao ?? item.instante,
             instante: item.instante,
             execucao: lote.dados.execution_id ?? undefined,
           })
@@ -105,8 +109,14 @@ export async function prepararFilaGrok(db: Base, log?: LogPedido, paginas = 3) {
       const limpar = existe(destino, 'verificacoes_grok')
         ? destino.prepare('DELETE FROM verificacoes_grok WHERE id=?')
         : undefined
+      const ids = [...contextos.keys()]
+      const anteriores = contextoGrok(destino, ids)
+      preservarParecerGrok(destino, ids)
       for (const [id, c] of contextos) {
-        if (!guardar.run(JSON.stringify(c), id).changes) continue
+        // Manter a primeira receção também em bases anteriores a esta regra.
+        const anterior = anteriores.get(id)
+        const atual = anterior ? { ...c, primeiraRececao: recebidaGrok(anterior) } : c
+        if (!guardar.run(JSON.stringify(atual), id).changes) continue
         const {
           pistas: [p],
         } = interpretarGrok(
@@ -140,4 +150,35 @@ export async function atualizarFilaGrok(db: Base, log?: LogPedido) {
   if (!lote) return
   const novas = lote.aplicar?.(db) ?? 0
   return { estado: lote.estado, alterada: !!lote.aplicar, novas, ...resumoFilaGrok(db) }
+}
+
+// A fila ativa nunca inclui estas linhas. O contexto preserva o texto e a
+// referência mesmo quando o arquivo geral de pistas já compactou o lote.
+export function arquivoPrazoGrok(db: Base, numero: string | null) {
+  const filtro = ` FROM triagem_pistas t JOIN pistas p USING(id)
+    JOIN grok_contexto_v2 c USING(id) JOIN verificacoes_grok v USING(id)
+    WHERE t.canal='grok' AND t.motivo='prazoGrok' AND p.arquivada=1`
+  const total =
+    existe(db, 'grok_contexto_v2') && existe(db, 'verificacoes_grok')
+      ? Number(db.prepare('SELECT count(*) AS n' + filtro).get()!.n)
+      : 0
+  const pagina = paginacao(total, numero, 25)
+  const pistas: Pista[] = total
+    ? db
+        .prepare(
+          `SELECT p.id,p.data,
+    json_extract(c.dados,'$.dados.title') AS titulo,
+    json_extract(c.dados,'$.dados.sources[0].url') AS fonte` +
+            filtro +
+            ' ORDER BY v.quando DESC,p.id LIMIT ? OFFSET ?',
+        )
+        .all(pagina.fim - pagina.inicio, pagina.inicio)
+        .map((r) => ({
+          id: String(r.id),
+          titulo: prefixoGrok + String(r.titulo),
+          data: String(r.data),
+          fonte: String(r.fonte),
+        }))
+    : []
+  return { pistas, pagina }
 }

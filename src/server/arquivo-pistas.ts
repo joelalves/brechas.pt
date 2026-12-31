@@ -47,12 +47,11 @@ function guardarLote(db: Base) {
         ALTER TABLE pistas ADD COLUMN lote INTEGER REFERENCES arquivo_pistas(lote)`)
   }
   const lote = db.prepare('INSERT INTO arquivo_pistas(dados) VALUES (?)').run(dados).lastInsertRowid
-  // Reagrupar as linhas compactas para reutilizar páginas nas bases antigas com rowid.
-  // A relação com a triagem usa a chave estável id, preservada na mesma instrução.
+  // Não substituir a linha. Um DELETE implícito eliminaria também o
+  // contexto e os pareceres privados do Grok por ON DELETE CASCADE.
   const resultado = db
     .prepare(
-      `INSERT OR REPLACE INTO pistas(id,titulo,data,fonte,arquivada,lote)
-      SELECT id,'',data,'',1,? FROM pistas
+      `UPDATE pistas SET titulo='',fonte='',lote=?
       WHERE arquivada=1 AND lote IS NULL AND id IN (SELECT value FROM json_each(?))`,
     )
     .run(lote, JSON.stringify(linhas.map((l) => l.id)))

@@ -453,8 +453,10 @@ export function integrar(
       plano,
     )
     if (plano && ronda) {
-      relatorio.triagemPistas = concluirPistas(db, plano, ronda.id)
-      guardarRevisoesGrok(db, ronda.verificacoesGrok)
+      // Guardar a última tentativa antes de retirar da fila. A escrita do
+      // parecer, do arquivo e do balanço pertence à mesma transação.
+      const expiradas = guardarRevisoesGrok(db, ronda.verificacoesGrok)
+      relatorio.triagemPistas = concluirPistas(db, plano, ronda.id, expiradas)
       if (reabertas) relatorio.triagemPistas.reabertas = reabertas
     }
     const alteracoes = relerAlteracoes(db, seq, resultados, ronda)

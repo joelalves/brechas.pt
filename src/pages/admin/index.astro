@@ -172,6 +172,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
                 Motivos de arquivo · {quantidade(triagem.associadas, 'associada')} a notícias ·{' '}
                 {triagem.semNovidade} sem novidades · {triagem.irrelevantes} fora do âmbito
                 {triagem.semEvidencia && ' · ' + triagem.semEvidencia + ' sem indícios de exposição'}
+                {triagem.prazoGrok && <a href="/admin/pistas?origem=grok&arquivo=prazo#pendentes"> · {triagem.prazoGrok} do Grok por fim do prazo</a>}
               </p>
             )}
             <ul>

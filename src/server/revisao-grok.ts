@@ -1,5 +1,12 @@
 import { normalizar } from '../data/busqueda.ts'
 import { hash } from './grok-oauth.ts'
+import {
+  limiteGrok,
+  pareceresPreservadosGrok,
+  preservarParecerGrok,
+  recebidaGrok,
+  semProvaGrok,
+} from './prazo-grok.ts'
 import { contextoGrok } from './fila-grok.ts'
 import type { Base } from './db.ts'
 import { prefixoGrok, validarGrok } from './grok-pistas.ts'
@@ -163,7 +170,10 @@ export function pesquisaGrok(
 }
 
 export function guardarRevisoesGrok(db: Base, revisoes?: RevisaoGrok[]) {
-  if (!revisoes?.length) return
+  const expiradas = new Set<string>()
+  if (!revisoes?.length) return expiradas
+  const ids = revisoes.map((r) => r.id)
+  preservarParecerGrok(db, ids)
   db.exec(`CREATE TABLE IF NOT EXISTS verificacoes_grok (
     id TEXT PRIMARY KEY REFERENCES pistas(id) ON DELETE CASCADE,
     quando TEXT NOT NULL, estado TEXT NOT NULL, fontes TEXT NOT NULL CHECK(json_valid(fontes))
@@ -175,14 +185,25 @@ export function guardarRevisoesGrok(db: Base, revisoes?: RevisaoGrok[]) {
     WHERE verificacoes_grok.quando <= excluded.quando`)
   // Outra janela pode ter importado uma retificação enquanto o agente lia
   // as fontes. Uma revisão anterior nunca deve validar o novo conteúdo.
-  const atuais = contextoGrok(
-    db,
-    revisoes.map((r) => r.id),
-  )
+  const atuais = contextoGrok(db, ids)
+  const protegidas = pareceresPreservadosGrok(db, ids)
   for (const r of revisoes) {
+    const c = atuais.get(r.id)
     if (r.versaoSinal !== versaoSinal(atuais, r.id)) continue
-    guardar.run(r.quando, r.estado, JSON.stringify(r.fontes), r.id)
+    if (!guardar.run(r.quando, r.estado, JSON.stringify(r.fontes), r.id).changes) continue
+    // Só um parecer desta ronda, sobre a versão que ainda está na fila,
+    // é elegível. Uma verificação privada guarda o parecer e ignora o conjunto.
+    if (
+      c &&
+      Number.isSafeInteger(recebidaGrok(c)) &&
+      recebidaGrok(c) > 0 &&
+      Date.parse(r.quando) >= limiteGrok(c) &&
+      semProvaGrok(r.estado) &&
+      !protegidas.has(r.id)
+    )
+      expiradas.add(r.id)
   }
+  return expiradas
 }
 
 export function lerRevisoesGrok(db: Base, ids: string[]) {

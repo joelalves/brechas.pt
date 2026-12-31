@@ -62,6 +62,7 @@ function contagensPistas(triagem: Relatorio['triagemPistas']) {
     semNovidade,
     irrelevantes,
     ...(triagem.semEvidencia !== undefined && { semEvidencia: triagem.semEvidencia }),
+    ...(triagem.prazoGrok !== undefined && { prazoGrok: triagem.prazoGrok }),
     ...(triagem.reabertas !== undefined && { reabertas: triagem.reabertas }),
   }
   const valido = (n: number) => Number.isSafeInteger(n) && n >= 0
