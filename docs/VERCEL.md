@@ -124,6 +124,8 @@ Cada pedido que chega ao middleware gera uma linha JSON final com o método, a r
 | `recolha.acesso` | Pedidos à rota agendada que não chegaram a iniciar a recolha. |
 | [Erros da última hora](https://vercel.com/brechas/brechas-pt/logs?search=level%3Aerror&timeline=pastHour) | Consulta o estado HTTP e o campo `fase`. Se faltar o fim de uma recolha, pesquisa o identificador do início e verifica se a função atingiu o limite de tempo. |
 
+No evento final `recolha`, `decisoes.criadas` e `decisoes.atualizadas` contam notícias. `ignoradas` conta as referências repetidas, sem somar pistas nem entradas de índices. Quando nada mudou, `motivo` distingue `sem_novidades`, `repetidas`, `novas_pistas`, `pendentes`, `cobertura_parcial` e `falha_fontes`. O estado continua a indicar a cobertura mesmo com pendências. As pausas e as tentativas já concluídas ou em curso aparecem em `recolha.acesso` com contagens a zero. Uma falha de escrita indica `erro_gravacao`, um conflito indica `conflito` e outras falhas identificam a fase. Sem confirmação não se anunciam contagens nem alterações.
+
 #### Diagnosticar a consulta de uma fonte
 
 1. No [painel editorial](https://brechas-pt.vercel.app/admin?ronda=ultima#dominios), abre **Ligações por domínio**. A lista mostra primeiro as falhas e permite escolher entre as últimas dez recolhas que já têm diagnóstico. Os relatórios anteriores à instalação desta funcionalidade ficam sem dados por domínio.

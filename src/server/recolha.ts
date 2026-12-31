@@ -160,6 +160,8 @@ function relerAlteracoes(db: Base, seq: number, resultados: Resultado[], ronda?:
         data: f.data,
         risco: f.risco,
         certeza: f.certeza,
+        ...(campos.includes('detecao') && { detecao: f.detecao ?? null }),
+        ...(campos.includes('incidente') && { incidente: f.incidente ?? null }),
         dados: f.dados.filter((d) => rotulos.has(d) && !antes?.dados.includes(d)),
         ...(campos.includes('sancao') ? { coima_estado, coima_eur } : {}),
       },

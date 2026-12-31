@@ -280,24 +280,43 @@ export class LogPedido {
   private resumo(gravada: boolean, todas: boolean, parcial: boolean, status: number) {
     if (!this.iniciativa) return
     const tempos = { inicio: this.instante, fim: new Date().toISOString() }
-    if (this.ignorada) return { ...tempos, estado: this.ignorada, gravacao: 'nao_aplicavel' }
+    if (this.ignorada)
+      return {
+        ...tempos,
+        estado: this.ignorada,
+        motivo: this.ignorada,
+        gravacao: 'nao_aplicavel',
+        criou_noticias: false,
+        alterou_noticias: false,
+        ignoradas: 0,
+        decisoes: { criadas: 0, atualizadas: 0, repetidas: 0, pendentes: 0, pistas: 0 },
+      }
     const comum = { ...tempos, artigos: this.artigos, ia: this.ia }
     if (!gravada || !this.balanco)
       return {
         ...comum,
         estado: status === 409 ? 'conflito' : 'erro',
         gravacao: 'nao_confirmada',
+        motivo:
+          status === 409 ? 'conflito' : this.etapa === 'escrita' ? 'erro_gravacao' : 'erro_' + this.etapa,
         mensagem: 'Não foi possível confirmar a gravação da recolha.',
       }
     const { publicadas, atualizadas = 0, repetidas, pendentes = 0, pistas = 0 } = this.balanco
-    const mensagem =
-      publicadas || atualizadas
-        ? 'Notícias criadas: ' + publicadas + '. Notícias atualizadas: ' + atualizadas + '.'
-        : todas
-          ? 'Nenhuma fonte disponível. Não foram confirmadas alterações.'
-          : parcial
-            ? 'Sem novas notícias ou atualizações confirmadas nas fontes consultadas. Cobertura parcial.'
-            : 'No new incidents or material updates identified.'
+    const mudou = publicadas > 0 || atualizadas > 0
+    // O estado descreve a cobertura. O motivo explica a ausência de mudanças editoriais.
+    const semAlteracoes = () => {
+      if (todas) return ['falha_fontes', 'Nenhuma fonte disponível.']
+      if (pendentes || this.ia?.pendentes || this.balanco?.triagemPistas?.pendentes)
+        return ['pendentes', 'Há referências por analisar ou validar.']
+      if (parcial) return ['cobertura_parcial', 'A cobertura foi parcial.']
+      if (pistas) return ['novas_pistas', 'Foram guardadas pistas para acompanhamento.']
+      if (repetidas) return ['repetidas', 'Foram encontradas referências repetidas.']
+      return ['sem_novidades', 'Não foram identificadas novidades relevantes.']
+    }
+    const [motivo, explicacao] = mudou ? [] : semAlteracoes()
+    const mensagem = mudou
+      ? 'Notícias criadas: ' + publicadas + '. Notícias atualizadas: ' + atualizadas + '.'
+      : explicacao + ' Nenhuma notícia criada ou atualizada.'
     return {
       ...comum,
       estado: todas ? 'falha_fontes' : parcial ? 'parcial' : 'concluida',
@@ -305,6 +324,7 @@ export class LogPedido {
       criou_noticias: publicadas > 0,
       alterou_noticias: atualizadas > 0,
       mensagem,
+      motivo,
       ignoradas: repetidas,
       decisoes: { criadas: publicadas, atualizadas, repetidas, pendentes, pistas },
     }

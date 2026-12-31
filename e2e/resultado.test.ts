@@ -93,7 +93,9 @@ test('só regista o que foi confirmado, sem texto privado nem campos extra do mo
   assert.equal(resumo.repetidas, 1)
   assert.equal(resumo.criou_noticias, false)
   assert.equal(resumo.alterou_noticias, false)
-  assert.equal(resumo.mensagem, 'No new incidents or material updates identified.')
+  assert.equal(resumo.motivo, 'repetidas')
+  assert.equal(resumo.ignoradas, 1)
+  assert.match(resumo.mensagem, /referências repetidas/)
   assert.doesNotMatch(saida.join(' '), /reservado|n12345|https:/)
 })
 
@@ -166,10 +168,13 @@ test('a falha de persistência não anuncia publicações e as rondas ignoradas 
   assert.equal(fim.gravacao, 'nao_confirmada')
   assert.ok(!('publicadas' in fim))
   assert.equal(fim.estado, 'erro')
+  assert.equal(fim.motivo, 'erro_gravacao')
+  assert.ok(!('decisoes' in fim))
   const pausa = new LogPedido('/api/recolher', 'POST')
   pausa.ignorarRecolha('pausa')
   pausa.concluir(200)
   assert.equal(linhas(pausa)[0].estado, 'pausa')
+  assert.equal(linhas(pausa)[0].criou_noticias, false)
   assert.equal(linhas(pausa)[0].gravacao, 'nao_aplicavel')
 })
 
@@ -225,7 +230,32 @@ test('nenhuma fonte respondeu é distinto de uma recolha concluída sem alteraç
   log.concluir(503)
   const fim = linhas(log).at(-1)
   assert.equal(fim.estado, 'falha_fontes')
+  assert.equal(fim.motivo, 'falha_fontes')
   assert.equal(fim.gravacao, 'confirmada')
   assert.equal(fim.nivel, 'error')
   assert.match(fim.mensagem, /Nenhuma fonte/)
+})
+
+test('distingue ausência de novidades, cobertura parcial e pistas, sem duplicar o resumo manual', (t) => {
+  const { db, linhas } = preparar(t)
+  const vazio = { ...canal, selecionadas: [], lidas: 0 }
+  for (const motivo of ['sem_novidades', 'cobertura_parcial', 'novas_pistas', 'pendentes']) {
+    const log = new LogPedido('/admin', 'POST')
+    log.iniciarRecolha('manual')
+    const canais = motivo === 'cobertura_parcial' ? [vazio, { ...vazio, id: 'F23', falhou: true }] : [vazio]
+    log.contarFontes(canais)
+    const r = integrar(db, canais, 'manual')
+    if (motivo === 'novas_pistas') r.pistas = 1
+    if (motivo === 'pendentes') r.pendentes = 1
+    log.integracao(r)
+    log.concluir(200)
+    log.concluir(200)
+    const finais = linhas(log).filter((l) => l.evento === 'recolha')
+    assert.equal(finais.length, 1)
+    assert.equal(finais[0].motivo, motivo)
+    assert.equal(finais[0].iniciativa, 'manual')
+    assert.equal(finais[0].decisoes.criadas, 0)
+    assert.equal(finais[0].decisoes.atualizadas, 0)
+    assert.ok(finais[0].duracao_ms >= 0)
+  }
 })

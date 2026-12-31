@@ -59,6 +59,7 @@ function simular(d: ReturnType<typeof iniciar>, a = artigo) {
 test('só produção tem um agendamento de duas em duas horas, fontes manuais e inativas não entram', () => {
   const config = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'))
   assert.equal(config.crons, undefined)
+  assert.deepEqual(Object.keys(config.schedules), ['recolha-editorial'])
   assert.deepEqual(Object.values(config.schedules), [
     { requestMethod: 'POST', schedule: '0 7-23/2 * * *', timezone: 'Europe/Lisbon', path: '/api/recolher' },
   ])
