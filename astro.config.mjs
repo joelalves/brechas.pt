@@ -1,6 +1,7 @@
 import { defineConfig, passthroughImageService } from 'astro/config'
 import node from '@astrojs/node'
 import vercel from '@astrojs/vercel'
+import { readdirSync } from 'node:fs'
 
 const cloud = process.env.VERCEL === '1' || process.env.BRECHAS_VERCEL === '1'
 const origin = process.env.BRECHAS_ORIGIN
@@ -34,7 +35,11 @@ export default defineConfig({
   security: { checkOrigin: true, ...(allowedDomains.length ? { allowedDomains } : {}) },
   vite: {
     build: { assetsInlineLimit: 0 },
-    define: { 'import.meta.env.BRECHAS_VERCEL': JSON.stringify(cloud) },
+    define: {
+      'import.meta.env.BRECHAS_VERCEL': JSON.stringify(cloud),
+      // Na Vercel os ficheiros estáticos são servidos fora da função.
+      __BRECHAS_LOGOS__: JSON.stringify(readdirSync(new URL('./public/logos/', import.meta.url))),
+    },
     server: { fs: { deny: ['**/.env*', '**/*.{pem,key}', '**/.git/**', '**/var/**', '**/*.sqlite*'] } },
   },
 })

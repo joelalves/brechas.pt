@@ -95,6 +95,12 @@ async function descarregar(
     await resposta.body?.cancel()
     throw new FalhaResposta('formato')
   }
+  const dados = await lerBytes(resposta, max)
+  const tag = resposta.headers.get('etag')
+  return { texto: dados.toString('utf8'), etag: tag && tag.length < 250 ? tag : undefined }
+}
+
+export async function lerBytes(resposta: Response, max: number) {
   if (!resposta.body || Number(resposta.headers.get('content-length')) > max) {
     await resposta.body?.cancel()
     throw new FalhaResposta(!resposta.body ? 'formato' : 'tamanho')
@@ -112,8 +118,7 @@ async function descarregar(
     }
     blocos.push(value)
   }
-  const tag = resposta.headers.get('etag')
-  return { texto: Buffer.concat(blocos).toString('utf8'), etag: tag && tag.length < 250 ? tag : undefined }
+  return Buffer.concat(blocos)
 }
 
 // O cronómetro inclui a descarga e a análise. A receção dos cabeçalhos é medida à parte.

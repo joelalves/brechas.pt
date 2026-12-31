@@ -1,6 +1,22 @@
 # Logótipos das entidades no Brechas.pt
 
-A correspondência é exata e usa o identificador do nome. O campo local escolhido no editor tem prioridade. Para adicionar uma marca, guardar um PNG em `public/logos/`, atualizar `src/data/logotipos.ts` e esta tabela. O build cria as variantes WebP sem perdas. Na ausência de uma associação, o portal apresenta as iniciais. Nenhum navegador precisa de contactar o site da organização para obter a marca.
+A escolha do editor tem prioridade quando o ficheiro existe. Seguem-se as associações de [logotipos.ts](../src/data/logotipos.ts), os ficheiros cujo nome coincide com o identificador da entidade e a cópia guardada pelo agente. Sem uma imagem disponível, o portal mostra as iniciais. O navegador do visitante só recebe recursos locais.
+
+Para acrescentar uma marca ao projeto, guardar um PNG em `public/logos/`, atualizar o mapa de associações e esta tabela. O build inventaria os ficheiros e cria as variantes WebP sem perdas dos PNG associados. Um caminho inexistente deixa de bloquear a procura.
+
+## Recolha automática
+
+Cada ronda de produção verifica as fichas visíveis, incluindo as já validadas e as que estão em investigação. O [agente](../src/server/marcas.ts) também pode preparar imagens de entidades novas com origem conhecida. Só as guarda se a ficha for efetivamente publicada e continuar sem imagem local na altura da gravação.
+
+1. Usar primeiro um [endereço oficial verificado](../src/server/origens-marca.ts). O Continente Online usa a marca Continente da MC.
+2. Na falta dessa associação, aceitar o PNG do catálogo Have I Been Pwned quando a ficha cita a página exata do incidente e o identificador coincide com a entidade.
+3. Para os restantes nomes, só depois da publicação, consultar o [Wikidata](https://www.wikidata.org/wiki/Property:P154) e o Wikimedia Commons. Exigir nome completo inequívoco, país ou origem em Portugal e um único logótipo atual. Estes catálogos são fontes secundárias. A redação pode sempre substituir a imagem por uma escolha local.
+
+O agente não segue redirecionamentos nem visita endereços propostos nos textos das notícias. Aceita PNG, JPEG e WebP até 400 KiB, com dimensões entre 32 e 1024 píxeis por lado. Verifica a assinatura, descodifica a imagem e guarda apenas uma miniatura WebP até 72 × 72 píxeis e 8 KiB. O SQLite privado guarda a origem e a data na tabela `marcas_agente`. A página incorpora a miniatura no HTML. As exportações, o histórico editorial e o estado de validação da ficha mantêm-se inalterados.
+
+Há um limite de três entidades por ronda e oito segundos para as ligações. A nova tentativa ocorre após 24 horas em caso de falha ou após sete dias sem correspondência. As imagens ocupam no máximo 384 KiB de conteúdo e o agente suspende as novas gravações de marcas quando a base atinge 75% do limite do Blob. Não há commits, publicações de código ou chamadas de IA para obter imagens.
+
+## Ficheiros locais
 
 Os logótipos e símbolos pertencem aos respetivos titulares e servem para identificar as entidades mencionadas. Para serviços como o SPIN, o Automóvel Online e o SINAVE, usa-se o símbolo da instituição responsável. Os dois ministérios partilham a marca da República Portuguesa. A identidade do ACES foi recolhida na primeira página do relatório de atividades de 2022. A marca da EPAL consta do mapa da Águas de Portugal. A imagem da Market Moveis vem do catálogo público do [Have I Been Pwned](https://haveibeenpwned.com/Breach/MarketMoveis).
 

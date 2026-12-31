@@ -122,6 +122,7 @@ export class LogPedido {
     | 'atualizadas'
     | 'pendentes'
     | 'triagemPistas'
+    | 'logotipos'
   >
 
   constructor(rota: string, metodo: string) {
@@ -253,6 +254,7 @@ export class LogPedido {
     iniciais,
     pistas,
     triagemPistas,
+    logotipos,
     atualizadas,
     pendentes,
     dominios,
@@ -271,6 +273,7 @@ export class LogPedido {
       atualizadas,
       pendentes,
       triagemPistas: contagensPistas(triagemPistas),
+      logotipos,
     }
   }
 

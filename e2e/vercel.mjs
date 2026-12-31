@@ -1132,6 +1132,46 @@ test('função Astro da Vercel', async (t) => {
       }
     },
   )
+  await t.test('a recolha guarda a marca em falta no Blob e só a inclui no HTML', async (sub) => {
+    const db = abrir(':memory:')
+    publicarAutomaticamente(db, {
+      ...arquivo[0],
+      entidade: 'MEO',
+      fontes: ['https://www.rtp.pt/noticias/economia/teste-meo_n9999'],
+      logotipo: '/logos/ausente.png',
+    })
+    const repor = substituirExternamente(Buffer.from(db.serialize()))
+    db.close()
+    const token = randomUUID()
+    process.env.CRON_SECRET = token
+    let imagens = 0
+    sub.mock.method(globalThis, 'fetch', async (url) => {
+      if (url.startsWith('https://conteudos.meo.pt/')) {
+        imagens++
+        return new Response(readFileSync('public/logos/abanca.png'), {
+          headers: { 'Content-Type': 'image/png' },
+        })
+      }
+      if (indices.has(url)) return new Response(indices.get(url))
+      if (url.includes('hn.algolia.com')) return Response.json({ hits: [] })
+      return new Response(url.includes('haveibeenpwned') ? '[]' : '<rss><channel></channel></rss>')
+    })
+    try {
+      const pagina = '/entidade/meo'
+      assert.doesNotMatch((await pedido(pagina)).html, /ausente\.png|data:image\/webp/)
+      const ronda = await pedido('/api/recolher', null, token)
+      assert.equal(ronda.status, 200)
+      assert.equal(ultimo(ronda).logotipos.guardadas, 1)
+      assert.match((await pedido(pagina)).html, /src="data:image\/webp;base64,UklGR/)
+      const json = (await pedido('/dados/registo.json')).html
+      assert.ok(JSON.parse(json).some((f) => f.entidade === 'MEO'))
+      assert.doesNotMatch(json, /data:image|conteudos\.meo\.pt/)
+      assert.equal(imagens, 1)
+    } finally {
+      delete process.env.CRON_SECRET
+      repor()
+    }
+  })
   await t.test(
     'a substituição da palavra-passe revoga sessões e a falta de configuração bloqueia a edição',
     async () => {

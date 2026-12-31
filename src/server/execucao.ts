@@ -3,6 +3,7 @@ import { getContext } from '@vercel/oidc'
 import type { Base } from './db.ts'
 import type { LogPedido } from './logs.ts'
 import { permitido } from './observacao.ts'
+import { prepararMarcas } from './marcas.ts'
 import { alteracoesConfirmadas, integrar, type Relatorio } from './recolha.ts'
 import { concluida, preparar } from './ronda.ts'
 import { abrirRecolha, Conflito, Indisponivel } from './vercel.ts'
@@ -128,6 +129,7 @@ export async function executarRecolha(log?: LogPedido, hora?: string, local?: Ba
     log?.iniciarRecolha(iniciativa)
     const ronda = await preparar(db, id, hora, identidade())
     log?.contarFontes(ronda.resultados)
+    ronda.marcas = await prepararMarcas(db, ronda.resultados)
     const relatorio = await imagem.gravar((atual) => {
       log?.fase('integracao')
       exigirReserva(atual, id)

@@ -1,3 +1,5 @@
+import { readdirSync } from 'node:fs'
+
 // Um logótipo escolhido pela redação tem prioridade sobre a correspondência exata.
 export const marcas: Record<string, string> = {
   // Registo português. Origens e critérios em docs/logotipos.md.
@@ -73,9 +75,26 @@ export const marcas: Record<string, string> = {
   'ilustre-colegio-de-abogados-de-valencia': 'icav',
 }
 
-export const logotipos = [...new Set(Object.values(marcas))]
+declare const __BRECHAS_LOGOS__: string[]
+const locais = new Set(
+  (typeof __BRECHAS_LOGOS__ === 'undefined'
+    ? readdirSync(new URL('../../public/logos/', import.meta.url))
+    : __BRECHAS_LOGOS__
+  )
+    .filter((n) => /^[a-z0-9-]+\.(?:png|webp|svg)$/.test(n))
+    .map((n) => '/logos/' + n),
+)
+export const logotipos = [...new Set(Object.values(marcas))].filter((n) => locais.has('/logos/' + n + '.png'))
 const alternativas = new Map(logotipos.map((n) => ['/logos/' + n + '.png', '/logos/' + n + '.webp']))
+for (const webp of alternativas.values()) locais.add(webp)
 export function logotipo(id: string, escolha?: string) {
   const imagem = escolha || (Object.hasOwn(marcas, id) ? '/logos/' + marcas[id] + '.png' : '')
   return { imagem, webp: alternativas.get(imagem) }
+}
+
+export function marcaLocal(id: string, escolha?: string) {
+  if (escolha && locais.has(escolha)) return escolha
+  const { imagem } = logotipo(id)
+  if (locais.has(imagem)) return imagem
+  return ['png', 'webp', 'svg'].map((ext) => '/logos/' + id + '.' + ext).find((p) => locais.has(p))
 }

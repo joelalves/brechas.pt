@@ -28,13 +28,13 @@
     "astro": "7.5.4",
     "entities": "9.0.0",
     "sax": "1.6.1",
+    "sharp": "0.35.6",
     "ultrahtml": "1.7.0"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@types/node": "24.19.5",
     "@types/sax": "1.2.7",
-    "sharp": "0.35.6",
     "typescript": "~6.0.0"
   },
   "overrides": {

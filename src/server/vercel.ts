@@ -7,6 +7,7 @@ import { abrir, indexarPainel, type Base } from './db.ts'
 import { LIMITE_BLOB } from './limite-blob.ts'
 import type { LogPedido } from './logs.ts'
 import { criar, publicadas } from './editorial.ts'
+import { associarMarcas } from './marcas.ts'
 import { sincronizarEditor } from './auth.ts'
 import { identificador, type Publicacao } from '../data/registro.ts'
 import { amostra } from '../../scripts/amostra.ts'
@@ -106,7 +107,7 @@ async function lerVersao(estado: CachePublica, log?: LogPedido): Promise<Publica
     // A consulta pública não inicia migrações no armazenamento nem publica notícias.
     if (!emDev(process.env)) atualizarArquivo(db)
     db.exec('PRAGMA query_only=ON')
-    const fichas = publicadas(db)
+    const fichas = associarMarcas(db, publicadas(db))
     estado.versao = { etag: atual.etag, tamanho: atual.dados.byteLength, fichas }
     return fichas
   } finally {

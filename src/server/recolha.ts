@@ -22,8 +22,10 @@ import { pistaPublica } from './provas.ts'
 import { medirFontes, type MedicaoFonte } from './saude-fontes.ts'
 import { fonteConsultada, porDominio, contar, type Dominio } from './ligacoes.ts'
 import { tipos, type Resultado } from './fontes.ts'
+import { guardarMarcas } from './marcas.ts'
 
 export interface Relatorio {
+  logotipos?: ReturnType<typeof guardarMarcas>
   triagemPistas?: TriagemPistas
   quando: string
   ia?: Ronda['ia']
@@ -450,6 +452,7 @@ export function integrar(
     if (atualizadas) relatorio.atualizadas = atualizadas
     Object.defineProperty(relatorio, 'alteracoes', { value: alteracoes })
     if (relatorio.fontes.every((f) => f.falhou)) delete relatorio.hora
+    if (ronda?.marcas) relatorio.logotipos = guardarMarcas(db, ronda.marcas)
     const medicoes = medirFontes(resultados)
     const acessos: NonNullable<Relatorio['acessos']> = {}
     for (const f of resultados) {

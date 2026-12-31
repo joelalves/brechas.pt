@@ -130,6 +130,13 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
             </p>
           )}
           {triagem?.motivos && <p class="fine muted">Pistas pendentes · {motivosPendentes(triagem)}</p>}
+          {ultima.logotipos && (
+            <p class="fine muted">
+              Logótipos · {ultima.logotipos.procuradas} pesquisas · {ultima.logotipos.guardadas} imagens
+              guardadas · {ultima.logotipos.semCorrespondencia} sem correspondência ·{' '}
+              {ultima.logotipos.falhas} falhas · {ultima.logotipos.adiadas} pesquisas adiadas
+            </p>
+          )}
           {ultima.ia && (
             <p class="fine muted">
               Análise editorial · {ultima.ia.modelo} · {ultima.ia.analisados} artigos analisados ·{' '}

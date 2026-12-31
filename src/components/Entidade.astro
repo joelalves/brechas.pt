@@ -1,5 +1,5 @@
 ---
-import { logotipo } from '../data/logotipos'
+import { logotipo, marcaLocal } from '../data/logotipos'
 import { identificador } from '../data/registro'
 const { nome, logo, diferir } = Astro.props as { nome: string; logo?: string; diferir?: boolean }
 const id = identificador(nome)
@@ -14,7 +14,9 @@ const mapa: Record<string, string> = {
   ctt: 'ctt',
   'tap-air-portugal': 'TAP',
 }
-const { imagem, webp } = logotipo(id, logo)
+const local = marcaLocal(id, logo)
+const imagem = local ?? Astro.locals.marcas?.get(nome)
+const webp = local && logotipo(id, local).webp
 const letras =
   (Object.hasOwn(mapa, id) ? mapa[id] : '') ||
   nome

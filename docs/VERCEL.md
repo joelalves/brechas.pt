@@ -53,6 +53,10 @@ O [catálogo instalado](brechas-pt-fontes.json) tem de autorizar a execução e 
 
 O [executor](../src/server/execucao.ts) assegura uma única recolha de cada vez com uma reserva no SQLite privado. A reserva expira ao fim de três minutos se a função for interrompida. As operações manuais e agendadas usam a mesma reserva. Uma tentativa que já perdeu a reserva não pode gravar. A tarefa verifica a persistência do relatório e das versões antes de registar o resultado. O agendamento de produção é único e a simulação do ChatGPT deve permanecer desligada.
 
+### Logótipos em falta
+
+O mesmo job procura [logótipos em falta](logotipos.md) sem novo agendamento ou credenciais. O painel e o campo `logotipos` do log da recolha confirmada indicam quantas entidades foram pesquisadas, quantas imagens foram guardadas e quantas pesquisas ficaram sem correspondência, falharam ou foram adiadas. Uma falha de imagem não impede a integração de notícias. A gravação usa a mesma versão condicional da base privada. A função não escreve na pasta estática do projeto.
+
 ### Análise editorial
 
 O [agente](../src/server/inteligencia.ts) usa `openai/gpt-5.4-nano` no AI Gateway com a identidade temporária da invocação Vercel. Em produção só envia até oito excertos públicos novos, alterados ou pendentes num único pedido por ronda, com prioridade para seguimentos e fontes oficiais. Sem candidatos não faz pedidos de IA. O leitor filtra contactos e endereços, limita o texto e separa as instruções dos excertos. O modelo não tem ferramentas, acesso ao SQLite nem permissão de escrita. Pode rejeitar uma hipótese ou escolher campos numerados já extraídos. A aplicação valida a resposta e cruza as provas antes de escrever. O agente não consulta a aplicação, os índices públicos do Brechas.pt, o GitHub ou a configuração do domínio.

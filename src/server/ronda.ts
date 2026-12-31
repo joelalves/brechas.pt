@@ -6,8 +6,10 @@ import { obter, fichaComProcesso, type Registo } from './editorial.ts'
 import { endereco, fontesAtivas, observar, type Leitura, type Espera } from './observacao.ts'
 import { enriquecer, resumo, type Revisao } from './provas.ts'
 import { filaPistas } from './pistas.ts'
+import type { PlanoMarcas } from './marcas.ts'
 
 export type Ronda = Omit<Awaited<ReturnType<typeof observar>>, 'fila'> & {
+  marcas?: PlanoMarcas
   fila?: Espera[]
   hora?: string
   inicio: string
