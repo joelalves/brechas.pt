@@ -1,0 +1,125 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import { emitirChaveGrok, estadoGrok, limiteGrok, revogarGrok } from '../../server/grok-acesso'
+
+const { dev, semEdicao, db, sessao, form } = Astro.locals
+if (!dev || semEdicao || !db || !sessao) return new Response(null, { status: 404 })
+const acao = form?.get('acao')
+if (acao === 'revogar') {
+  revogarGrok(db)
+  return Astro.redirect('/admin/grok', 303)
+}
+if (form && acao !== 'simular' && acao !== 'escrever') return new Response(null, { status: 422 })
+const chave = form ? emitirChaveGrok(db, acao === 'escrever') : null
+const estado = estadoGrok(db)
+const expira = estado && new Intl.DateTimeFormat('pt-PT', {
+  timeZone: 'Europe/Lisbon', dateStyle: 'short', timeStyle: 'short',
+}).format(estado.expira)
+---
+<Pagina
+  titulo="Conector Grok"
+  grupo="Backoffice · DEV"
+  intro="Testa a entrega de pistas no Preview. O conector não publica notícias nem inicia recolhas."
+>
+  <div class="botoes">
+    <a href="/admin/pistas#pendentes">Voltar às pistas</a>
+  </div>
+  <section class="painel leitura">
+    <h2>Ligação MCP</h2>
+    <p>Adiciona um conector personalizado no Grok com este endereço e transporte Streamable HTTP.</p>
+    <code>{Astro.url.origin}/mcp/grok</code>
+    <p>
+      Usa a chave apenas no campo de autenticação Bearer ou no cabeçalho <code>X-API-Key</code>.
+      Nunca a coloques no endereço, na conversa ou nas instruções da tarefa.
+      A proteção da Vercel pode exigir autenticação adicional antes de o pedido chegar ao conector.
+    </p>
+    {chave && (
+      <div role="status">
+        <h3>Copia a nova chave agora</h3>
+        <p>Esta é a única vez que é apresentada. A chave anterior deixou de funcionar.</p>
+        <code data-chave-grok>{chave}</code>
+        <p><a href="/admin/grok">Ocultar a chave</a></p>
+      </div>
+    )}
+    {estado ? (
+      <p>Chave de <strong>{estado.escrita ? 'escrita em DEV' : 'simulação'}</strong> válida até {expira}
+        {' '}(Lisboa). {estado.escrita && `Pistas guardadas com esta chave — ${estado.inseridas} de ${limiteGrok}.`}</p>
+    ) : <p>Não há nenhuma chave ativa.</p>}
+    <p>
+      Cada chave dura 24 horas e substitui a anterior. Começa pela simulação.
+      Guardar pistas exige uma chave de escrita e o parâmetro <code>dry_run</code> definido como <code>false</code>.
+    </p>
+    <form method="post" class="botoes">
+      <input type="hidden" name="csrf" value={sessao.csrf} />
+      <button name="acao" value="simular" class="btn">Criar chave de simulação</button>
+      <button name="acao" value="escrever" class="btn">Criar chave de escrita em DEV</button>
+      {estado && <button name="acao" value="revogar" class="btn">Revogar chave</button>}
+    </form>
+  </section>
+  <section class="leitura">
+    <h2>Teste sem gravação</h2>
+    <p>Pede ao Grok para executar a instrução seguinte com o conector selecionado.</p>
+    <p>
+      Chama <code>submeter_pistas_grok</code> uma vez com
+      {' '}<code>{JSON.stringify({ source: 'grok', status: 'no_results', total_leads: 0, leads: [], dry_run: true })}</code>.
+      Não pesquises nem recolhas notícias. Devolve a resposta da ferramenta.
+    </p>
+    <p>O resultado esperado indica <code>environment</code> igual a <code>dev</code> e zero inserções.</p>
+  </section>
+  {chave && (
+    <section class="painel leitura">
+      <h2>Simular neste Preview</h2>
+      <p>
+        Se o Grok não conseguir passar a autenticação da Vercel, copia aqui apenas o JSON das pistas públicas.
+        O teste usa a chave que acabaste de criar e força a simulação, mesmo que o JSON peça uma gravação.
+      </p>
+      <label for="lote-grok">Argumentos de <code>submeter_pistas_grok</code></label>
+      <textarea id="lote-grok" rows="8" maxlength="64000" autocomplete="off" spellcheck="false">{JSON.stringify(
+        { source: 'grok', status: 'no_results', total_leads: 0, leads: [], dry_run: true }, null, 2,
+      )}</textarea>
+      <button id="simular-grok" type="button" class="btn">Simular sem guardar pistas</button>
+      <p id="resultado-grok" role="status" aria-live="polite"></p>
+    </section>
+  )}
+</Pagina>
+<style>
+  textarea { display: block; width: 100%; margin: 0.6rem 0 1rem; }
+  code { overflow-wrap: anywhere; user-select: all; }
+</style>
+<script>
+  const botao = document.querySelector<HTMLButtonElement>('#simular-grok')
+  const campo = document.querySelector<HTMLTextAreaElement>('#lote-grok')
+  const saida = document.querySelector<HTMLElement>('#resultado-grok')
+  const chave = document.querySelector('[data-chave-grok]')?.textContent
+  if (botao && campo && saida && chave) {
+    botao.addEventListener('click', async () => {
+      botao.disabled = true
+      saida.textContent = 'A validar o lote…'
+      try {
+        const lote = JSON.parse(campo.value)
+        if (!lote || typeof lote !== 'object' || Array.isArray(lote)) throw Error()
+        const resposta = await fetch('/mcp/grok', {
+          method: 'POST',
+          redirect: 'error',
+          headers: { 'Content-Type': 'application/json', 'X-API-Key': chave, Accept: 'application/json, text/event-stream' },
+          body: JSON.stringify({
+            jsonrpc: '2.0', id: 1, method: 'tools/call',
+            params: { name: 'submeter_pistas_grok', arguments: { ...lote, dry_run: true } },
+          }),
+        })
+        if (!resposta.ok) {
+          saida.textContent = 'Pedido recusado (HTTP ' + resposta.status + '). Verifica a sessão e a chave de DEV.'
+          return
+        }
+        const dados = (await resposta.json()).result?.structuredContent
+        if (!dados?.dry_run || dados.inserted !== 0 || dados.environment !== 'dev') throw Error()
+        saida.textContent = 'Lote válido. Pistas recebidas — ' + dados.received +
+          '. Repetidas no lote — ' + dados.duplicates + '. Nenhuma gravação.'
+      } catch {
+        saida.textContent = 'Não foi possível simular. Verifica o formato do JSON, as datas, as fontes e o acesso ao Preview.'
+      } finally {
+        botao.disabled = false
+      }
+    })
+  }
+</script>

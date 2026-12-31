@@ -827,6 +827,7 @@ test('função Astro da Vercel', async (t) => {
       }
       assert.equal((await pedido('/dados/invalido.json')).status, 404)
       assert.equal((await pedido('/mcp')).status, 405)
+      assert.equal((await pedido('/mcp/grok', null, segredo, 'POST')).status, 404)
       for (const method of ['initialize', 'ping', 'tools/list'])
         assert.ok((await (await mcp(rpc(method))).json()).result)
       const meta = {
@@ -1251,4 +1252,163 @@ test('função Astro da Vercel', async (t) => {
       verificarAusencia(senha)
     },
   )
+  await t.test('MCP Grok só recebe pistas privadas no Preview DEV e nunca publica', async (sub) => {
+    let chamadas = 0
+    sub.mock.method(globalThis, 'fetch', async () => {
+      chamadas++
+      throw Error('A entrega de pistas não deve aceder à rede.')
+    })
+    const painel = '/admin/grok'
+    const rota = '/mcp/grok'
+    const nome = 'submeter_pistas_grok'
+    const rpc = (method, params = {}) => ({ jsonrpc: '2.0', id: 1, method, params })
+    const lista = rpc('tools/list')
+    const chamar = (dados, chave, extra = {}, caminho = rota) =>
+      app.fetch(
+        new Request(origem + caminho, {
+          method: 'POST',
+          headers: {
+            host,
+            'x-forwarded-proto': 'https',
+            'content-type': 'application/json',
+            ...(chave && { authorization: 'Bearer ' + chave }),
+            ...extra,
+          },
+          body: JSON.stringify(dados),
+        }),
+      )
+    async function criarChave(acao) {
+      const r = await pedido(painel, { acao })
+      assert.equal(r.status, 200)
+      assert.match(r.headers.get('cache-control'), /private, no-store/)
+      const chave = r.html.match(/bpt_dev_[a-zA-Z0-9_-]{43}/)?.[0]
+      assert.ok(chave)
+      assert.ok(!(await pedido(painel)).html.includes(chave))
+      return chave
+    }
+    const antes = leituras()
+    assert.equal((await chamar(lista)).status, 401)
+    assert.equal((await chamar(lista, segredo)).status, 401)
+    assert.equal((await chamar(lista, null, { cookie })).status, 401)
+    assert.equal((await chamar(lista, null, {}, rota + '?token=x')).status, 403)
+    assert.equal((await chamar(lista, null, { origin: 'https://example.org' })).status, 403)
+    assert.equal(leituras(), antes)
+    assert.equal((await pedido(painel, { csrf: 'errado', acao: 'escrever' })).status, 403)
+    assert.match((await pedido('/admin/pistas')).html, /href="\/admin\/grok"/)
+    const teste = await criarChave('simular')
+    const inicio = await chamar(rpc('initialize', { protocolVersion: '2025-11-25' }), teste)
+    assert.equal((await inicio.json()).result.protocolVersion, '2025-11-25')
+    assert.equal((await chamar({ jsonrpc: '2.0', method: 'notifications/initialized' }, teste)).status, 202)
+    const ferramentas = (await (await chamar(lista, null, { 'x-api-key': teste })).json()).result.tools
+    assert.deepEqual(
+      ferramentas.map((f) => f.name),
+      [nome],
+    )
+    assert.equal(ferramentas[0].inputSchema.properties.dry_run.default, true)
+    assert.equal((await chamar(lista, teste, { 'x-api-key': teste })).status, 401)
+    assert.equal((await chamar([lista], teste)).status, 400)
+    assert.equal((await chamar(lista, teste, { 'content-type': 'text/plain' })).status, 415)
+    assert.equal((await chamar('x'.repeat(65536), teste)).status, 413)
+    const atual = '2026-07-28'
+    const _meta = {
+      'io.modelcontextprotocol/protocolVersion': atual,
+      'io.modelcontextprotocol/clientCapabilities': {},
+    }
+    const descoberta = await chamar(rpc('server/discover', { _meta }), teste, {
+      'MCP-Protocol-Version': atual,
+      'Mcp-Method': 'server/discover',
+    })
+    assert.equal((await descoberta.json()).result.cacheScope, undefined)
+    const titulo = 'Possível incidente de teste em Portugal'
+    const url = 'https://x.com/Exemplo/status/1900000000000000123'
+    const lead = {
+      title: titulo,
+      country: 'PT',
+      publication_date: new Date().toISOString().slice(0, 10),
+      sources: [{ url }],
+      requires_editorial_validation: true,
+    }
+    const dados = { source: 'grok', status: 'success', total_leads: 1, leads: [lead] }
+    const enviar = (args) => rpc('tools/call', { name: nome, arguments: args })
+    const escrita = enviar({ ...dados, dry_run: false })
+    const base = revisao()
+    const publica = await chamar(escrita, null, {}, '/mcp')
+    assert.equal((await publica.json()).error.code, -32602)
+    assert.equal(
+      (await (await chamar(rpc('tools/call', { name: 'pesquisar_brechas' }), teste)).json()).error.code,
+      -32602,
+    )
+    const vazio = enviar({ source: 'grok', status: 'no_results', total_leads: 0, leads: [], dry_run: true })
+    assert.equal((await (await chamar(vazio, teste)).json()).result.structuredContent.inserted, 0)
+    const simulado = await chamar(enviar(dados), teste)
+    assert.deepEqual((await simulado.json()).result.structuredContent, {
+      environment: 'dev',
+      dry_run: true,
+      received: 1,
+      inserted: 0,
+      duplicates: 0,
+      unique_in_batch: 1,
+    })
+    assert.equal(ultimo(simulado).grok.estado, 'simulacao')
+    assert.equal((await (await chamar(escrita, teste)).json()).result.isError, true)
+    assert.equal(revisao(), base)
+    const chave = await criarChave('escrever')
+    assert.equal((await chamar(escrita, teste)).status, 401)
+    const inicial = revisao()
+    const misto = enviar({
+      ...dados,
+      dry_run: false,
+      total_leads: 2,
+      leads: [lead, { ...lead, country: 'ES' }],
+    })
+    assert.equal((await (await chamar(misto, chave)).json()).result.isError, true)
+    try {
+      for (const [causa, status] of [
+        ['leitura', 503],
+        ['concorrencia', 409],
+        ['escrita', 503],
+      ]) {
+        simular(causa)
+        const r = await chamar(escrita, chave)
+        assert.equal(r.status, status)
+        assert.equal(ultimo(r).grok, undefined)
+      }
+    } finally {
+      simular('')
+    }
+    assert.equal(revisao(), inicial)
+    assert.ok(!(await pedido('/admin/pistas')).html.includes(titulo))
+    simular('resposta-perdida')
+    const feita = await chamar(escrita, chave)
+    simular('')
+    assert.equal((await feita.json()).result.structuredContent.inserted, 1)
+    assert.equal(ultimo(feita).evento, 'mcp.grok')
+    assert.deepEqual(ultimo(feita).grok, { estado: 'concluida', recebidas: 1, inseridas: 1, repetidas: 0 })
+    const ensaio = await chamar(enviar(dados), chave)
+    assert.equal((await ensaio.json()).result.structuredContent.duplicates, 0)
+    const repetida = await chamar(escrita, chave)
+    assert.equal((await repetida.json()).result.structuredContent.duplicates, 1)
+    assert.equal(revisao(), inicial + 1)
+    const fila = await pedido('/admin/pistas')
+    assert.ok(fila.html.includes(titulo))
+    assert.ok(fila.html.includes('https://x.com/i/status/1900000000000000123'))
+    assert.equal((await pedido('/dados/registo.json')).html, '[]')
+    const id = fila.html.match(/name="id"\s+value="(pt-[0-9a-f]+)"/)?.[1]
+    assert.ok(id)
+    assert.equal((await pedido('/admin/pistas', { acao: 'arquivar', id })).status, 303)
+    assert.equal((await (await chamar(escrita, chave)).json()).result.structuredContent.duplicates, 1)
+    assert.ok(!(await pedido('/admin/pistas')).html.includes(titulo))
+    assert.equal((await pedido(painel, { acao: 'revogar' })).status, 303)
+    assert.equal((await chamar(lista, chave)).status, 401)
+    const expirada = await criarChave('simular')
+    t.mock.timers.tick(60_000)
+    for (let i = 0; i < 8; i++) assert.equal((await chamar(lista, chave)).status, 401)
+    const antesLimite = leituras()
+    assert.equal((await chamar(lista, chave)).status, 429)
+    assert.equal(leituras(), antesLimite)
+    t.mock.timers.tick(86400000)
+    assert.equal((await chamar(lista, expirada)).status, 401)
+    for (const valor of [teste, chave, expirada, titulo, url, '1900000000000000123']) verificarAusencia(valor)
+    assert.equal(chamadas, 0)
+  })
 })

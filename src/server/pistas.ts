@@ -329,6 +329,7 @@ export function guardarPistas(
   resultados: Resultado[],
   aoGuardar?: (r: Resultado, p: Pista) => void,
   plano?: PlanoPistas,
+  modo: 'normal' | 'apenas-inserir' = 'normal',
 ) {
   db.exec(
     'CREATE TABLE IF NOT EXISTS pistas (id TEXT PRIMARY KEY, titulo TEXT NOT NULL, data TEXT NOT NULL, fonte TEXT NOT NULL, arquivada INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID',
@@ -344,7 +345,8 @@ export function guardarPistas(
     plano && !resultados.some((r) => r.pistas?.length) ? new Set<string>() : identificadas(db)
   const ignorar = plano ? new Set<string>() : associadas
   for (const r of resultados) for (const id of r.estrangeiras ?? []) ignorar.add(id)
-  if (ignorar.size)
+  // Um conector externo pode sinalizar referências, nunca arquivar a fila existente.
+  if (ignorar.size && modo === 'normal')
     db.prepare(
       'UPDATE pistas SET arquivada=1 WHERE arquivada=0 AND id IN (SELECT value FROM json_each(?))',
     ).run(JSON.stringify([...ignorar]))

@@ -27,6 +27,7 @@ nomes.set('entidade', 'Comunicados das entidades')
 function eventoDaRota(rota: string, metodo: string) {
   if (rota === '/api/recolher') return 'recolha.acesso'
   if (rota === '/api/aviso') return 'aviso'
+  if (rota === '/mcp/grok') return 'mcp.grok'
   if (rota === '/mcp') return 'mcp'
   if (rota === '/rss.xml') return 'rss'
   if (rota.startsWith('/brecha/')) return 'noticia'
@@ -101,6 +102,7 @@ export class LogPedido {
   private etapa: Fase = 'acesso'
   private acao?: string
   private resultados?: number
+  private grok?: { estado: string; recebidas: number; inseridas: number; repetidas: number }
   private armazenamento?: ReturnType<typeof metricasBlob>
   private ficheiro?: string
   private iniciativa?: 'manual' | 'diaria' | 'horaria'
@@ -166,6 +168,15 @@ export class LogPedido {
       this.evento = 'admin.avisos'
       this.acao = canal.find((x) => x === acao) ?? 'invalida'
     }
+  }
+
+  pistasGrok(
+    estado: 'simulacao' | 'concluida' | 'invalida' | 'sem_permissao' | 'limite',
+    recebidas = 0,
+    inseridas = 0,
+    repetidas = 0,
+  ) {
+    this.grok = { estado, recebidas, inseridas, repetidas }
   }
 
   registo(pesquisa: boolean, resultados: number) {
@@ -381,6 +392,7 @@ export class LogPedido {
       ficheiro: this.ficheiro,
       acao: this.acao,
       resultados: this.resultados,
+      grok: this.grok,
       blob: m && { ...m, ...capacidade },
       iniciativa: this.iniciativa,
       fontes: this.fontes,

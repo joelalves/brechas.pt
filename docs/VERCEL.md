@@ -33,6 +33,8 @@ Sem armazenamento ligado, o site mostra uma demonstração identificada com seis
 
 A recolha agendada, o formulário confidencial, o Web Analytics e a indexação ficam desativados em DEV. Uma recolha manual altera apenas a cópia. Os restantes previews continuam em demonstração. Não guardes a base ou a palavra-passe no Git.
 
+O [conector Grok em DEV](GROK-MCP.md) recebe pistas para revisão na réplica através de `/mcp/grok`. A chave pode ser criada e revogada em `/admin/grok`. A simulação é o modo predefinido.
+
 ## 2. Ativar o registo e a área editorial
 
 1. No projeto, abre **Storage → Create Database → Blob**. Cria um armazenamento **Private** dedicado ao brechas.pt. Escolhe uma região europeia disponível e liga o armazenamento ao projeto apenas em **Production**. Mantém os nomes de variáveis propostos pela Vercel.

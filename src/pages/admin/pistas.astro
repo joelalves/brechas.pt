@@ -47,6 +47,7 @@ const recente = relatorios(db).find((r) =>
   <div class="botoes">
     <a href="/admin">Voltar às notícias</a>
     <a href="/fontes">Fontes e filtros</a>
+    {Astro.locals.dev && <a href="/admin/grok">Conector Grok · DEV</a>}
     <a href="/admin/agente?ficheiro=pesquisa">Preparar pesquisa em HTML</a>
     <a href="/admin/agente">Descarregar o prompt do agente</a>
     <a href="/admin/agente?ficheiro=fontes">Fontes em JSON</a>
@@ -58,6 +59,7 @@ const recente = relatorios(db).find((r) =>
   )}
   <section class="painel leitura">
     <h2>Agente de pesquisa</h2>
+    {Astro.locals.dev && <p><strong>A recolha automática está desativada neste Preview.</strong> O horário abaixo aplica-se à produção.</p>}
     <p>
       Das 07h às 23h de Lisboa, a cada duas horas, o agente cruza as pistas com o registo e publica novidades
       fundamentadas como «Por validar». Arquiva as pistas associadas, repetidas ou fora do âmbito. Se uma
