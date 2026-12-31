@@ -20,13 +20,14 @@ const headers = {
 
 /** Error del protocolo, con su código JSON-RPC y su estado HTTP. */
 class Fallo extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-    readonly status = 200,
-    readonly data?: object,
-  ) {
+  readonly code: number
+  readonly status: number
+  readonly data?: object
+  constructor(code: number, message: string, status = 200, data?: object) {
     super(message)
+    this.code = code
+    this.status = status
+    this.data = data
   }
 }
 

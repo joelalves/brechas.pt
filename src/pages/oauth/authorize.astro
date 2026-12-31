@@ -1,0 +1,33 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import { configuracaoOAuthDev, prepararPedidoGrok } from '../../server/grok-ponte.ts'
+
+if (!configuracaoOAuthDev(Astro.locals, Astro.url)) return new Response(null, { status: 404 })
+if (Astro.request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET' } })
+const pedido = prepararPedidoGrok(Astro.url.searchParams)
+// O clique na página inicia uma navegação no próprio site e preserva a sessão SameSite=Strict.
+if (pedido) {
+  Astro.cookies.set('bpt_grok_pedido', pedido, {
+    path: '/admin',
+    httpOnly: true,
+    secure: true,
+    sameSite: 'strict',
+    maxAge: 600,
+  })
+} else Astro.response.status = 400
+---
+
+<Pagina
+  grupo="Conector Grok · DEV"
+  titulo={pedido ? 'Ligar o Grok ao simulador' : 'Pedido de ligação inválido'}
+  intro={pedido
+    ? 'Se iniciaste esta ligação no Grok, continua para o backoffice de desenvolvimento. Aí podes autorizar ou recusar o pedido.'
+    : 'Verifica a configuração do conector e inicia uma nova ligação no Grok.'}
+>
+  {pedido && (
+    <div class="leitura">
+      <p>O pedido expira em 10 minutos. Se não reconheces este pedido, fecha a página.</p>
+      <a class="btn primary" href="/admin/autorizar-grok">Continuar para o backoffice</a>
+    </div>
+  )}
+</Pagina>

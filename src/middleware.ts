@@ -55,12 +55,16 @@ const processar = defineMiddleware(async (ctx, next) => {
   locals.demonstracao = !!cloud && !cloud.persistente
   locals.semEdicao = !!cloud && !cloud.editar
   const grok = caminho === '/mcp/grok'
-  if (grok && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
+  const consentimento = caminho === '/admin/autorizar-grok'
+  if ((grok || consentimento) && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
   if (caminho === '/mcp' && request.method === 'OPTIONS')
     return new Response(null, { status: 204, headers: { Allow: 'POST, OPTIONS' } })
   if (
     !['GET', 'HEAD'].includes(request.method) &&
-    !(post && (admin || grok || caminho === '/api/recolher' || caminho === '/mcp' || caminho === '/api/aviso'))
+    !(
+      post &&
+      (admin || grok || caminho === '/api/recolher' || caminho === '/mcp' || caminho === '/api/aviso')
+    )
   )
     return negar(405, 'Método inválido.')
 
@@ -109,6 +113,7 @@ const processar = defineMiddleware(async (ctx, next) => {
         } else locals.db = base()
         locals.log?.fase('acesso')
         const s = locals.db ? sessao(locals.db, token) : undefined
+        if (consentimento && !s && request.method === 'GET') return ctx.redirect('/admin/entrar?oauth=1')
         if (!login && !s)
           return post ? negar(401, 'Sessão expirada. Volta a entrar.') : ctx.redirect('/admin/entrar')
         locals.sessao = s
@@ -136,16 +141,24 @@ const processar = defineMiddleware(async (ctx, next) => {
       locals.log?.fase('aplicacao')
     }
     resp.headers.set('X-Content-Type-Options', 'nosniff')
-    resp.headers.set('Referrer-Policy', admin || caminho === '/avisar' ? 'same-origin' : 'no-referrer')
+    const retornoGrok = consentimento && post && resp.status === 303
+    resp.headers.set(
+      'Referrer-Policy',
+      (admin || caminho === '/avisar') && !retornoGrok ? 'same-origin' : 'no-referrer',
+    )
     resp.headers.set('X-Frame-Options', 'DENY')
     resp.headers.set('Cache-Control', admin ? 'private, no-store' : 'no-store')
     resp.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
     if (admin || locals.demonstracao || locals.dev) resp.headers.set('X-Robots-Tag', 'noindex, nofollow')
-    if (import.meta.env.PROD)
+    if (import.meta.env.PROD) {
+      // Alguns navegadores aplicam form-action também ao redirecionamento após o consentimento.
+      const retorno = consentimento ? ' https://grok.com/connectors-oauth-exchange-code/' : ''
       resp.headers.set(
         'Content-Security-Policy',
-        "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; form-action 'self'",
+        "default-src 'self'; base-uri 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; form-action 'self'" +
+          retorno,
       )
+    }
     return resp
   } catch (e) {
     if (e instanceof Conflito)

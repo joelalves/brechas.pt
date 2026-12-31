@@ -22,7 +22,7 @@ const indices = new Map(
   }),
 )
 import { gerar, cifrar, ler } from '../src/data/canal.ts'
-import { randomUUID } from 'node:crypto'
+import { createHmac, randomUUID } from 'node:crypto'
 import { registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
 import { abrir } from '../src/server/db.ts'
@@ -1250,6 +1250,168 @@ test('função Astro da Vercel', async (t) => {
       )
       assert.equal((await pedido('/dados/registo.json')).html, '[]')
       verificarAusencia(senha)
+    },
+  )
+  await t.test(
+    'OAuth Grok exige consentimento em DEV e só envia decisões assinadas ao simulador',
+    async (sub) => {
+      const anterior = { host, origem, cookie, csrf }
+      const ambiente = ['VERCEL_ENV', 'VERCEL_BRANCH_URL', 'BRECHAS_DEV_OAUTH_LINK'].map((k) => [
+        k,
+        process.env[k],
+      ])
+      sub.after(() => {
+        ;({ host, origem, cookie, csrf } = anterior)
+        for (const [k, v] of ambiente) {
+          if (v === undefined) delete process.env[k]
+          else process.env[k] = v
+        }
+      })
+      host = 'brechas-pt-git-dev-brechas.vercel.app'
+      origem = 'https://' + host
+      process.env.VERCEL_BRANCH_URL = host
+      const emissor = 'https://brechas-mcp-dev.vercel.app'
+      const retorno = 'https://grok.com/connectors-oauth-exchange-code/'
+      const consentir = '/admin/autorizar-grok'
+      const painel = '/admin/grok'
+      const state = randomUUID() + '&a=1'
+      const cliente = 'brechas-grok-dev'
+      const desafio = 'p'.repeat(43)
+      const code = 'c'.repeat(43) + '.' + 'h'.repeat(43)
+      const iniciar =
+        '/oauth/authorize?' +
+        new URLSearchParams({
+          response_type: 'code',
+          client_id: cliente,
+          redirect_uri: retorno,
+          state,
+          resource: emissor + '/mcp',
+          scope: 'leads:simulate',
+          code_challenge_method: 'S256',
+          code_challenge: desafio,
+        })
+      const chamadas = []
+      sub.mock.method(globalThis, 'fetch', async (url, opcoes) => {
+        chamadas.push({ url, ...opcoes })
+        return Response.json({ code })
+      })
+
+      delete process.env.BRECHAS_DEV_OAUTH_LINK
+      assert.equal((await pedido(iniciar)).status, 404)
+      const manual = await pedido(painel)
+      assert.match(manual.html, /Criar chave de simulação/)
+      assert.doesNotMatch(manual.html, /revogar-oauth/)
+      assert.equal((await pedido(painel, { acao: 'revogar-oauth' })).status, 404)
+      process.env.BRECHAS_DEV_OAUTH_LINK = 'a'.repeat(64)
+      process.env.VERCEL_ENV = 'production'
+      for (const caminho of [iniciar, consentir]) assert.equal((await pedido(caminho)).status, 404)
+      process.env.VERCEL_ENV = 'preview'
+      const config = await pedido(painel)
+      for (const valor of [
+        emissor + '/mcp',
+        emissor + '/oauth/authorize',
+        emissor + '/oauth/token',
+        'revogar-oauth',
+      ])
+        assert.ok(config.html.includes(valor))
+      assert.ok(!config.html.includes(process.env.BRECHAS_DEV_OAUTH_LINK))
+
+      cookie = csrf = ''
+      const invalido = await pedido(iniciar.replace('S256', 'plain'))
+      assert.equal(invalido.status, 400)
+      assert.equal(invalido.headers.get('set-cookie'), null)
+      const entrada = await pedido(iniciar)
+      assert.equal(entrada.status, 200)
+      assert.equal(entrada.headers.get('referrer-policy'), 'no-referrer')
+      assert.ok(entrada.html.includes('href="' + consentir + '"'))
+      const cabecalho = entrada.headers.get('set-cookie')
+      for (const atributo of [
+        'bpt_grok_pedido=',
+        'Path=/admin',
+        'Secure',
+        'HttpOnly',
+        'SameSite=Strict',
+        'Max-Age=600',
+      ])
+        assert.ok(cabecalho.includes(atributo))
+      cookie = cabecalho.split(';')[0]
+      const acesso = login + '?oauth=1'
+      assert.equal((await pedido(consentir)).headers.get('location'), acesso)
+      const sessao = await pedido(acesso, { nome: 'editor', segredo: process.env.BRECHAS_DEV_ADMIN_PASSWORD })
+      assert.equal(sessao.status, 303)
+      assert.equal(sessao.headers.get('location'), consentir)
+      cookie += '; ' + sessao.headers.get('set-cookie').split(';')[0]
+      const base = revisao()
+      const pagina = await pedido(consentir)
+      assert.equal(pagina.status, 200)
+      assert.match(pagina.html, /leads:simulate/)
+      csrf = pagina.html.match(/name="csrf"\s+value="([a-f0-9]+)"/)?.[1]
+      const id = pagina.html.match(/name="id"\s+value="([\w-]{43})"/)?.[1]
+      assert.ok(id && csrf)
+      const autorizar = { id, acao: 'autorizar' }
+      assert.equal((await pedido(consentir, { ...autorizar, csrf: 'errado' })).status, 403)
+      assert.equal((await pedido(consentir, { ...autorizar, id: 'outro' })).status, 400)
+      assert.equal(chamadas.length, 0)
+      const validarRetorno = (res, campos) => {
+        assert.equal(res.status, 303)
+        assert.equal(res.headers.get('referrer-policy'), 'no-referrer')
+        assert.match(res.headers.get('set-cookie'), /bpt_grok_pedido=.*1970/)
+        const destino = new URL(res.headers.get('location'))
+        assert.deepEqual(Object.fromEntries(destino.searchParams), { state, iss: emissor, ...campos })
+        destino.search = ''
+        assert.equal(destino.href, retorno)
+      }
+      validarRetorno(await pedido(consentir, autorizar), { code })
+      assert.equal(chamadas.length, 1)
+
+      cookie = anterior.cookie
+      csrf = anterior.csrf
+      assert.equal((await pedido(consentir, autorizar)).status, 400)
+      const novo = (await pedido(iniciar)).headers.get('set-cookie').split(';')[0]
+      cookie += '; ' + novo
+      const novoId = (await pedido(consentir)).html.match(/name="id"\s+value="([\w-]{43})"/)?.[1]
+      assert.ok(novoId && novoId !== id)
+      assert.equal((await pedido(consentir, autorizar)).status, 400)
+      validarRetorno(await pedido(consentir, { id: novoId, acao: 'recusar' }), { error: 'access_denied' })
+      cookie = anterior.cookie
+      assert.equal((await pedido(painel, { acao: 'revogar-oauth', csrf: 'errado' })).status, 403)
+      assert.equal(chamadas.length, 1)
+      assert.equal((await pedido(painel, { acao: 'revogar-oauth' })).status, 303)
+      assert.equal(revisao(), base)
+
+      // Verificar fora do mock para que o tratamento de erros da aplicação não esconda falhas.
+      assert.equal(chamadas.length, 2)
+      for (const [i, r] of chamadas.entries()) {
+        assert.equal(r.url, emissor + '/interno/decisao')
+        assert.equal(r.method, 'POST')
+        assert.equal(r.redirect, 'error')
+        const assinatura = createHmac('sha256', process.env.BRECHAS_DEV_OAUTH_LINK)
+          .update('decisao:' + r.body)
+          .digest('base64url')
+        assert.deepEqual(Object.fromEntries(new Headers(r.headers)), {
+          'content-type': 'application/json',
+          'x-decisao-grok': assinatura,
+        })
+        const { nonce, ...campos } = JSON.parse(r.body)
+        assert.match(nonce, /^[a-f0-9]{32}$/)
+        assert.deepEqual(
+          campos,
+          i === 0
+            ? { operacao: 'autorizar', instante: Date.now(), cliente, desafio }
+            : { operacao: 'revogar', instante: Date.now() },
+        )
+        verificarAusencia(assinatura)
+      }
+      for (const v of [
+        process.env.BRECHAS_DEV_OAUTH_LINK,
+        state,
+        code,
+        desafio,
+        id,
+        novoId,
+        novo.split('=')[1],
+      ])
+        verificarAusencia(v)
     },
   )
   await t.test('MCP Grok só recebe pistas privadas no Preview DEV e nunca publica', async (sub) => {

@@ -2,7 +2,9 @@
 import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
 import { entrar, duracao, Limite } from '../../server/auth.ts'
-if (Astro.locals.sessao) return Astro.redirect('/admin')
+const grok = Astro.locals.dev && Astro.url.searchParams.get('oauth') === '1'
+const destino = grok ? '/admin/autorizar-grok' : '/admin'
+if (Astro.locals.sessao) return Astro.redirect(destino)
 const form = Astro.locals.form
 let erro = ''
 if (form) {
@@ -21,7 +23,7 @@ if (form) {
         httpOnly: true,
         secure: Astro.url.protocol === 'https:',
       })
-      return Astro.redirect('/admin', 303)
+      return Astro.redirect(destino, 303)
     }
     Astro.response.status = 401
     erro = 'Os dados de acesso não estão corretos.'
@@ -48,7 +50,9 @@ if (form) {
       </>
     ) : (
       <>
-        <p>Revê as notícias automáticas, confirma as fontes e gere as publicações.</p>
+        <p>{grok
+          ? 'Entra para rever o pedido de ligação do Grok. A decisão é tomada no passo seguinte.'
+          : 'Revê as notícias automáticas, confirma as fontes e gere as publicações.'}</p>
         {erro && (
           <p role="alert" class="erro">
             {erro}

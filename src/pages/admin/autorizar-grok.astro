@@ -1,0 +1,66 @@
+---
+import Pagina from '../../components/Pagina.astro'
+import { configuracaoOAuthDev, decidirGrok, lerPedidoGrok } from '../../server/grok-ponte.ts'
+
+const { sessao, form } = Astro.locals
+if (!sessao || !configuracaoOAuthDev(Astro.locals, Astro.url)) return new Response(null, { status: 404 })
+const cookie = Astro.cookies.get('bpt_grok_pedido')?.value
+const pedido = lerPedidoGrok(cookie)
+let erro = ''
+if (!cookie || !pedido) {
+  Astro.response.status = 400
+  erro = 'O pedido expirou ou é inválido. Inicia uma nova ligação no Grok.'
+} else if (form) {
+  const acao = form.get('acao')
+  if (
+    form.getAll('id').length !== 1 || form.get('id') !== pedido.id ||
+    form.getAll('acao').length !== 1 || (acao !== 'autorizar' && acao !== 'recusar')
+  ) {
+    Astro.response.status = 400
+    erro = 'Este formulário não corresponde ao pedido atual. Inicia uma nova ligação no Grok.'
+  } else {
+    try {
+      const destino = await decidirGrok(cookie, acao === 'autorizar')
+      Astro.cookies.delete('bpt_grok_pedido', { path: '/admin', httpOnly: true, secure: true, sameSite: 'strict' })
+      return Astro.redirect(destino, 303)
+    } catch {
+      Astro.response.status = 503
+      erro = 'Não foi possível concluir o pedido. Tenta ligar o Grok novamente mais tarde.'
+    }
+  }
+}
+---
+
+<Pagina
+  grupo="Backoffice · DEV"
+  titulo="Autorizar o Grok?"
+  intro="Esta ligação permite ao Grok simular o envio de pistas no ambiente de desenvolvimento."
+>
+  <section class="painel leitura">
+    {erro || !pedido ? (
+      <>
+        <p role="alert" class="erro">{erro}</p>
+        <a href="/admin/grok">Ver configuração do conector</a>
+      </>
+    ) : (
+      <>
+        <h2>Permissão de simulação</h2>
+        <p>O cliente <code>{pedido.cliente}</code> pede a permissão <code>leads:simulate</code>.</p>
+        <p>
+          O simulador valida o formato das pistas e identifica repetições no mesmo lote.
+          Não guarda pistas, não publica notícias e não tem acesso ao registo de produção.
+        </p>
+        <p>
+          Autoriza apenas se iniciaste esta ligação no Grok. Podes revogar o acesso em
+          <a href="/admin/grok">Conector Grok</a>.
+        </p>
+        <form method="post" class="botoes">
+          <input type="hidden" name="csrf" value={sessao.csrf} />
+          <input type="hidden" name="id" value={pedido.id} />
+          <button class="btn" name="acao" value="recusar">Recusar</button>
+          <button class="btn primary" name="acao" value="autorizar">Autorizar simulação</button>
+        </form>
+      </>
+    )}
+  </section>
+</Pagina>

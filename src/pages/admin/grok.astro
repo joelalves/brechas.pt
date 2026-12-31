@@ -1,16 +1,35 @@
 ---
 import Pagina from '../../components/Pagina.astro'
 import { emitirChaveGrok, estadoGrok, limiteGrok, revogarGrok } from '../../server/grok-acesso'
+import { configuracaoOAuthDev, revogarOAuthGrok } from '../../server/grok-ponte.ts'
 
 const { dev, semEdicao, db, sessao, form } = Astro.locals
 if (!dev || semEdicao || !db || !sessao) return new Response(null, { status: 404 })
+const oauth = configuracaoOAuthDev(Astro.locals, Astro.url)
 const acao = form?.get('acao')
+if (form && form.getAll('acao').length !== 1) return new Response(null, { status: 422 })
+const aviso = { path: '/admin/grok', httpOnly: true, secure: true, sameSite: 'strict' } as const
+const revogado = oauth && !form && Astro.cookies.get('bpt_grok_revogado')?.value === '1'
+if (revogado) Astro.cookies.delete('bpt_grok_revogado', aviso)
+let erroOAuth = false
+if (acao === 'revogar-oauth') {
+  if (!oauth) return new Response(null, { status: 404 })
+  try {
+    await revogarOAuthGrok()
+    Astro.cookies.set('bpt_grok_revogado', '1', { ...aviso, maxAge: 30 })
+    return Astro.redirect('/admin/grok', 303)
+  } catch {
+    erroOAuth = true
+    Astro.response.status = 503
+  }
+}
 if (acao === 'revogar') {
   revogarGrok(db)
   return Astro.redirect('/admin/grok', 303)
 }
-if (form && acao !== 'simular' && acao !== 'escrever') return new Response(null, { status: 422 })
-const chave = form ? emitirChaveGrok(db, acao === 'escrever') : null
+const criarChave = acao === 'simular' || acao === 'escrever'
+if (form && !criarChave && acao !== 'revogar-oauth') return new Response(null, { status: 422 })
+const chave = criarChave ? emitirChaveGrok(db, acao === 'escrever') : null
 const estado = estadoGrok(db)
 const expira = estado && new Intl.DateTimeFormat('pt-PT', {
   timeZone: 'Europe/Lisbon', dateStyle: 'short', timeStyle: 'short',
@@ -24,8 +43,39 @@ const expira = estado && new Intl.DateTimeFormat('pt-PT', {
   <div class="botoes">
     <a href="/admin/pistas#pendentes">Voltar às pistas</a>
   </div>
+  {oauth && (
+    <section class="painel leitura oauth">
+      <h2>Ligação recomendada com OAuth e PKCE</h2>
+      <p>
+        No Grok, cria um conector personalizado com transporte Streamable HTTP.
+        Esta ligação só permite simular o envio de pistas com <code>dry_run=true</code>.
+      </p>
+      <dl>
+        <dt>Endereço MCP</dt><dd><code>{oauth.recurso}</code></dd>
+        <dt>URL de autorização</dt><dd><code>{oauth.emissor}/oauth/authorize</code></dd>
+        <dt>URL de token</dt><dd><code>{oauth.emissor}/oauth/token</code></dd>
+        <dt>Client ID</dt><dd><code>brechas-grok-dev</code></dd>
+        <dt>Scope</dt><dd><code>leads:simulate</code></dd>
+        <dt>Fluxo</dt><dd>Authorization Code com PKCE <code>S256</code></dd>
+        <dt>Autenticação do cliente</dt><dd><code>none</code> (deixa o Client Secret em branco)</dd>
+      </dl>
+      <p>
+        Confirma o pedido no backoffice de DEV. Nunca introduzas a palavra-passe editorial
+        ou uma chave manual no Grok para esta ligação.
+      </p>
+      {erroOAuth ? (
+        <p role="alert" class="erro">Não foi possível confirmar a revogação. Tenta novamente mais tarde.</p>
+      ) : revogado && (
+        <p role="status">O acesso OAuth foi revogado. Para voltar a usar o conector, liga-o novamente no Grok.</p>
+      )}
+      <form method="post" class="botoes">
+        <input type="hidden" name="csrf" value={sessao.csrf} />
+        <button name="acao" value="revogar-oauth" class="btn danger">Revogar acesso OAuth</button>
+      </form>
+    </section>
+  )}
   <section class="painel leitura">
-    <h2>Ligação MCP</h2>
+    <h2>{oauth ? 'Alternativa com chave manual no Preview' : 'Ligação MCP'}</h2>
     <p>Adiciona um conector personalizado no Grok com este endereço e transporte Streamable HTTP.</p>
     <code>{Astro.url.origin}/mcp/grok</code>
     <p>
@@ -83,6 +133,14 @@ const expira = estado && new Intl.DateTimeFormat('pt-PT', {
   )}
 </Pagina>
 <style>
+  .oauth { margin-bottom: 24px; }
+  .oauth dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 20px; }
+  .oauth dt { font-weight: 600; }
+  .oauth dd { margin: 0; }
+  @media (max-width: 640px) {
+    .oauth dl { display: block; }
+    .oauth dd { margin-bottom: 12px; }
+  }
   textarea { display: block; width: 100%; margin: 0.6rem 0 1rem; }
   code { overflow-wrap: anywhere; user-select: all; }
 </style>
