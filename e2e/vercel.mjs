@@ -100,7 +100,7 @@ test('função Astro da Vercel', async (t) => {
     assert.ok(valor && !saida.join('\n').includes(valor), 'Valor privado na consola')
 
   // A identidade de teste destina-se exclusivamente ao modelo, nunca às fontes nem aos logs.
-  function simularAgente(ler) {
+  function simularAgente(ler, falharPrimeiro = false) {
     const oidc = randomUUID()
     process.env.VERCEL_OIDC_TOKEN = oidc
     let chamadas = 0
@@ -114,8 +114,8 @@ test('função Astro da Vercel', async (t) => {
       }
       const body = JSON.parse(options.body)
       if (headers.get('authorization') !== 'Bearer ' + oidc) erros.push('Identidade incorreta no gateway.')
-      if (options.method !== 'POST' || body.model !== 'openai/gpt-5.4-nano')
-        erros.push('Pedido de revisão inválido.')
+      const modelo = falharPrimeiro && chamadas === 1 ? 'openai/gpt-5.4-nano' : 'mistral/mistral-5-nano'
+      if (options.method !== 'POST' || body.model !== modelo) erros.push('Pedido de revisão inválido.')
       const articles = JSON.parse(body.messages[1].content)
       const schema = body.response_format.json_schema.schema
       if (schema.required.length !== articles.length) erros.push('Número errado de artigos.')
@@ -126,6 +126,7 @@ test('função Astro da Vercel', async (t) => {
         }),
       )
       chamadas++
+      if (falharPrimeiro && chamadas === 1) return new Response(null, { status: 503 })
       return Response.json({
         choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(results) } }],
       })
@@ -326,6 +327,8 @@ test('função Astro da Vercel', async (t) => {
         verificarIA()
         assert.equal(realizado.status, 200)
         const relatorio = JSON.parse(realizado.html)
+        assert.equal(relatorio.ia.modelo, 'mistral/mistral-5-nano')
+        assert.equal(relatorio.ia.pedidos, 1)
         assert.equal(relatorio.historicas, arquivo.length)
         assert.equal(relatorio.publicadas, 6 + arquivo.length)
         assert.equal(relatorio.fontes.filter((f) => f.falhou).length, 2)
@@ -1082,10 +1085,14 @@ test('função Astro da Vercel', async (t) => {
             )
           if (url.includes('hn.algolia.com')) return Response.json({ hits: [] })
           return new Response(url.includes('haveibeenpwned') ? '[]' : '<rss><channel></channel></rss>')
-        })
+        }, true)
         const res = await pedido('/api/recolher', null, token)
         verificarIA()
         assert.equal(res.status, 200)
+        assert.equal(ultimo(res).ia.modelo, 'openai/gpt-5.4-nano')
+        assert.equal(ultimo(res).ia.motivoAlternativa, 'http_503')
+        assert.equal(ultimo(res).ia.pedidos, 2)
+        assert.ok(!('motivoAlternativa' in JSON.parse(res.html).ia))
         assert.equal(ultimo(res).atualizadas, 1)
         const cnpdLog = dominios(res).find((d) => d.dominio === 'www.cnpd.pt')
         assert.equal(cnpdLog.atualizadas, 1)
