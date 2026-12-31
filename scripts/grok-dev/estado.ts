@@ -1,10 +1,15 @@
 import { BlobPreconditionFailedError, get, head, put } from '@vercel/blob'
 
-// Um único consentimento temporário por simulador. A autorização seguinte ou a
+// Um único consentimento ativo para o Grok DEV. A autorização seguinte ou a
 // revogação invalida a anterior. Só guardar resumos e parâmetros de vinculação.
 export type Estado =
-  | { tipo: 'codigo'; resumo: string; expira: number; desafio: string; cliente: string }
-  | { tipo: 'acesso'; resumo: string; expira: number }
+  | { tipo: 'codigo'; resumo: string; expira: number; desafio: string; cliente: string; escrita?: boolean }
+  | {
+      tipo: 'acesso'
+      resumo: string
+      expira: number
+      renovacao?: { cliente: string; resumo: string; familia: string; limite: number }
+    }
   | { tipo: 'revogado'; instante: number }
 export interface Cofre {
   ler: () => Promise<Estado | undefined>
@@ -32,7 +37,11 @@ export const cofre: Cofre = {
         addRandomSuffix: false,
         allowOverwrite: true,
         contentType: 'application/json',
-        ttlDays: 1,
+        // A rotação não prolonga a data limite do consentimento.
+        ttlDays:
+          valor.tipo === 'acesso' && valor.renovacao
+            ? Math.max(1, Math.ceil((valor.renovacao.limite - Date.now()) / 86400000))
+            : 1,
         ifMatch: etag,
       })
       return !!resultado.etag

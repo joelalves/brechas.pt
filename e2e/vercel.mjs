@@ -1402,6 +1402,23 @@ test('função Astro da Vercel', async (t) => {
         )
         verificarAusencia(assinatura)
       }
+      const escrever = iniciar
+        .replace('leads%3Asimulate', 'leads%3Asubmit')
+        .replace('%2Fmcp&', '%2Fmcp%2Fpistas&')
+      const inicioFila = await pedido(escrever)
+      assert.equal(inicioFila.status, 200)
+      cookie = anterior.cookie + '; ' + inicioFila.headers.get('set-cookie').split(';')[0]
+      const aprovar = await pedido(consentir)
+      assert.match(aprovar.html, /Autorizar pistas em DEV/)
+      assert.match(aprovar.html, /leads:submit/)
+      const idFila = aprovar.html.match(/name="id"\s+value="([\w-]{43})"/)?.[1]
+      assert.ok(idFila)
+      assert.equal((await pedido(consentir, { id: idFila, acao: 'autorizar' })).status, 400)
+      validarRetorno(await pedido(consentir, { id: idFila, acao: 'autorizar-pistas' }), { code })
+      assert.equal(chamadas.length, 3)
+      assert.equal(JSON.parse(chamadas[2].body).escrita, true)
+      assert.match(config.html, /grok-tarefa/)
+      assert.ok(config.html.includes(emissor + '/mcp/pistas'))
       for (const v of [
         process.env.BRECHAS_DEV_OAUTH_LINK,
         state,
@@ -1573,4 +1590,142 @@ test('função Astro da Vercel', async (t) => {
     for (const valor of [teste, chave, expirada, titulo, url, '1900000000000000123']) verificarAusencia(valor)
     assert.equal(chamadas, 0)
   })
+  await t.test(
+    'A ponte OIDC insere só pistas de DEV, confirma o Blob, limita e elimina repetições',
+    async (sub) => {
+      const antes = { ...process.env }
+      const anterior = { host, origem, cookie, csrf }
+      sub.after(() => {
+        process.env = antes
+        ;({ host, origem, cookie, csrf } = anterior)
+        simular('')
+      })
+      const { enviarPistas, receberPistas } = await import('../scripts/grok-dev/pistas.ts')
+      const chave = 's'.repeat(64)
+      const identidade = () =>
+        'teste.' +
+        Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 600 })).toString('base64url') +
+        '.local'
+      let oidc = identidade()
+      host = 'brechas-pt-git-dev-brechas.vercel.app'
+      origem = 'https://' + host
+      Object.assign(process.env, {
+        VERCEL_BRANCH_URL: host,
+        BRECHAS_DEV_OAUTH_LINK: chave,
+        VERCEL_OIDC_TOKEN: oidc,
+      })
+      cookie = csrf = ''
+      const acesso = await pedido(login, { nome: 'editor', segredo: process.env.BRECHAS_DEV_ADMIN_PASSWORD })
+      assert.equal(acesso.status, 303)
+      cookie = acesso.headers.get('set-cookie').split(';')[0]
+      const path = '/api/grok-pistas'
+      const enviar = (body, headers = {}) =>
+        app.fetch(
+          new Request(origem + path, {
+            method: 'POST',
+            headers: { host, 'x-forwarded-proto': 'https', 'content-type': 'application/json', ...headers },
+            body,
+          }),
+        )
+      const leiturasAntes = leituras()
+      assert.equal((await enviar('{}')).status, 403)
+      process.env.VERCEL_ENV = 'production'
+      assert.equal((await enviar('{}')).status, 404)
+      process.env.VERCEL_ENV = 'preview'
+      assert.equal(leituras(), leiturasAntes)
+      const chamadas = []
+      sub.mock.method(globalThis, 'fetch', async (url, op) => {
+        assert.equal(url, origem + path)
+        assert.equal(op.redirect, 'error')
+        assert.equal(op.headers['x-vercel-trusted-oidc-idp-token'], oidc)
+        assert.equal(op.headers.authorization, undefined)
+        chamadas.push(op)
+        return enviar(op.body, op.headers)
+      })
+      const inicial = revisao()
+      assert.equal(await enviarPistas(chave), 'pronta')
+      assert.equal(revisao(), inicial)
+      assert.equal((await enviar(chamadas[0].body + ' ', chamadas[0].headers)).status, 403)
+      const titulo = 'Teste de notícia local para Portugal'
+      const base = {
+        country: 'PT',
+        title: titulo,
+        publication_date: new Date().toISOString().slice(0, 10),
+        requires_editorial_validation: true,
+        summary: 'Campo opcional confidencial de teste',
+      }
+      const lead = (i) => ({
+        ...base,
+        sources: [{ url: 'https://x.com/CanalFicticio/status/1800000000000000' + i }],
+      })
+      const ferramentas = []
+      const chamar = async (leads, dry_run = false) => {
+        const args = {
+          source: 'grok',
+          status: leads.length ? 'success' : 'no_results',
+          total_leads: leads.length,
+          leads,
+          dry_run,
+        }
+        const request = new Request('https://brechas-mcp-dev.vercel.app/mcp/pistas', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name: 'submeter_pistas_grok', arguments: args },
+          }),
+        })
+        const r = await receberPistas(request, chave, (m) => ferramentas.push(m))
+        return (await r.json()).result
+      }
+      assert.equal((await chamar([lead(1)], true)).structuredContent.inserted, 0)
+      assert.equal((await chamar([])).structuredContent.inserted, 0)
+      assert.equal((await chamar([{ ...lead(1), country: 'ES' }])).isError, true)
+      assert.equal(chamadas.length, 1)
+      for (const causa of ['leitura', 'concorrencia', 'escrita']) {
+        simular(causa)
+        assert.equal((await chamar([lead(1)])).isError, true)
+      }
+      simular('')
+      assert.equal(revisao(), inicial)
+      const ok = await chamar([lead(1), lead(1)])
+      assert.deepEqual(ok.structuredContent, {
+        environment: 'dev',
+        dry_run: false,
+        received: 2,
+        inserted: 1,
+        duplicates: 1,
+        unique_in_batch: 1,
+      })
+      assert.equal((await chamar([lead(1)])).structuredContent.duplicates, 1)
+      assert.equal(revisao(), inicial + 1)
+      const html = (await pedido('/admin/pistas')).html
+      assert.match(html, /Grok · DEV/)
+      assert.ok(html.includes(titulo))
+      assert.ok(!html.includes(base.summary))
+      const b = chamadas.at(-1)
+      assert.ok(!b.body.includes(base.summary) && !b.body.includes('CanalFicticio'))
+      assert.equal((await pedido('/dados/registo.json')).html, '[]')
+      for (let i = 0; i < 8; i++) {
+        const lote = Array.from({ length: 5 }, (_, k) => lead(i * 5 + k + 2))
+        assert.equal((await chamar(lote)).structuredContent.inserted, 5)
+      }
+      const antesLimite = revisao()
+      assert.equal((await chamar([42, 43, 44, 45, 46].map(lead))).isError, true)
+      assert.equal(ferramentas.at(-1).estado, 'limite')
+      assert.equal(revisao(), antesLimite)
+      assert.equal((await chamar([42, 43, 44, 45].map(lead))).structuredContent.inserted, 4)
+      t.mock.timers.tick(86400000)
+      assert.equal((await enviar(b.body, b.headers)).status, 403)
+      verificarAusencia(oidc)
+      // No dia seguinte a função recebe uma identidade nova da plataforma.
+      oidc = identidade()
+      process.env.VERCEL_OIDC_TOKEN = oidc
+      assert.equal((await chamar([lead(46)])).structuredContent.inserted, 1)
+      for (const valor of [chave, oidc, titulo, base.summary, b.headers['x-pistas-grok']])
+        verificarAusencia(valor)
+    },
+  )
 })

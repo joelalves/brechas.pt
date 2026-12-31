@@ -9,6 +9,8 @@ const raiz = fileURLToPath(new URL('../', import.meta.url))
 const destino = join(raiz, '.vercel/grok-dev')
 const catalogo = 'docs/brechas-pt-fontes.json'
 const blob = pacote.dependencies['@vercel/blob']
+const oidc = pacote.dependencies['@vercel/oidc']
+if (!/^\d+\.\d+\.\d+$/.test(oidc)) throw Error('A versão de @vercel/oidc tem de ser exata.')
 if (!/^\d+\.\d+\.\d+$/.test(blob)) throw Error('A versão de @vercel/blob tem de ser exata.')
 
 // O validador só precisa das datas e dos endereços públicos do catálogo.
@@ -22,13 +24,20 @@ const fontes = {
       code: JSON.stringify({
         dias_recentes,
         fuso,
-        fontes: fontes.map(({ url, indice, formato, ativa, tipo }) => ({ url, indice, formato, ativa, tipo })),
+        fontes: fontes.map(({ url, indice, formato, ativa, tipo }) => ({
+          url,
+          indice,
+          formato,
+          ativa,
+          tipo,
+        })),
       }),
     }
   },
 }
 
-const externo = (id) => id === '@vercel/blob' || (isBuiltin(id) && id !== 'node:sqlite')
+const externo = (id) =>
+  id === '@vercel/blob' || id === '@vercel/oidc' || (isBuiltin(id) && id !== 'node:sqlite')
 const compilacao = await rolldown({
   input: join(raiz, 'scripts/grok-dev/servico.ts'),
   platform: 'node',
@@ -72,7 +81,12 @@ const ficheiros = new Map([
   ['api/index.mjs', api.code],
   [
     'package.json',
-    json({ private: true, type: 'module', engines: { node: '24.x' }, dependencies: { '@vercel/blob': blob } }),
+    json({
+      private: true,
+      type: 'module',
+      engines: { node: '24.x' },
+      dependencies: { '@vercel/blob': blob, '@vercel/oidc': oidc },
+    }),
   ],
   ['vercel.json', json({ regions: ['cdg1'], rewrites: [{ source: '/(.*)', destination: '/api/index' }] })],
 ])

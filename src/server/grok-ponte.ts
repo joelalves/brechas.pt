@@ -9,6 +9,7 @@ import {
   pedidoAutorizacao,
   portal,
   recurso,
+  recursoPistas,
   retorno,
   segredoValido,
 } from './grok-oauth.ts'
@@ -21,7 +22,8 @@ function chave() {
 }
 
 export function configuracaoOAuthDev(locals: App.Locals, url: URL) {
-  if (locals.dev && !locals.semEdicao && url.origin === portal && chave()) return { emissor, recurso }
+  if (locals.dev && !locals.semEdicao && url.origin === portal && chave())
+    return { emissor, recurso, recursoPistas }
 }
 
 export function prepararPedidoGrok(p: URLSearchParams) {
@@ -50,7 +52,10 @@ export function lerPedidoGrok(cookie?: string) {
 }
 
 // Esta credencial nunca segue para o navegador ou para o cliente OAuth.
-async function enviar(operacao: 'autorizar' | 'revogar', pedido?: { cliente: string; desafio: string }) {
+async function enviar(
+  operacao: 'autorizar' | 'revogar',
+  pedido?: { cliente: string; desafio: string; escrita: boolean },
+) {
   const segredo = chave()
   if (!segredo) throw Error()
   const body = JSON.stringify({
@@ -59,6 +64,7 @@ async function enviar(operacao: 'autorizar' | 'revogar', pedido?: { cliente: str
     nonce: randomBytes(16).toString('hex'),
     cliente: pedido?.cliente,
     desafio: pedido?.desafio,
+    escrita: pedido?.escrita || undefined,
   })
   const r = await fetch(emissor + '/interno/decisao', {
     method: 'POST',

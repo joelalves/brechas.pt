@@ -54,7 +54,7 @@ const processar = defineMiddleware(async (ctx, next) => {
   if (locals.dev && !cloud?.persistente) return negar(503, 'A réplica de desenvolvimento está indisponível.')
   locals.demonstracao = !!cloud && !cloud.persistente
   locals.semEdicao = !!cloud && !cloud.editar
-  const grok = caminho === '/mcp/grok'
+  const grok = caminho === '/mcp/grok' || caminho === '/api/grok-pistas'
   const consentimento = caminho === '/admin/autorizar-grok'
   if ((grok || consentimento) && (!locals.dev || !cloud?.editar)) return negar(404, 'Recurso indisponível.')
   if (caminho === '/mcp' && request.method === 'OPTIONS')

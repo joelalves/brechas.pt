@@ -1,36 +1,52 @@
 # Grok em DEV com OAuth e PKCE
 
-O conector personalizado **Brechas.pt DEV** valida até cinco pistas públicas por pedido. A única permissão é `leads:simulate`. O simulador identifica repetições dentro do lote e devolve contagens. Não tem ligação à base editorial, não publica, não recolhe notícias e não aceita `dry_run: false`.
+## Escolher o destino
 
-## Configurar no Grok
+| Conector | Server URL | Scope | O que permite |
+|---|---|---|---|
+| Brechas.pt Pistas DEV | `https://brechas-mcp-dev.vercel.app/mcp/pistas` | `leads:submit` | Guardar pistas privadas em DEV apenas com `dry_run: false`. Por omissão simula. |
+| Brechas.pt DEV | `https://brechas-mcp-dev.vercel.app/mcp` | `leads:simulate` | Simular, mesmo que o cliente tente pedir escrita. |
 
-1. Abre o [backoffice do Preview](https://brechas-pt-git-dev-brechas.vercel.app/admin/grok) e entra com a conta editorial de DEV. Mantém a proteção da Vercel ativa.
-2. Em **Connect Apps → Add MCP Server** cria um conector personalizado. Deixa os cabeçalhos vazios. O conector de administração da Vercel é independente e não é necessário.
-3. Usa os valores abaixo se o Grok pedir registo manual. A descoberta automática também aceita o [identificador público oficial do Grok](https://grok.com/oauth/mcp-client.json).
-4. Na janela de autorização, escolhe **Continuar para o backoffice** e confirma **Autorizar simulação** apenas se iniciaste a ligação. Se necessário, autentica-te na Vercel e no backoffice do Preview. Nunca copies chaves, cookies ou a palavra-passe editorial para o Grok.
+Cada recurso exige consentimento próprio. O token do simulador não pode escrever. Há uma única autorização ativa por instalação. Uma nova autorização invalida a anterior. Nenhum conector permite ver a fila, modificar notícias, publicar ou executar o agente editorial.
 
-| Campo | Valor |
+## Configurar a fila privada
+
+1. Entra no [backoffice do Preview DEV](https://brechas-pt-git-dev-brechas.vercel.app/admin/grok). Mantém a proteção da Vercel ativa.
+2. Em [Connectors](https://grok.com/connectors), cria um conector personalizado **Brechas.pt Pistas DEV** com o endereço terminado em `/mcp/pistas`. Escolhe Streamable HTTP e OAuth. Deixa os cabeçalhos e o Client Secret em branco. Usa apenas este conector na tarefa.
+3. No ecrã de consentimento, confirma **Autorizar pistas em DEV**. Se apenas vires **Autorizar simulação**, verifica o URL e o âmbito. O regresso autorizado é `https://grok.com/connectors-oauth-exchange-code/`, com a barra final. Nunca forneças chaves, credenciais ou cookies ao Grok.
+4. Faz o teste sem escrita abaixo e verifica a resposta. Para testar uma gravação usa uma pista pública real com `dry_run: false`. Confirma a contagem em `inserted` e a presença de **Grok · Por verificar** em [Pistas por analisar](https://brechas-pt-git-dev-brechas.vercel.app/admin/pistas#pendentes). Uma repetição da mesma referência deve dar zero inserções.
+
+| Campo manual | Valor |
 |---|---|
-| Name | Brechas.pt DEV |
-| Server URL | `https://brechas-mcp-dev.vercel.app/mcp` |
 | Client ID | `brechas-grok-dev` |
-| Client Secret | Deixar vazio |
 | Authorization Endpoint | `https://brechas-mcp-dev.vercel.app/oauth/authorize` |
 | Token Endpoint | `https://brechas-mcp-dev.vercel.app/oauth/token` |
-| Scopes | `leads:simulate` |
-| Token Auth Method | `none (PKCE only)` com S256 |
+| Token Auth Method | `none` com PKCE S256 |
+| Scope da fila | `leads:submit` |
 
-O regresso permitido é exclusivamente `https://grok.com/connectors-oauth-exchange-code/`, com a barra final. O pedido de consentimento expira em 10 minutos. O código de autorização dura 2 minutos e é de uso único. O acesso dura 1 hora, sem renovação automática. Só há uma autorização ativa. Voltar a autorizar ou escolher **Revogar acesso OAuth** em DEV invalida a anterior. Para este ensaio não é necessário ativar tarefas.
+A descoberta aceita também o [identificador público oficial do Grok](https://grok.com/oauth/mcp-client.json). O pedido de consentimento dura 10 minutos e o código de utilização única expira em 2 minutos. O token de acesso dura até uma hora. Para a fila, o servidor entrega um token de renovação rotativo com prazo máximo de 30 dias desde a autorização. O cliente tem de o utilizar e guardar o substituto. Reutilizar um token de renovação antigo invalida a família ativa correspondente. O simulador não emite renovação. Para interromper o acesso escolhe **Revogar acesso OAuth** no backoffice.
 
-Podes consultar os [metadados OAuth](https://brechas-mcp-dev.vercel.app/.well-known/oauth-authorization-server) e os [metadados do recurso](https://brechas-mcp-dev.vercel.app/.well-known/oauth-protected-resource/mcp). Uma visita direta a `/mcp` sem token recebe 401. O endereço de autorização exige os parâmetros emitidos pelo Grok. Abrir o endereço sem pedido válido devolve 400.
+## Agendamento proposto
+
+Em [Automações do Grok](https://grok.com/automations), cria **Brechas.pt · Pistas de Portugal · DEV**, escolhe **Brechas.pt Pistas DEV** e copia [as instruções](GROK-TAREFA-DEV.txt). Define a hora de Lisboa (`Europe/Lisbon`) e nove execuções diárias às 07h, 09h, 11h, 13h, 15h, 17h, 19h, 21h e 23h. O primeiro turno cobre a noite, com margem para a mudança de hora. As rondas seguintes sobrepõem 15 minutos. Se a interface aceitar cron, a expressão é `0 7-23/2 * * *` em hora local. Confirma o horário na pré-visualização do Grok antes de ativar.
+
+O prompt e o horário ficam também em [Conector Grok · DEV](https://brechas-pt-git-dev-brechas.vercel.app/admin/grok). Guardar este código no repositório não ativa nenhuma tarefa. Para validar o funcionamento sem intervenção, confirma no Grok e nos logs duas execuções separadas por mais de uma hora. Se a renovação não funcionar, pausa a tarefa e volta a ligar o conector. O histórico de execuções no Grok é independente do armazenamento de DEV.
+
+## Onde ficam as pistas
+
+O MCP valida até cinco pistas por pedido. O limite é de 45 novas pistas por dia de Lisboa na ligação OAuth. Uma repetição não gasta quota. Um lote que faria ultrapassar o limite é recusado por inteiro. O simulador elimina repetições no lote. Em modo de escrita o Preview compara também com a fila, o arquivo e as referências já associadas. Cada referência principal normalizada identifica uma pista. O mesmo incidente com outra referência pode exigir revisão humana.
+
+Só o Preview grava na réplica SQLite, em Vercel Blob privado, no caminho `brechas-pt-dev/<edição>.sqlite`. A tabela `pistas` recebe o identificador, o título marcado «Grok · Por verificar», a data de publicação e a referência principal. A origem fica em `triagem_pistas` e a contagem diária em `grok_fila_dia`. Nos links do X o nome de utilizador é substituído por `i`. Não se conserva o lote integral nem se visitam os endereços recebidos. A fila não é transferida para produção num merge. A troca da edição da réplica muda a base apresentada.
 
 ## Isolamento e operação
 
-O projeto Vercel `brechas-mcp-dev` serve apenas o simulador na sua URL pública. A aprovação humana decorre no Preview protegido de `brechas-pt`. O Preview envia ao simulador uma decisão assinada, sem transmitir a conta editorial, cookies ou palavras-passe. A troca exige PKCE S256. A ligação entre serviços usa `BRECHAS_DEV_OAUTH_LINK`, um segredo aleatório de 48 bytes em base64url, definido apenas em Preview da branch `dev` do site e no destino público do projeto isolado. Nunca reutilizar segredos de produção. O Blob privado exclusivo do simulador guarda um único registo temporário de autorização, compara o ETag na troca e elimina o objeto automaticamente após um dia. Os prazos de validade são verificados na aplicação.
+O projeto Vercel `brechas-mcp-dev` serve apenas o MCP e o OAuth. O Blob privado deste serviço guarda o estado de autorização e os resumos dos tokens. A aprovação humana decorre no Preview de `brechas-pt`. O segredo aleatório `BRECHAS_DEV_OAUTH_LINK` de 48 bytes em base64url existe apenas na branch `dev` do Preview e no destino público do projeto MCP isolado.
 
-Os logs do projeto isolado usam o evento `mcp.grok.dev` e o identificador `X-Brechas-Pedido`. Registam estado, duração e contagens, sem texto de pistas ou credenciais. Para testar, executa `npm run check`, `npm test` e `npm run test:vercel`. Os testes usam autorizações fictícias e armazenamento simulado.
+Em [Trusted Sources](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources) de `brechas-pt`, o projeto `brechas-mcp-dev` pode contactar o Preview com a identidade OIDC do seu deployment público. A função só envia pedidos para `https://brechas-pt-git-dev-brechas.vercel.app/api/grok-pistas`. A rota verifica a branch, a origem, a configuração isolada, a assinatura e a idade da mensagem. Revalida o lote e só confirma inserções após gravação condicional do Blob. A verificação de prontidão no domínio protegido e imutável do serviço (`/interno/prontidao`) envia um lote vazio de diagnóstico e só lê a réplica.
 
-O push para `dev` publica o Preview do site. Para atualizar o serviço isolado a partir da mesma revisão, executa `node scripts/build-grok-dev.mjs` após `npm ci`. Publica exclusivamente os três ficheiros de `.vercel/grok-dev` no projeto `brechas-mcp-dev` com Node 24. A definição do deploy do site, as tarefas e a base de notícias ficam fora deste artefacto. Não promover o Preview do site.
+Os logs usam `mcp.grok.dev` no serviço e `mcp.grok.fila` no Preview. Compara os horários e as contagens. Um HTTP 200 pode incluir um erro de ferramenta. Exige `structuredContent`, `environment: "dev"`, `dry_run: false` e `inserted` positivo para confirmar novas entradas. O estado `sem_confirmacao` exige verificação manual. Um lote vazio ou uma simulação não precisa de abrir a base.
+
+O push para `dev` publica o Preview do site. Testa com `npm run check`, `npm test` e `npm run test:vercel`. Depois de `npm ci`, executa `node scripts/build-grok-dev.mjs` e publica apenas os três ficheiros de `.vercel/grok-dev` no projeto isolado, com Node 24. Não promover o Preview do site.
 
 ## Teste inicial sem pesquisar nem guardar
 
@@ -57,7 +73,7 @@ Espera-se `environment: "dev"`, `dry_run: true` e `inserted: 0`. Para testar a v
 }
 ~~~
 
-## Usar com o prompt de pesquisa
+## Prompt para testar apenas o simulador
 
 Acrescenta ao prompt apenas depois de testar a ligação. Usa fontes públicas jornalísticas e institucionais. As publicações no X fornecem pistas e exigem confirmação independente. Os dados submetidos não provam uma fuga de informação.
 
@@ -75,7 +91,7 @@ Send one batch of up to five leads to submeter_pistas_grok as direct arguments w
 
 A [proteção da Vercel](https://vercel.com/docs/deployment-protection) e a chave do MCP são independentes. O Grok não herda a sessão do teu navegador. Se aparecer o login da Vercel, se a conta só permitir OAuth ou se o Grok não aceitar o cabeçalho, conserva a proteção. Pede ao Grok apenas os argumentos em JSON e cola-os em **Simular neste Preview** após gerar a chave. O navegador envia um pedido ao mesmo MCP através da sessão do Preview e força `dry_run: true`. Este teste verifica o formato e a receção pelo servidor. A entrega direta pelo Grok precisa de um pedido real vindo do conector.
 
-## Limites e verificação
+## Limites da alternativa manual
 
 - A simulação valida o lote e identifica repetições internas. Não consulta a fila para descobrir se uma referência existe. Os totais incluem `received`, `unique_in_batch`, `duplicates` e `inserted`.
 - Só **Criar chave de escrita em DEV** e um pedido explícito com `dry_run: false` permitem acrescentar pistas. Limite de 45 novas pistas por chave. A escrita compara a referência principal com pistas pendentes, arquivadas e fontes de fichas. Não reabre, arquiva, publica ou modifica notícias. Verifica as inserções no backoffice e revoga a chave no fim.

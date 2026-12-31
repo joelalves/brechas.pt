@@ -7,6 +7,7 @@ import { fonteHoraria } from '../../data/pesquisa'
 import { fecha, instante } from '../../data/registro'
 import { recolher } from '../../server/fontes'
 import { integrar, relatorios } from '../../server/recolha'
+import { prefixoGrok } from '../../server/grok-pistas'
 import { arquivarPista, paginaPistas } from '../../server/pistas'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
@@ -131,7 +132,7 @@ const recente = relatorios(db).find((r) =>
             ? 'RansomFeed'
             : p.id.startsWith('hn-')
               ? 'Hacker News'
-              : 'Revisão editorial'}{' '}
+              : Astro.locals.dev && p.titulo.startsWith(prefixoGrok) ? 'Grok · DEV' : 'Revisão editorial'}{' '}
           · {fecha(p.data, true)}
         </span>
         <h3>{p.titulo}</h3>

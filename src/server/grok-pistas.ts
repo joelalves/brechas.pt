@@ -138,6 +138,8 @@ function invalido(): never {
   throw Error('Lote de pistas inválido.')
 }
 
+export const prefixoGrok = 'Grok · Por verificar · '
+
 export function validarGrok(args: unknown, agora = Date.now()) {
   const entrada = lote.safeParse(args)
   if (!entrada.success) invalido()
@@ -172,7 +174,7 @@ export function validarGrok(args: unknown, agora = Date.now()) {
       invalido()
     const fonte = p.sources[0].url
     const id = idPublica(fonte)
-    const titulo = 'Grok · Por verificar · ' + p.title.trim().replace(/\s+/gu, ' ')
+    const titulo = prefixoGrok + p.title.trim().replace(/\s+/gu, ' ')
     if (!unicas.has(id)) unicas.set(id, { id, titulo, data: p.publication_date, fonte })
   }
   return { simular: dry_run, pistas: [...unicas.values()], total: total_leads }

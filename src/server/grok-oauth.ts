@@ -4,6 +4,8 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 export const emissor = 'https://brechas-mcp-dev.vercel.app'
 export const portal = 'https://brechas-pt-git-dev-brechas.vercel.app'
 export const recurso = emissor + '/mcp'
+export const recursoPistas = recurso + '/pistas'
+export const ambitoPistas = 'leads:submit'
 export const retorno = 'https://grok.com/connectors-oauth-exchange-code/'
 export const clienteGrok = 'brechas-grok-dev'
 export const ambito = 'leads:simulate'
@@ -28,6 +30,8 @@ export function unico(p: URLSearchParams) {
 
 export function pedidoAutorizacao(p: URLSearchParams) {
   const cliente = p.get('client_id')
+  // Um pedido sem âmbito nem recurso continua a pedir apenas simulação.
+  const escrita = p.get('resource') === recursoPistas || p.get('scope') === ambitoPistas
   const desafio = p.get('code_challenge')
   const estado = p.get('state')
   if (
@@ -40,13 +44,13 @@ export function pedidoAutorizacao(p: URLSearchParams) {
     !/^[\w-]{43}$/.test(desafio) ||
     !estado ||
     !/^[\x21-\x7e]{1,1024}$/.test(estado) ||
-    (p.has('resource') && p.get('resource') !== recurso) ||
-    (p.has('scope') && p.get('scope') !== ambito) ||
+    (p.has('resource') && p.get('resource') !== (escrita ? recursoPistas : recurso)) ||
+    (p.has('scope') && p.get('scope') !== (escrita ? ambitoPistas : ambito)) ||
     p.has('request') ||
     p.has('request_uri')
   )
     return
-  return { cliente, desafio, estado }
+  return { cliente, desafio, estado, escrita }
 }
 
 // Só estes campos seguem para o backoffice, mesmo que o cliente envie outros parâmetros.
@@ -58,7 +62,7 @@ export function parametrosGrok(p: NonNullable<ReturnType<typeof pedidoAutorizaca
     code_challenge_method: 'S256',
     code_challenge: p.desafio,
     state: p.estado,
-    scope: ambito,
-    resource: recurso,
+    scope: p.escrita ? ambitoPistas : ambito,
+    resource: p.escrita ? recursoPistas : recurso,
   })
 }
