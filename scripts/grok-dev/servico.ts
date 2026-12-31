@@ -19,7 +19,15 @@ import { consultarTeste } from './teste.ts'
 import { receberPistas, consultarFila, type Deposito, type Medidas } from './pistas.ts'
 import { cofre, type Estado, type Cofre } from './estado.ts'
 
+type Chaves = { ponte: string; autenticacao: string }
 const validade = 3600
+const prazoRenovacao = 30 * 86400000
+const contexto = ['mcp-v3', recursoTeste, ambitoTeste, ''].join(':')
+// O registo anterior ao lançamento não ganha tempo nem permissões. Depois
+// desta janela só se verifica a chave exclusiva do serviço.
+const fimEmissaoV2 = Date.parse('2027-01-01T00:00:00Z')
+const fimAcessoV2 = fimEmissaoV2 + validade * 1000
+const fimRenovacaoV2 = fimEmissaoV2 + prazoRenovacao
 const metadados = {
   issuer: emissor,
   authorization_endpoint: emissor + '/oauth/authorize',
@@ -66,16 +74,16 @@ async function texto(req: Request, tipo: string) {
 // O registo privado continua a decidir validade, uso único e revogação.
 function emitir(segredo: string, tipo: 'codigo' | 'acesso') {
   const n = randomBytes(32).toString('base64url')
-  return n + '.' + assinar(segredo, 'fila-v2:' + tipo + ':' + n)
+  return n + '.' + assinar(segredo, contexto + tipo + ':' + n)
 }
-function formato(valor: string | null, segredo: string, tipo: 'codigo' | 'acesso'): valor is string {
+function formato(valor: string | null, segredo: string, tipo: 'codigo' | 'acesso'): boolean {
   if (!valor || !/^[\w-]{43}\.[\w-]{43}$/.test(valor)) return false
-  return confere(valor.slice(44), assinar(segredo, 'fila-v2:' + tipo + ':' + valor.slice(0, 43)))
+  return confere(valor.slice(44), assinar(segredo, contexto + tipo + ':' + valor.slice(0, 43)))
 }
 
-async function decidir(req: Request, segredo: string, bd: Cofre) {
+async function decidir(req: Request, chaves: Chaves, bd: Cofre) {
   const corpo = await texto(req, 'application/json')
-  if (!corpo || !confere(req.headers.get('x-decisao-grok'), assinar(segredo, 'decisao:' + corpo)))
+  if (!corpo || !confere(req.headers.get('x-decisao-grok'), assinar(chaves.ponte, 'decisao:' + corpo)))
     return vazio(403)
   const d = JSON.parse(corpo)
   if (
@@ -98,7 +106,7 @@ async function decidir(req: Request, segredo: string, bd: Cofre) {
     !/^[\w-]{43}$/.test(d.desafio)
   )
     return vazio(400)
-  const code = emitir(segredo, 'codigo')
+  const code = emitir(chaves.autenticacao, 'codigo')
   const ok = await bd.guardar({
     tipo: 'codigo',
     resumo: hash(code),
@@ -122,13 +130,13 @@ async function conceder(bd: Cofre, etag: string, segredo: string, familia: Omit<
   const duracao = Math.min(validade, Math.floor((familia.limite - Date.now()) / 1000))
   if (duracao <= 0) return falha('invalid_grant')
   const nonce = familia.familia + '.' + randomBytes(32).toString('base64url')
-  const renovar = nonce + '.' + assinar(segredo, 'renovacao-v2:' + nonce)
+  const renovar = nonce + '.' + assinar(segredo, contexto + 'renovacao:' + nonce)
   const ok = await bd.guardar(
     {
       tipo: 'acesso',
       expira: Date.now() + duracao * 1000,
       resumo: hash(token),
-      renovacao: { ...familia, resumo: hash(renovar) },
+      renovacao: { ...familia, versao: 3, resumo: hash(renovar) },
     },
     etag,
   )
@@ -142,17 +150,24 @@ async function conceder(bd: Cofre, etag: string, segredo: string, familia: Omit<
   })
 }
 
-async function renovarAcesso(p: URLSearchParams, segredo: string, bd: Cofre) {
+async function renovarAcesso(p: URLSearchParams, chaves: Chaves, bd: Cofre) {
   const token = p.get('refresh_token')
   if (
     !token ||
     !/^[\w-]{22}\.[\w-]{43}\.[\w-]{43}$/.test(token) ||
-    !confere(token.slice(67), assinar(segredo, 'renovacao-v2:' + token.slice(0, 66))) ||
     p.has('code') ||
     p.has('code_verifier') ||
     !vinculado(p)
   )
     return falha('invalid_grant')
+  const nonce = token.slice(0, 66)
+  const assinatura = token.slice(67)
+  const atualizada = confere(assinatura, assinar(chaves.autenticacao, contexto + 'renovacao:' + nonce))
+  const antiga =
+    !atualizada &&
+    Date.now() < fimRenovacaoV2 &&
+    confere(assinatura, assinar(chaves.ponte, 'renovacao-v2:' + nonce))
+  if (!atualizada && !antiga) return falha('invalid_grant')
   const etag = await bd.versao()
   const atual = await bd.ler()
   const r = atual?.tipo === 'acesso' ? atual.renovacao : undefined
@@ -164,26 +179,40 @@ async function renovarAcesso(p: URLSearchParams, segredo: string, bd: Cofre) {
     token.slice(0, 22) !== r.familia
   )
     return falha('invalid_grant')
-  if (!confere(hash(token), r.resumo)) {
+  const resumo = hash(token)
+  if (antiga && r.versao !== undefined) {
+    // O token já migrado só permite detetar reutilização, nunca emitir outro.
+    if (r.migrada && confere(resumo, r.migrada))
+      await bd.guardar({ tipo: 'revogado', instante: Date.now() }, etag)
+    return falha('invalid_grant')
+  }
+  if (antiga ? r.limite > fimRenovacaoV2 : r.versao !== 3) return falha('invalid_grant')
+  if (!confere(resumo, r.resumo)) {
     // Reutilização de um token anterior desta família. Nunca revogar outra autorização.
     await bd.guardar({ tipo: 'revogado', instante: Date.now() }, etag)
     return falha('invalid_grant')
   }
-  return conceder(bd, etag, segredo, { cliente: r.cliente, familia: r.familia, limite: r.limite })
+  return conceder(bd, etag, chaves.autenticacao, {
+    cliente: r.cliente,
+    familia: r.familia,
+    limite: r.limite,
+    migrada: antiga ? resumo : r.migrada,
+  })
 }
 
-async function trocar(req: Request, segredo: string, bd: Cofre) {
+async function trocar(req: Request, chaves: Chaves, bd: Cofre) {
   const corpo = await texto(req, 'application/x-www-form-urlencoded')
   if (!corpo) return falha('invalid_request')
   const p = new URLSearchParams(corpo)
   if (!unico(p) || p.has('client_secret') || req.headers.has('authorization')) return falha('invalid_request')
   if (!clienteValido(p.get('client_id'))) return falha('invalid_client')
-  if (p.get('grant_type') === 'refresh_token') return renovarAcesso(p, segredo, bd)
+  if (p.get('grant_type') === 'refresh_token') return renovarAcesso(p, chaves, bd)
   if (p.get('grant_type') !== 'authorization_code') return falha('unsupported_grant_type')
   const code = p.get('code'),
     verificador = p.get('code_verifier')
   if (
-    !formato(code, segredo, 'codigo') ||
+    !code ||
+    !formato(code, chaves.autenticacao, 'codigo') ||
     p.has('refresh_token') ||
     (p.has('redirect_uri') && p.get('redirect_uri') !== retorno) ||
     !verificador ||
@@ -202,23 +231,24 @@ async function trocar(req: Request, segredo: string, bd: Cofre) {
     !confere(hash(verificador), registo.desafio)
   )
     return falha('invalid_grant')
-  return conceder(bd, etag, segredo, {
+  return conceder(bd, etag, chaves.autenticacao, {
     cliente: registo.cliente,
     familia: randomBytes(16).toString('base64url'),
-    limite: Date.now() + 30 * 86400000,
+    limite: Date.now() + prazoRenovacao,
   })
 }
 
 async function processar(
   req: Request,
   url: URL,
-  segredo: string,
+  chaves: Chaves,
   bd: Cofre,
   fila: Deposito | undefined,
   medir: (m: Medidas) => void,
 ) {
   const caminho = url.pathname
-  if (!segredoValido(segredo)) return vazio(404)
+  const { ponte, autenticacao } = chaves
+  if (!segredoValido(ponte)) return vazio(404)
   if (url.origin !== emissor) return vazio(404)
   // A plataforma pode acrescentar parâmetros de encaminhamento. Nunca aceitar
   // credenciais no URL. A troca usa o corpo e o MCP só aceita Bearer no cabeçalho.
@@ -232,28 +262,45 @@ async function processar(
     return falha('invalid_request')
   if (caminho === '/interno/consulta-teste') {
     if (req.method !== 'POST') return vazio(405, { Allow: 'POST' })
-    return consultarTeste(req, segredo, process.env.BRECHAS_GROK_VISTA)
+    return consultarTeste(req, ponte, process.env.BRECHAS_GROK_VISTA)
   }
-  if (caminho === '/interno/fila-dev') return consultarFila(req, segredo, fila)
+  if (caminho === '/interno/fila-dev') return consultarFila(req, ponte, fila)
+  if (!segredoValido(autenticacao) || autenticacao === ponte) return falha('temporarily_unavailable', 503)
   if (caminho === '/mcp/teste') {
     if (req.headers.has('origin') && ![emissor, 'https://grok.com'].includes(req.headers.get('origin')!))
       return vazio(403)
     const valor = /^Bearer (.+)$/i.exec(req.headers.get('authorization') ?? '')?.[1] ?? null
-    if (!formato(valor, segredo, 'acesso') || req.headers.has('x-api-key')) return desafio()
+    if (!valor || req.headers.has('x-api-key')) return desafio()
+    const atualizada = formato(valor, autenticacao, 'acesso')
+    if (
+      !atualizada &&
+      (Date.now() >= fimAcessoV2 ||
+        !/^[\w-]{43}\.[\w-]{43}$/.test(valor) ||
+        !confere(valor.slice(44), assinar(ponte, 'fila-v2:acesso:' + valor.slice(0, 43))))
+    )
+      return desafio()
     const atual = await bd.ler()
     if (atual?.tipo !== 'acesso' || atual.expira <= Date.now() || !confere(hash(valor), atual.resumo))
       return desafio()
     if (!atual.renovacao) return desafio()
+    if (
+      atualizada
+        ? atual.renovacao.versao !== 3
+        : atual.renovacao.versao !== undefined ||
+          atual.expira > fimAcessoV2 ||
+          atual.renovacao.limite > fimRenovacaoV2
+    )
+      return desafio()
     if (req.method !== 'POST') return vazio(405, { Allow: 'POST' })
     // Manter o recibo da ligação de teste sem expor o identificador de renovação.
-    const id = Buffer.from(assinar(segredo, 'recibo-v2:' + atual.renovacao.familia), 'base64url')
+    const id = Buffer.from(assinar(ponte, 'recibo-v2:' + atual.renovacao.familia), 'base64url')
       .toString('hex')
       .slice(0, 32)
     return receberPistas(req, medir, fila, id)
   }
   if (caminho === '/interno/decisao' || caminho === '/oauth/token') {
     if (req.method !== 'POST') return vazio(405, { Allow: 'POST' })
-    return caminho === '/oauth/token' ? trocar(req, segredo, bd) : decidir(req, segredo, bd)
+    return caminho === '/oauth/token' ? trocar(req, chaves, bd) : decidir(req, chaves, bd)
   }
   if (caminho.startsWith('/mcp')) return vazio(404)
   if (req.method !== 'GET' && req.method !== 'HEAD') return vazio(405, { Allow: 'GET, HEAD' })
@@ -273,13 +320,13 @@ async function processar(
   return vazio(404)
 }
 
-export async function atender(req: Request, segredo: string, bd: Cofre, fila?: Deposito) {
+export async function atender(req: Request, chaves: Chaves, bd: Cofre, fila?: Deposito) {
   const inicio = performance.now(),
     pedido = randomUUID()
   let resposta: Response, medidas: Medidas | undefined
   const url = new URL(req.url)
   try {
-    resposta = await processar(req, url, segredo, bd, fila, (m) => {
+    resposta = await processar(req, url, chaves, bd, fila, (m) => {
       medidas = m
     })
   } catch {
@@ -326,6 +373,13 @@ export async function atender(req: Request, segredo: string, bd: Cofre, fila?: D
 
 export default {
   fetch(req: Request) {
-    return atender(req, process.env.BRECHAS_DEV_OAUTH_LINK ?? '', cofre)
+    return atender(
+      req,
+      {
+        ponte: process.env.BRECHAS_DEV_OAUTH_LINK ?? '',
+        autenticacao: process.env.BRECHAS_MCP_AUTH_KEY ?? '',
+      },
+      cofre,
+    )
   },
 }

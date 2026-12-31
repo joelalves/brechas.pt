@@ -19,6 +19,14 @@ Voltar a ligar o conector e escolher **Autorizar gravação e análise em DEV** 
 
 A automação do Grok é externa. Este projeto não cria nem altera tarefas. O modelo antigo em GROK-TAREFA-DEV.txt é histórico e não deve ser utilizado com a nova versão.
 
+## Controlo de acesso
+
+O URL e os metadados de descoberta são públicos. Para emitir um código, o backoffice de DEV exige uma sessão de editor, o formulário do pedido e consentimento. O serviço confirma o cliente, o endereço de retorno e a prova PKCE. Cada pedido MCP exige um token de acesso válido, presente no registo privado e dentro do prazo.
+
+No projeto isolado `brechas-mcp-dev`, configurar `BRECHAS_MCP_AUTH_KEY` como segredo da Vercel apenas para o ambiente que serve o domínio estável. Usar 48 bytes aleatórios codificados em base64url, distintos de `BRECHAS_DEV_OAUTH_LINK`. A primeira chave assina os novos códigos e tokens OAuth. A segunda autentica as decisões e as leituras entre servidores. Nunca copiar estas chaves para o Grok, o repositório, os logs ou um URL. O serviço recusa a autenticação se a chave dedicada faltar, tiver formato inválido ou coincidir com a chave da ponte.
+
+A sessão já aprovada na versão anterior conserva o prazo original. A primeira renovação válida passa para a chave dedicada, sem prolongar o consentimento. A compatibilidade com acessos antigos termina até à 01h00 UTC de 1 de janeiro de 2027 e com a renovação antiga até às 00h00 UTC de 31 de janeiro de 2027. Para cortar o acesso de imediato, revogar no backoffice. Se for preciso substituir a chave, revogar a ligação, atualizar o segredo apenas no serviço isolado, voltar a fazer o deploy e autorizar novamente o conector.
+
 ## Receção e confirmação
 
 - Enviar de zero a cinco pistas por pedido. Utilizar vários lotes para mais pistas. O [esquema](../src/server/grok-pistas.ts) exige referências públicas diretas, ligação a Portugal, datas elegíveis e revisão editorial. Omitir dados pessoais, amostras e segredos. Um erro de validação rejeita o lote inteiro.

@@ -1327,7 +1327,8 @@ test('função Astro da Vercel', async (t) => {
           dados.set(nome, { valor: structuredClone(valor), etag: randomUUID() })
         },
       }
-      const servico = (url, op) => atender(new Request(url, op), chave, bd, fila)
+      const servico = (url, op) =>
+        atender(new Request(url, op), { ponte: chave, autenticacao: 'b'.repeat(64) }, bd, fila)
       sub.mock.method(console, 'info', (...args) => saida.push(args.join(' ')))
       sub.mock.method(globalThis, 'fetch', async (url, op) => {
         if (url.startsWith(emissor)) {

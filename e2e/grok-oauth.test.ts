@@ -16,6 +16,7 @@ import {
 import { decidirGrok, prepararPedidoGrok, lerPedidoGrok, revogarOAuthGrok } from '../src/server/grok-ponte.ts'
 
 const segredo = randomBytes(48).toString('base64url')
+const chaves = { ponte: segredo, autenticacao: randomBytes(48).toString('base64url') }
 const verificador = randomBytes(48).toString('base64url')
 const parametros = {
   client_id: clienteGrok,
@@ -46,7 +47,7 @@ const memoria = () => {
   } satisfies Cofre
 }
 const req = (bd: Cofre, url: string, init?: RequestInit) =>
-  atender(new Request(emissor + url, init), segredo, bd)
+  atender(new Request(emissor + url, init), chaves, bd)
 const auth = (bd: Cofre, p: Record<string, string> = {}) =>
   req(bd, '/oauth/authorize?' + new URLSearchParams({ ...parametros, ...p }))
 const trocar = (bd: Cofre, code: string, p: Record<string, string> = {}) =>
@@ -164,7 +165,7 @@ test('Consentimento da DEV, troca única concorrente, acesso limitado e revogaç
     BRECHAS_DEV_BLOB_STORE_ID: 'store_teste',
   }
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) =>
-    atender(new Request(url, init), segredo, bd),
+    atender(new Request(url, init), chaves, bd),
   )
   const r = await auth(bd)
   const p = prepararPedidoGrok(new URL(r.headers.get('location')!).searchParams)!
@@ -266,7 +267,7 @@ test('A fila exige consentimento próprio, vincula o recurso e limita a validade
       body: JSON.stringify({ id: 1, jsonrpc: '2.0', method: 'tools/list' }),
     })
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) =>
-    atender(new Request(url, init), segredo, bd),
+    atender(new Request(url, init), chaves, bd),
   )
   async function autorizar() {
     const inicio = await auth(bd, destino)
@@ -346,4 +347,116 @@ test('A consulta do ensaio recusa acessos públicos, GET e tokens do conector', 
   assert.equal(r.status, 403)
   assert.equal(r.headers.get('cache-control'), 'private, no-store')
   assert.equal(await r.text(), '')
+})
+
+test('A chave do MCP é obrigatória, distinta da ponte e nunca serve como credencial do cliente', async (t) => {
+  const logs: string[] = []
+  t.mock.method(console, 'info', (s: string) => logs.push(s))
+  const bd = memoria()
+  const listar = (token: string, autenticacao = chaves.autenticacao, mais: Record<string, string> = {}) =>
+    atender(
+      new Request(recursoTeste, {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', ...mais },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      }),
+      { ponte: segredo, autenticacao },
+      bd,
+    )
+  const code = (await (await aprovar(bd)).json()).code
+  const campos = {
+    grant_type: 'authorization_code',
+    code,
+    client_id: clienteGrok,
+    code_verifier: verificador,
+    redirect_uri: retorno,
+    resource: recursoTeste,
+  }
+  const outra = randomBytes(48).toString('base64url')
+  const trocarCom = (params: Record<string, string>, autenticacao: string) =>
+    atender(
+      new Request(emissor + '/oauth/token', { method: 'POST', body: new URLSearchParams(params) }),
+      { ponte: segredo, autenticacao },
+      bd,
+    )
+  assert.equal((await trocarCom(campos, outra)).status, 400)
+  const acesso = await (await trocar(bd, code)).json()
+  const token = acesso.access_token
+  assert.ok(token && acesso.refresh_token)
+  for (const invalida of ['', segredo, 'curta']) {
+    assert.equal((await listar(token, invalida)).status, 503)
+    assert.equal((await trocarCom(campos, invalida)).status, 503)
+  }
+  assert.equal((await listar(token, outra)).status, 401)
+  const renovacao = {
+    grant_type: 'refresh_token',
+    client_id: clienteGrok,
+    refresh_token: acesso.refresh_token,
+  }
+  assert.equal((await trocarCom(renovacao, outra)).status, 400)
+  assert.equal((await listar(chaves.autenticacao)).status, 401)
+  assert.equal((await listar(segredo)).status, 401)
+  assert.equal((await listar(token, chaves.autenticacao, { 'x-api-key': chaves.autenticacao })).status, 401)
+  assert.equal((await req(bd, '/mcp/teste?api_key=invalida')).status, 400)
+  assert.equal((await listar(token)).status, 200)
+  assert.equal((await trocarCom(renovacao, chaves.autenticacao)).status, 200)
+  for (const v of [chaves.autenticacao, segredo, outra, code, token, acesso.refresh_token])
+    assert.ok(!logs.join('').includes(v) && !JSON.stringify(await bd.ler()).includes(v))
+})
+
+test('Só a ligação anterior ainda válida migra na primeira renovação, sem prolongar o consentimento', async (t) => {
+  t.mock.method(console, 'info', () => {})
+  const agora = Date.parse('2026-12-31T13:50:00Z')
+  t.mock.timers.enable({ apis: ['Date'], now: agora })
+  const bd = memoria()
+  const n = randomBytes(32).toString('base64url')
+  const acesso = n + '.' + assinar(segredo, 'fila-v2:acesso:' + n)
+  const familia = randomBytes(16).toString('base64url')
+  const nonce = familia + '.' + randomBytes(32).toString('base64url')
+  const anterior = nonce + '.' + assinar(segredo, 'renovacao-v2:' + nonce)
+  const limite = agora + 30 * 86400000
+  const estado: Estado = {
+    tipo: 'acesso',
+    expira: agora + 3600000,
+    resumo: hash(acesso),
+    renovacao: { familia, limite, cliente: clienteGrok, resumo: hash(anterior) },
+  }
+  const renovar = (refresh_token: string) =>
+    req(bd, '/oauth/token', {
+      method: 'POST',
+      body: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token,
+        client_id: clienteGrok,
+        resource: recursoTeste,
+        scope: ambitoTeste,
+      }),
+    })
+  assert.equal((await mcp(bd, acesso)).status, 401)
+  await bd.guardar({ ...estado, renovacao: { ...estado.renovacao, versao: 3 } })
+  assert.equal((await mcp(bd, acesso)).status, 401)
+  assert.equal((await renovar(anterior)).status, 400)
+  await bd.guardar(estado)
+  assert.equal((await mcp(bd, acesso)).status, 200)
+  t.mock.timers.tick(3600000)
+  assert.equal((await mcp(bd, acesso)).status, 401)
+  const nova = await (await renovar(anterior)).json()
+  assert.ok(nova.access_token && nova.refresh_token)
+  const gravado = await bd.ler()
+  assert.ok(gravado?.tipo === 'acesso')
+  assert.equal(gravado.renovacao.versao, 3)
+  assert.equal(gravado.renovacao.limite, limite)
+  assert.equal((await mcp(bd, nova.access_token)).status, 200)
+  assert.equal((await mcp(bd, acesso)).status, 401)
+  assert.equal((await renovar(anterior)).status, 400)
+  assert.equal((await mcp(bd, nova.access_token)).status, 401)
+  assert.equal((await renovar(nova.refresh_token)).status, 400)
+  t.mock.timers.tick(31 * 86400000)
+  await bd.guardar({
+    ...estado,
+    expira: Date.now() + 3600000,
+    renovacao: { ...estado.renovacao, limite: Date.now() + 86400000 },
+  })
+  assert.equal((await mcp(bd, acesso)).status, 401)
+  assert.equal((await renovar(anterior)).status, 400)
 })

@@ -14,7 +14,15 @@ export type Estado =
       tipo: 'acesso'
       resumo: string
       expira: number
-      renovacao: { cliente: string; resumo: string; familia: string; limite: number }
+      renovacao: {
+        cliente: string
+        resumo: string
+        familia: string
+        limite: number
+        // Só o consentimento já existente não tem versão. A primeira renovação migra-o.
+        versao?: 3
+        migrada?: string
+      }
     }
   | { tipo: 'revogado'; instante: number }
 export interface Cofre {
