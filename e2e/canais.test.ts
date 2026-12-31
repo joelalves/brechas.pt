@@ -283,3 +283,29 @@ test('não usa vídeos em resposta a 429 nem aceita links de canais externos ao 
   assert.deepEqual(pedidos, [indice('F66')])
   assert.equal(r.resultados[0].falha, 'http_429')
 })
+
+test('uma espera de dez horas às 23h atravessa a noite e a referência regressa às 09h', async (t) => {
+  const noite = Date.parse('2026-12-30T23:00:00Z')
+  let artigos = 0
+  const pedidos = rede(t, (url) => {
+    if (url.endsWith('/noticias/artigo')) {
+      artigos++
+      return artigos === 1
+        ? new Response(null, { status: 429, headers: { 'retry-after': '36000' } })
+        : new Response('<article>Sem novidades.</article>')
+    }
+    return new Response(
+      artigos ? '<a href="/">Início</a>' : '<a href="/noticias/artigo">Ciberataque em Portugal</a>',
+    )
+  })
+  const canais = [fonte('F52')]
+  const a = await observar([], new Map(), noite, canais)
+  const cache = guardar(a.leituras)
+  const b = await observar([], cache, noite + 8 * hora, canais, { fila: a.fila })
+  assert.equal(b.resultados[0].falha, 'pausa_429')
+  assert.equal(b.fila.length, 1)
+  assert.equal(pedidos.length, 2)
+  await observar([], new Map([...cache, ...guardar(b.leituras)]), noite + 10 * hora, canais, { fila: b.fila })
+  assert.equal(artigos, 2)
+  assert.equal(pedidos.length, 4)
+})

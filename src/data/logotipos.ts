@@ -92,9 +92,15 @@ export function logotipo(id: string, escolha?: string) {
   return { imagem, webp: alternativas.get(imagem) }
 }
 
+// Índice limitado aos ficheiros instalados, sem guardar nomes de pesquisas ou notícias.
+const porNome = new Map<string, string>()
+for (const ext of ['svg', 'webp', 'png'])
+  for (const caminho of locais)
+    if (caminho.endsWith('.' + ext)) porNome.set(caminho.slice('/logos/'.length, -ext.length - 1), caminho)
+
 export function marcaLocal(id: string, escolha?: string) {
   if (escolha && locais.has(escolha)) return escolha
   const { imagem } = logotipo(id)
   if (locais.has(imagem)) return imagem
-  return ['png', 'webp', 'svg'].map((ext) => '/logos/' + id + '.' + ext).find((p) => locais.has(p))
+  return porNome.get(id)
 }

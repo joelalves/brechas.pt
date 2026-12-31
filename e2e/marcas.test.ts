@@ -152,3 +152,15 @@ test('limita o lote, adia quando a base está cheia e reverte apenas a escrita o
   assert.equal((await prepararMarcas(db, [])).balanco.adiadas, 4)
   assert.equal(rede.mock.callCount(), 3)
 })
+
+test('múltiplas fichas e variantes do nome usam só a miniatura pública em falta', async (t) => {
+  const db = base(t)
+  t.mock.method(globalThis, 'fetch', async () => resposta())
+  for (const nome of ['MEO', 'Meo', 'MEO']) publicarAutomaticamente(db, ficha(nome))
+  publicarAutomaticamente(db, ficha('meo', '/logos/cinel.png'))
+  assert.equal(guardarMarcas(db, await prepararMarcas(db, [])).guardadas, 1)
+  const marcas = marcasPublicas.get(associarMarcas(db, publicadas(db)))!
+  assert.equal(marcas.size, 2)
+  assert.equal(marcas.get('MEO'), marcas.get('Meo'))
+  assert.ok(!marcas.has('meo'))
+})

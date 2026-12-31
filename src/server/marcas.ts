@@ -44,15 +44,19 @@ function candidatas(db: Base, canais: Resultado[] = []) {
       `SELECT visivel->>'$.entidade' AS nome, visivel->>'$.logotipo' AS logo,
     visivel->'$.fontes' AS fontes FROM fichas WHERE visivel IS NOT NULL ORDER BY publicada DESC`,
     )
-    .iterate())
+    .iterate()) {
+    // Só o adaptador do catálogo de incidentes utiliza os URLs. A verificação
+    // exata continua a ser feita em juntar, mesmo se o domínio surgir num parâmetro.
+    const fontes = String(f.fontes)
     juntar(
       {
         entidade: String(f.nome),
         logotipo: f.logo ? String(f.logo) : undefined,
-        fontes: JSON.parse(String(f.fontes)),
+        fontes: fontes.includes('haveibeenpwned.com') ? JSON.parse(fontes) : [],
       },
       true,
     )
+  }
   for (const canal of canais) if (!canal.falhou) for (const f of canal.selecionadas) juntar(f, false)
   return lista
 }
@@ -163,12 +167,14 @@ export function guardarMarcas(db: Base, plano: PlanoMarcas) {
 export const marcasPublicas = new WeakMap<Publicacao[], ReadonlyMap<string, string>>()
 export function associarMarcas(db: Base, fichas: Publicacao[]) {
   if (!existe(db)) return fichas
-  const nomes = new Map<string, string[]>()
+  // Uma entidade pode ter muitas notícias. Avaliar as escolhas editoriais por
+  // ficha, mas só normalizar e associar cada nome em falta uma vez por versão.
+  const emFalta = new Set<string>()
   for (const f of fichas) {
-    if (marcaLocal(identificador(f.entidade), f.logotipo)) continue
-    const chave = normalizar(f.entidade)
-    nomes.set(chave, [...(nomes.get(chave) ?? []), f.entidade])
+    if (!emFalta.has(f.entidade) && !marcaLocal(identificador(f.entidade), f.logotipo))
+      emFalta.add(f.entidade)
   }
+  const nomes = Map.groupBy(emFalta, normalizar)
   if (!nomes.size) return fichas
   const marcas = new Map<string, string>()
   const imagens = db.prepare(

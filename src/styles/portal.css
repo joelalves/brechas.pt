@@ -275,6 +275,14 @@ summary::-webkit-details-marker {
   padding: 0 6px;
   background: var(--tonal);
 }
+/* Quando as vistas e a pesquisa partilham a linha, reservar dois algarismos por contador. */
+@media (min-width: 1141px) {
+  .comandos .tabs span {
+    min-width: calc(2ch + 12px);
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+}
 .novo {
   color: var(--green);
 }
@@ -288,6 +296,39 @@ summary::-webkit-details-marker {
   gap: 8px;
   border-bottom: 1px solid #bbb9b6;
   padding: 3px 0;
+}
+/* Sem deslocar a lista ou mostrar o indicador nos pedidos rápidos. */
+.comandos:has(+ #resultados[aria-busy]) .lupa {
+  position: relative;
+  cursor: progress;
+}
+.comandos:has(+ #resultados[aria-busy]) .lupa::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 3px;
+  pointer-events: none;
+  background: var(--green);
+  transform-origin: left;
+  animation: pesquisa-em-curso 1.2s ease-in-out 300ms infinite alternate backwards;
+}
+@keyframes pesquisa-em-curso {
+  from {
+    opacity: 0;
+    transform: scaleX(0.15);
+  }
+  25% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .comandos:has(+ #resultados[aria-busy]) .lupa::after {
+    animation: pesquisa-em-curso 0s 300ms backwards;
+  }
 }
 .lupa:focus-within {
   border-color: var(--ink);

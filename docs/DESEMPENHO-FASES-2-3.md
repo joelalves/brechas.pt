@@ -99,3 +99,26 @@ A prioridade indica a ordem de intervenção. As três letras estimam impacto, e
 - Executar `npm ci`, `npm run check`, `npm test` e `npm run test:vercel` sequencialmente. Os dois últimos refazem o build. A análise estática passou em 160 ficheiros e passaram 134 testes de aplicação e 26 do adaptador. O projeto não tem um comando próprio de lint. A formatação dos ficheiros de código alterados foi verificada com Prettier.
 - Em Chromium local, a 1 366 e 390 px com JavaScript e a 320 px sem JavaScript, verificaram-se painel, filtros, diretório, 53 pistas em três páginas e vistas de saúde dos canais com falha simulada. Com JavaScript verificaram-se também favoritos, foco do teclado e recuperação de respostas HTTP 503 e HTML incompleto. O ensaio sem JavaScript confirmou a pesquisa por submissão normal.
 - A validação em laboratório não mede CPU, memória, cache ou p95 do serviço real, custos faturados ou dados de campo. Em produção, acompanhar esses indicadores quando houver uma publicação autorizada. Manter a configuração da recolha e os dados de produção independentes destes ensaios.
+
+## Reavaliação de 31 de dezembro de 2026 em dev
+
+A referência desta medição é `a95ff8a`. A paginação das fichas e das pistas, a espera por domínio após HTTP 429, as variantes WebP e o carregamento diferido já estavam integrados. Um teste adicional simula um limite de dez horas recebido às 23h, conserva a referência às 07h e confirma que volta a ser consultada uma só vez às 09h.
+
+- **P2, logótipos.** O índice de nomes usa exclusivamente o inventário do build e conserva a preferência PNG, WebP e SVG. Na projeção de cada versão pública, um conjunto substitui as cópias sucessivas de listas de nomes repetidos. A pesquisa no catálogo de incidentes evita descodificar listas de fontes sem o domínio relevante. A validação exata do URL e as escolhas locais da redação mantêm-se.
+- **P2, pesquisa.** Um indicador visual surge após 300 ms de espera do pedido e desaparece quando termina ou é cancelado. Usa o estado de acessibilidade existente, sem JavaScript adicional. Com movimento reduzido, o traço é estático. Em ecrãs largos, os contadores reservam dois algarismos para estabilizar a largura do campo.
+- **P3, empacotamento.** As dez dependências diretas de execução têm uso. A conversão das imagens recebidas pelo agente passou a exigir `sharp` no servidor desde a primeira medição das fases 2 e 3. O módulo é importado apenas ao converter uma imagem. Retirá-lo impediria a validação e a conversão. Não se alteraram as dependências.
+
+### Ensaio local
+
+Node 24.24.0, SQLite em memória, 12 aquecimentos por versão e 80 pares alternados por dimensão, sem pedidos externos. Uma em cada três fichas usa a mesma marca local e as restantes alternam entre oito entidades com miniaturas de 1 200 bytes já guardadas. Cada ficha contém 1 400 caracteres de factos e um URL distinto. A preparação mede apenas a procura de logótipos em falta. A projeção mede apenas a associação das miniaturas à lista pública. Valores em milissegundos, média / p95.
+
+| Operação | Fichas | Antes | Depois |
+| --- | ---: | ---: | ---: |
+| Projeção | 50 | 0,179 / 0,315 | 0,137 / 0,221 |
+| Preparação | 50 | 0,438 / 0,615 | 0,385 / 0,552 |
+| Projeção | 1 000 | 1,371 / 1,884 | 0,402 / 0,580 |
+| Preparação | 1 000 | 5,386 / 6,117 | 4,691 / 5,465 |
+
+Nas duas compilações para a Vercel, a soma dos ficheiros JS comprimidos individualmente com gzip foi de 5 288 bytes. O CSS passou de 14 278 para 14 509 bytes e a função sem compressão de 21 773 248 para 21 773 440 bytes. Os 68 PNG totalizam 530 500 bytes e os WebP sem perdas 371 728 bytes. Estes tamanhos representam o inventário completo, não o tráfego de uma visita.
+
+Em Chromium com 20 fichas fictícias, duas entradas rápidas originaram um único pedido. Antes da reserva de espaço, a largura do campo passou de 343 para 348 px com a mudança de contagens. Depois manteve-se em 327 px a 1 366 px, 254 px a 390 px com movimento reduzido e 190 px a 320 px. O foco manteve-se nas três larguras. Não foram medidos tempos de utilizadores reais.
