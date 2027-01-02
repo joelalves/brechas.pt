@@ -43,6 +43,8 @@ test('metadados opcionais, grupos e filtros compostos', () => {
   assert.deepEqual(q('q=evora&estado=revista'), [])
   assert.equal(guiaDe('Cartão de crédito')?.id, 'cartoes')
   assert.equal(guiaDe('NIF')?.id, 'documentos')
+  assert.equal(guiaDe('Pedidos de comparticipação (alegação)')?.id, 'saude')
+  assert.equal(guiaDe('Registos de encomendas (alegação)')?.id, 'encomendas')
   assert.equal(guiaDe('Dados por especificar'), undefined)
 })
 test('a pesquisa distingue categorias, texto e ordenação sem modificar a lista original', () => {

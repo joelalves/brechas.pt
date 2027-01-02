@@ -110,7 +110,7 @@ export const guias = [
   {
     id: 'saude',
     nome: 'Informação de saúde',
-    padrao: /saude|clinic|medic|diagnost|tratamento/,
+    padrao: /saude|clinic|medic|diagnost|tratamento|pedidos? de comparticipacao/,
     risco: 'Informação clínica pode revelar detalhes privados e ser usada em tentativas de pressão.',
     passos: [
       'Contacta a unidade de saúde ou o encarregado de proteção de dados por um canal seguro.',

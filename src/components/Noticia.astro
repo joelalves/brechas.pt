@@ -46,7 +46,9 @@ const passos = (texto: string) =>
     {previa ? <h2>{f.titulo}</h2> : <h1>{f.titulo}</h1>}
     {f.emInvestigacao && (
       <p class="aviso-auto">
-        <b>Em investigação editorial</b> · Não há confirmação de ataque ou fuga de dados. Esta notícia fica
+        <b>Em investigação editorial</b> · {previa
+          ? 'A redação ainda está a verificar a exposição de dados e o seu alcance.'
+          : 'Não há confirmação de ataque ou fuga de dados.'} Esta notícia fica
         fora das <a href="/criterios#investigacao">estatísticas do registo</a>.
       </p>
     )}
