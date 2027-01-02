@@ -1,0 +1,20 @@
+---
+import { instante } from '../data/registro.ts'
+import type { pareceres } from '../server/investigacao.ts'
+type Props = { parecer: ReturnType<ReturnType<typeof pareceres>['get']> }
+const { parecer:p }=Astro.props
+---
+{p && <section class="parecer" aria-label="Decisão da investigação">
+  <p class="fine muted">Investigação · {instante(p.quando)} · {p.total === 1 ? '1 pista' : p.total+' pistas agrupadas'}</p>
+  <p>{p.motivo}</p>
+  {p.nota && <p><strong>Nota da redação</strong> · {p.nota.facto}</p>}
+  <p><strong>Falta confirmar</strong> · {p.falta}</p>
+  {!!p.fontes.length && <details>
+    <summary>Referências para revisão ({p.fontes.length})</summary>
+    {p.fontes.map(url=><p><a rel="noopener noreferrer" target="_blank" href={url}>{url}</a></p>)}
+  </details>}
+</section>}
+<style>
+  .parecer {border-left:3px solid currentColor;padding:.1rem 1rem;margin:1rem 0;overflow-wrap:anywhere}
+  .parecer p {margin:.3rem 0}
+</style>

@@ -1,4 +1,4 @@
-import { contem, limpar, nomesEntidade, proximas } from './nomes-pistas.ts'
+import { contem, entidadeThreat, limpar, mesmoPeriodo, nomesEntidade } from './nomes-pistas.ts'
 import type { Base } from './db.ts'
 import { referenciaEditorial } from './referencias-pistas.ts'
 import type { Pista } from './pistas.ts'
@@ -6,7 +6,7 @@ import { paginacao } from '../data/paginacao.ts'
 
 export const razoes = {
   fonte: 'A ficha já cita esta referência',
-  contexto: 'Entidade, datas próximas e detalhes do incidente coincidentes',
+  contexto: 'Entidade e contexto compatíveis com a data do incidente ou da divulgação',
 }
 type Motivo = keyof typeof razoes
 type Sinal = Pista & { entidade?: string; resumo?: string; outras?: string[]; incidente?: string }
@@ -70,14 +70,23 @@ export function correspondencia(alvos: Alvo[]) {
     const texto = limpar(s.titulo + ' ' + (s.resumo ?? ''))
     const detalhes = pormenores(texto)
     const possiveis = fichas.filter((f) => {
-      if (!proximas(f.data, s.data)) return false
-      if (f.incidente && s.incidente && f.incidente !== s.incidente) return false
+      if (!mesmoPeriodo(f, s)) return false
       if (s.entidade?.trim()) return f.nomes.some((nome) => declarados.includes(nome))
       return f.nomes.some((nome) => contem(texto, nome))
     })
     if (possiveis.length !== 1) return
     const f = possiveis[0]
     const comuns = detalhes.filter((v, i) => v && f.detalhes[i]).length
+    // O RSS nacional frequentemente só indica o nome. Esta associação privada
+    // exige uma data exata, uma marca inequívoca e uma única ficha possível.
+    const nomeRSS = s.fonte.startsWith('https://threat.pt/pt/ciberataques/') && entidadeThreat(s.titulo)
+    if (
+      nomeRSS &&
+      !s.entidade &&
+      (s.data === f.incidente || s.data === f.data) &&
+      nomesEntidade(nomeRSS).some((n) => n.length >= 6 && f.nomes.includes(n))
+    )
+      return { ficha: f.id, motivo: 'contexto' }
     if (comuns < 2 && !(comuns === 1 && f.incidente && f.incidente === s.incidente)) return
     return { ficha: f.id, motivo: 'contexto' }
   }
@@ -92,10 +101,13 @@ function existe(db: Base, t: string) {
 export function associarPistas(db: Base, apenasGrok = false) {
   if (!existe(db, 'pistas') || !existe(db, 'triagem_pistas')) return 0
   const contexto = existe(db, 'grok_contexto_v2')
+  const investigacao = existe(db, 'analise_pistas')
   const abertas = db
     .prepare(
-      `SELECT p.id,p.fonte,p.titulo,p.data,${contexto ? 'c.dados' : 'NULL'} AS contexto
+      `SELECT p.id,p.fonte,p.titulo,p.data,${contexto ? 'c.dados' : 'NULL'} AS contexto,
+    ${investigacao ? "i.dados->>'$.ficha'" : 'NULL'} AS investigacao
     FROM pistas p LEFT JOIN triagem_pistas t USING(id)
+    ${investigacao ? 'LEFT JOIN analise_pistas i USING(id)' : ''}
     ${contexto ? 'LEFT JOIN grok_contexto_v2 c USING(id)' : ''}
     WHERE p.arquivada=0 AND t.motivo IS NULL ${apenasGrok ? "AND t.canal='grok'" : ''}`,
     )
@@ -137,7 +149,7 @@ export function associarPistas(db: Base, apenasGrok = false) {
   let novas = 0
   for (const p of abertas) {
     const c = p.contexto ? JSON.parse(String(p.contexto)).dados : undefined
-    const v = resolver({
+    const direta = resolver({
       id: String(p.id),
       titulo: String(p.titulo),
       data: String(p.data),
@@ -147,6 +159,8 @@ export function associarPistas(db: Base, apenasGrok = false) {
       incidente: c?.incident_date,
       outras: c?.sources?.map((s: { url: string }) => s.url),
     })
+    const grupo = p.investigacao && alvos.find((a) => a.id === p.investigacao)
+    const v = direta ?? (grupo ? { ficha: grupo.id, motivo: 'contexto' as const } : undefined)
     if (!v) {
       remover.run(p.id)
       continue

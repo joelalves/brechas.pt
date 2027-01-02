@@ -1,4 +1,5 @@
 import type { CoberturaPista } from './cobertura-pistas.ts'
+import { mesmoPeriodo } from './nomes-pistas.ts'
 import { normalizar } from '../data/busqueda.ts'
 import { hash } from './grok-oauth.ts'
 import {
@@ -57,7 +58,10 @@ export function pesquisaGrok(
   agora: number,
   contexto?: ReturnType<typeof contextoGrok>,
 ) {
-  const sinais = new Map<string, { id: string; titulo: string; data: string; entidade?: string }>()
+  const sinais = new Map<
+    string,
+    { id: string; titulo: string; data: string; incidente?: string; entidade?: string }
+  >()
   const palavras = new Set<string>()
   const adicionais = new Map<string, string[]>()
   const referencias = new Set<string>()
@@ -95,6 +99,7 @@ export function pesquisaGrok(
     sinais.set(p.fonte, {
       id: p.id,
       entidade: dados?.organisation ?? undefined,
+      incidente: dados?.incident_date ?? undefined,
       titulo: ' ' + termos(pesquisa) + ' ',
       data: p.data,
     })
@@ -120,7 +125,7 @@ export function pesquisaGrok(
           url !== a.url &&
           !(
             a.data &&
-            Math.abs(Date.parse(s.data) - Date.parse(a.data)) <= 3 * 86400000 &&
+            mesmoPeriodo(s, a) &&
             chaves(a.titulo).some(
               (t) =>
                 s.titulo.includes(' ' + t + ' ') && (' ' + termos(a.corpo) + ' ').includes(' ' + t + ' '),
@@ -138,7 +143,7 @@ export function pesquisaGrok(
       for (const [url, s] of sinais) {
         const causa = motivos.get(s.id)
         const candidatas = provas.filter((p) => {
-          if (Math.abs(Date.parse(s.data) - Date.parse(p.data)) > 3 * 86400000) return false
+          if (!mesmoPeriodo(s, p)) return false
           const nome = termos(p.entidade).replace(/ portugal$/, '')
           return (
             (p.url === url || (chaves(nome).length && s.titulo.includes(' ' + nome + ' '))) &&

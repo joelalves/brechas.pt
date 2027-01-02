@@ -120,6 +120,9 @@ export async function prepararFilaGrok(db: Base, log?: LogPedido, paginas = 3) {
         )
         .run(JSON.stringify(ids))
       const anteriores = contextoGrok(destino, ids)
+      const invalidar = existe(destino, 'analise_pistas')
+        ? destino.prepare('DELETE FROM analise_pistas WHERE id=?')
+        : undefined
       preservarParecerGrok(destino, ids)
       for (const [id, c] of contextos) {
         // Manter a primeira receção também em bases anteriores a esta regra.
@@ -133,6 +136,7 @@ export async function prepararFilaGrok(db: Base, log?: LogPedido, paginas = 3) {
           c.instante,
         )
         atualizar.run(p.titulo, p.data, id)
+        if (JSON.stringify(anterior?.dados) !== JSON.stringify(c.dados)) invalidar?.run(id)
         limpar?.run(id)
       }
       associarPistas(destino, true)

@@ -105,6 +105,7 @@ export class LogPedido {
   private etapa: Fase = 'acesso'
   private acao?: string
   private resultados?: number
+  private investigacao?: Relatorio['investigacao']
   private verificacaoGrok?: { pesquisadas: number; comEvidencia: number; porRever: number }
   private consultaGrok?: Pick<Dominio, 'dominio' | 'pedidos' | 'adiados' | 'http' | 'motivos'>[]
   private grok?: Medidas
@@ -191,6 +192,23 @@ export class LogPedido {
       .filter((d) => dominios.has(d.dominio))
       .slice(0, 20)
       .map(({ dominio, pedidos, adiados, http, motivos }) => ({ dominio, pedidos, adiados, http, motivos }))
+  }
+
+  investigar({
+    pistas,
+    grupos,
+    criadas,
+    ligadas,
+    pendentes,
+  }: {
+    pistas: number
+    grupos: number
+    criadas: unknown[]
+    ligadas: number
+    pendentes: number
+  }) {
+    this.evento = 'pistas.investigacao'
+    this.investigacao = { pistas, grupos, rascunhos: criadas.length, ligadas, pendentes }
   }
 
   reverGrok(estados: string[]) {
@@ -282,6 +300,7 @@ export class LogPedido {
   }
 
   integracao({
+    investigacao,
     publicadas,
     repetidas,
     historicas,
@@ -295,6 +314,10 @@ export class LogPedido {
     alteracoes,
     ia,
   }: Relatorio) {
+    if (investigacao) {
+      const { pistas, grupos, rascunhos, ligadas, pendentes } = investigacao
+      this.investigacao = { pistas, grupos, rascunhos, ligadas, pendentes }
+    }
     this.alteracoes = alteracoes
     this.ia = ia
     if (dominios) this.dominios = dominios
@@ -418,6 +441,7 @@ export class LogPedido {
       grok: this.grok,
       consultaGrok: status < 400 ? this.consultaGrok : undefined,
       verificacaoGrok: status < 400 ? this.verificacaoGrok : undefined,
+      investigacao: status < 400 ? this.investigacao : undefined,
       blob: m && { ...m, ...capacidade },
       iniciativa: this.iniciativa,
       fontes: this.fontes,

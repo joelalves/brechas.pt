@@ -8,7 +8,7 @@ import { validarGrok } from '../src/server/grok-pistas.ts'
 import { fontesAtivas, urlIndice } from '../src/server/observacao.ts'
 import { preparar, reverGrok } from '../src/server/ronda.ts'
 import { integrar } from '../src/server/recolha.ts'
-import { publicadas } from '../src/server/editorial.ts'
+import { painel, publicadas } from '../src/server/editorial.ts'
 
 const dia = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Lisbon' })
 const cnpd = 'https://www.cnpd.pt/comunicacao-publica/noticias/nota-triagem/'
@@ -144,6 +144,12 @@ test('A ronda normal considera o Grok e retém as provas do caso fora da publica
     2,
   )
   assert.equal(filaPistas(db).pendentes.length, 2)
+  const privados = painel(db).filter((f) => f.estado === 'Rascunho' && f.trabalho.fontes.includes(cnpd))
+  assert.equal(privados.length, 1)
+  assert.equal(privados[0].publicada, null)
+  assert.equal(privados[0].trabalho.emInvestigacao, 'sim')
+  assert.equal(JSON.stringify(privados).includes('Sinal privado'), false)
+  assert.equal(r.investigacao?.rascunhos, 1)
   assert.ok(!JSON.stringify(r).includes('Sinal privado'))
 })
 test('Indisponibilidade, negação explícita e uma só notícia de imprensa não são confirmações', async (t) => {

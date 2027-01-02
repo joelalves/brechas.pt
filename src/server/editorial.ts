@@ -124,18 +124,22 @@ function anotar(db: Base, id: string, v: number, autor: string, data: string, ac
   )
 }
 export function criar(db: Base, f: Ficha, autor: string) {
+  return transacao(db, () => inserirRascunho(db, f, autor))
+}
+
+// A investigação e todas as suas associações são confirmadas na mesma transação.
+export function inserirRascunho(db: Base, f: Ficha, autor: string) {
+  if (!db.isTransaction) throw new Error('Falta a transação editorial.')
   validar(f, false)
   const data = new Date().toISOString()
   const id = identificador(f.entidade) + '-' + randomUUID().slice(0, 8)
-  return transacao(db, () => {
-    db.prepare("INSERT INTO fichas(id,estado,versao,trabalho,atualizada) VALUES (?,'Rascunho',1,?,?)").run(
-      id,
-      JSON.stringify(f),
-      data,
-    )
-    anotar(db, id, 1, autor, data, 'Criação')
-    return id
-  })
+  db.prepare("INSERT INTO fichas(id,estado,versao,trabalho,atualizada) VALUES (?,'Rascunho',1,?,?)").run(
+    id,
+    JSON.stringify(f),
+    data,
+  )
+  anotar(db, id, 1, autor, data, 'Criação')
+  return id
 }
 // Só o importador pode usar esta via. Não é uma ação aceite no formulário editorial.
 // A transação da recolha inclui ainda a deduplicação e o registo da execução.

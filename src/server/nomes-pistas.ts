@@ -10,6 +10,29 @@ export const limpar = (s: string) =>
     .trim()
 export const contem = (texto: string, nome: string) => (' ' + texto + ' ').includes(' ' + nome + ' ')
 export const proximas = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) <= 3 * 86400000
+// O RSS pode datar o episódio e a imprensa datar o comunicado. Comparar apenas
+// datas declaradas, sem aumentar a janela por mera semelhança dos nomes.
+type Datas = { data: string; incidente?: string }
+export function mesmoPeriodo(a: Datas, b: Datas) {
+  if (a.incidente && b.incidente) return a.incidente === b.incidente
+  return proximas(a.data, b.data) || a.incidente === b.data || b.incidente === a.data
+}
+
+export function entidadeThreat(titulo: string) {
+  if (!titulo.startsWith('THREAT.PT · ')) return
+  const nome = titulo
+    .slice('THREAT.PT · '.length)
+    .split(/\s+(?:·|—|alegadamente|alegad[ao]s?\b)|\s*\(/i)[0]
+    .trim()
+  if (
+    !nome ||
+    nome.length > 100 ||
+    /[<>@:/\\]|\d{9}/.test(nome) ||
+    /^(?:dados de|potencial|alerta|alegad|desconhecid|exposi)/.test(limpar(nome))
+  )
+    return
+  if (nomesEntidade(nome).length || /^[A-Z]{3}$/.test(nome)) return nome
+}
 const generico =
   /^(grupo|empresa|banco|seguradora|hospital|municipio|instituicao|universidade|servico|dados|clientes|entidade|organizacao|nacional|grupo empresarial|empresa portuguesa|instituicao financeira|empresa nacional|banco portugues|dados pessoais|fuga de dados|portal|camara municipal|administracao publica|servicos online|desconhecid[oa])$/
 function nomeUtil(s: string) {

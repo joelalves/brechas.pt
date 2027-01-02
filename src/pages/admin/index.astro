@@ -89,6 +89,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
       <a href="/admin/pistas">Pistas por verificar ({contarPistas(Astro.locals.db!)})</a>
       {fila && <a href="/admin/pistas?origem=grok#pendentes">Pistas do Grok ({fila.pendentes})</a>}
       <a href="/admin/pistas?arquivo=associadas#pendentes">Pistas associadas</a>
+      <a href="/admin/pistas#investigacao">Investigação privada</a>
       {grok && <a href="/admin/grok">Conector Grok</a>}
       {Astro.locals.dev && grok && <a href="/admin/grok-teste">Ensaio anterior do Grok · isolado</a>}
       <a href="/admin/avisos">
@@ -112,8 +113,8 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
               : import.meta.env.BRECHAS_VERCEL && (process.env.CRON_SECRET?.length ?? 0) >= 24 && permitido()
                 ? 'Das 07h às 23h, de duas em duas horas, na hora de Lisboa.'
                 : 'Execução manual disponível.'}{' '}
-            O agente cruza as pistas com o registo e publica novidades fundamentadas como «Por validar». As
-            pistas sem provas suficientes ficam privadas.
+            As investigações de pistas geram rascunhos privados. A recolha completa também pode
+            publicar ou atualizar notícias de outras fontes como «Por validar».
           </p>
         </div>
         <form method="post" action="/admin">

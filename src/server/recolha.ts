@@ -7,6 +7,7 @@ import { amostra } from '../../scripts/amostra.ts'
 import { identificador, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
 import { comDecisao } from './decisoes.ts'
+import { aplicarInvestigacao } from './investigacao.ts'
 import { publicarAutomaticamente } from './editorial.ts'
 import {
   concluirPistas,
@@ -26,6 +27,7 @@ import { tipos, type Resultado } from './fontes.ts'
 import { guardarMarcas } from './marcas.ts'
 
 export interface Relatorio {
+  investigacao?: { pistas: number; grupos: number; rascunhos: number; ligadas: number; pendentes: number }
   logotipos?: ReturnType<typeof guardarMarcas>
   triagemPistas?: TriagemPistas
   quando: string
@@ -456,7 +458,14 @@ export function integrar(
       // Guardar a última tentativa antes de retirar da fila. A escrita do
       // parecer, do arquivo e do balanço pertence à mesma transação.
       const expiradas = guardarRevisoesGrok(db, ronda.verificacoesGrok)
+      let novas = 0
+      if (ronda.investigacao?.length) {
+        const { pistas, grupos, criadas, ligadas, pendentes, novasLigacoes } = aplicarInvestigacao(db, ronda)
+        novas = novasLigacoes
+        relatorio.investigacao = { pistas, grupos, rascunhos: criadas.length, ligadas, pendentes }
+      }
       relatorio.triagemPistas = concluirPistas(db, plano, ronda.id, expiradas)
+      if (novas) relatorio.triagemPistas.ligadas = (relatorio.triagemPistas.ligadas ?? 0) + novas
       if (reabertas) relatorio.triagemPistas.reabertas = reabertas
     }
     const alteracoes = relerAlteracoes(db, seq, resultados, ronda)

@@ -172,7 +172,10 @@ function identificadas(db: Base) {
   const ids = new Set<string>()
   const rows = db
     .prepare(
-      "SELECT DISTINCT value FROM fichas, json_each(trabalho, '$.fontes') UNION SELECT DISTINCT value FROM fichas,json_each(visivel, '$.fontes')",
+      `SELECT DISTINCT value FROM fichas f, json_each(trabalho, '$.fontes')
+       WHERE NOT (f.estado='Rascunho' AND f.publicada IS NULL AND f.versao=1 AND
+         EXISTS (SELECT 1 FROM historico h WHERE h.ficha=f.id AND h.versao=1 AND h.autor='investigação automática'))
+       UNION SELECT DISTINCT value FROM fichas,json_each(visivel, '$.fontes')`,
     )
     .all()
   for (const row of rows) {

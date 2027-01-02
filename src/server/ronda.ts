@@ -1,4 +1,6 @@
 import { associarPistas } from './associacoes-pistas.ts'
+import { aplicarInvestigacao } from './investigacao.ts'
+import { lerNotas } from './notas-investigacao.ts'
 import { isDeepStrictEqual } from 'node:util'
 import { comDecisao } from './decisoes.ts'
 import { contexto, ErroEditorial, fecha, hoje, validar, type Ficha } from '../data/registro.ts'
@@ -108,6 +110,50 @@ export async function reverGrok(db: Base, log?: LogPedido) {
     associarPistas(db, true)
   })
   return revisoes
+}
+
+// Ação editorial explícita. Não integra as seleções do importador público,
+// não marca a hora agendada e nunca chama publicarAutomaticamente ou aplicar.
+export async function investigarFila(db: Base, texto = '', log?: LogPedido) {
+  const agora = Date.now()
+  const fila = filaPistas(db, agora)
+  const notas = lerNotas(texto, fila.pendentes)
+  if (!fila.pendentes.length) throw new ErroEditorial('Não há pistas pendentes para investigar.')
+  const grok = pesquisaGrok(
+    fila.pendentes,
+    agora,
+    contextoGrok(
+      db,
+      fila.pendentes.filter((p) => p.canal === 'grok').map((p) => p.id),
+    ),
+  )
+  const fontes = fontesAtivas().filter(
+    (f) => f.id === 'F67' || (['Oficial', 'Imprensa'].includes(f.tipo) && !['F31', 'F43'].includes(f.id)),
+  )
+  log?.fase('fontes')
+  const ronda = await observar(paraAcompanhamento(db), cacheAgente(db), agora, fontes, {
+    manual: true,
+    apenasInvestigacao: true,
+    grok,
+    pistas: { pendentes: fila.pendentes, arquivadas: fila.arquivadas },
+  })
+  log?.fase('integracao')
+  const resultado = transacao(db, () => {
+    guardarRevisoesGrok(db, ronda.verificacoesGrok)
+    // Partilhar os períodos de espera. A triagem privada não substitui a cache de IA.
+    const pausas = ronda.leituras.filter((l) => l.retomarEm && l.retomarEm > agora)
+    if (pausas.length)
+      guardarLeituras(db, {
+        ...ronda,
+        fila: undefined,
+        leituras: pausas,
+        id: 'privada',
+        inicio: new Date(agora).toISOString(),
+      })
+    return aplicarInvestigacao(db, ronda, notas, true)
+  })
+  log?.investigar(resultado)
+  return resultado
 }
 
 export async function preparar(db: Base, id: string, hora?: string, oidc?: string): Promise<Ronda> {

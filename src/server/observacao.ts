@@ -1,4 +1,5 @@
 import { casoThreat } from './referencias-pistas.ts'
+import { pesquisaPistas } from './pesquisa-pistas.ts'
 import { complementarGrok } from './cobertura-pistas.ts'
 import { parse, walkSync, type Node } from 'ultrahtml'
 import { decodeHTML } from 'entities'
@@ -406,6 +407,7 @@ export async function observar(
     manual?: boolean
     grok?: ReturnType<typeof pesquisaGrok>
     apenasGrok?: boolean
+    apenasInvestigacao?: boolean
     fila?: Espera[]
     ia?: { token?: string }
     pistas?: {
@@ -464,7 +466,9 @@ export async function observar(
       )
         comunicados.add(p.fonte)
     }
-  const canaisLidos = await mapear(fontes, async (f) => {
+  let pesquisa: ReturnType<typeof pesquisaPistas> | undefined
+  const procurar = (titulo: string) => !!(grok?.relevante(titulo) || pesquisa?.relevante(titulo))
+  const lerCanal = async (f: Fonte) => {
     const r: Resultado = { id: f.id, nome: f.nome, lidas: 0, selecionadas: [], falhou: false }
     let links: Referencia[] = []
     const indiceUrl = urlIndice(f)
@@ -487,7 +491,10 @@ export async function observar(
         destino(
           indiceUrl,
           f.formato === 'Web' || f.id === 'F66' ? 3_000_000 : 1_500_000,
-          cache?.dia === hoje && !(f.id === 'F66' && comunicados.size) && !(f.id === 'F67' && grok)
+          cache?.dia === hoje &&
+            !(f.id === 'F66' && comunicados.size) &&
+            !(f.id === 'F67' && grok) &&
+            !(pesquisa?.ativa && ['Oficial', 'Imprensa'].includes(f.tipo))
             ? cache.etag
             : undefined,
         ),
@@ -514,7 +521,7 @@ export async function observar(
           } else {
             // A pesquisa privada também procura o nome da entidade em comunicados
             // cujo título não menciona o incidente. Não envia consultas às fontes.
-            links = selecionar(f, corpo.texto, agora, r, comunicados, grok?.relevante)
+            links = selecionar(f, corpo.texto, agora, r, comunicados, procurar)
             // Reutilizar 304 apenas se a lista anterior não deixou artigos por cruzar.
             if (!links.length && corpo.etag)
               leituras.push({ chave: chaveCanal, dia: hoje, etag: corpo.etag, assinatura: '', indice: '' })
@@ -543,7 +550,17 @@ export async function observar(
         .slice(0, 4)
     }
     return { r, links }
-  })
+  }
+  // Ler primeiro o RSS nacional para pesquisar os casos novos logo nesta ronda.
+  const nacional = opcoes.pistas && !opcoes.apenasGrok && fontes.find((f) => f.id === 'F67')
+  const rss = nacional ? await lerCanal(nacional) : undefined
+  if (opcoes.pistas && !opcoes.apenasGrok) {
+    const novas = opcoes.apenasInvestigacao ? [] : (rss?.r.pistas ?? []).map((p) => ({ ...p, canal: 'F67' }))
+    const ignorar = opcoes.pistas.arquivadas
+    const arquivo = typeof ignorar === 'function' ? ignorar(novas.map((p) => p.id)) : ignorar
+    pesquisa = pesquisaPistas([...opcoes.pistas.pendentes, ...novas.filter((p) => !arquivo.has(p.id))], grok)
+  }
+  const canaisLidos = await mapear(fontes, async (f) => (f.id === 'F67' && rss ? rss : lerCanal(f)))
   // Os canais de vídeo são parciais. Conservar a falha do índice principal
   // e consultar cada alternativa uma única vez, em série, depois dos índices.
   for (const [i, { r }] of canaisLidos.entries()) {
@@ -636,7 +653,7 @@ export async function observar(
     }
   }
   // Reconsulta periódica apenas de fontes conhecidas das versões públicas.
-  for (const r of opcoes.apenasGrok ? [] : registos) {
+  for (const r of opcoes.apenasGrok || opcoes.apenasInvestigacao ? [] : registos) {
     const recente = Math.max(
       Date.parse(r.trabalho.data),
       r.estado === 'Publicada' ? Date.parse(r.atualizada) : 0,
@@ -715,6 +732,7 @@ export async function observar(
     adiadas.set(a.chave, a)
   }
   function reutilizavel(l: Referencia, anterior: Leitura) {
+    if (opcoes.apenasInvestigacao && (filaEditorial.has(l.url) || pesquisa?.relevante(l.titulo))) return false
     if (grok?.sinais.has(l.url) || grok?.referencias.has(l.url)) return false
     const p = anterior.evidencia
     return (
@@ -752,6 +770,8 @@ export async function observar(
       !grok.relevante(l.titulo + ' ' + (l.corpo ?? ''))
     )
       continue
+    if (opcoes.apenasInvestigacao && !filaEditorial.has(l.url) && !procurar(l.titulo + ' ' + (l.corpo ?? '')))
+      continue
     const anterior = anteriores.get(chave(l))
     if (
       anterior?.dia === hoje &&
@@ -770,7 +790,7 @@ export async function observar(
     // Priorizar referências diretas sobre coincidências de palavras do mesmo domínio.
     // As leituras adiadas há mais tempo mantêm a precedência.
     if (grok?.sinais.has(l.url) || grok?.referencias.has(l.url)) return -0.9
-    if (grok && ['Oficial', 'Imprensa'].includes(l.fonte.tipo) && grok.relevante(l.titulo)) return -0.75
+    if (['Oficial', 'Imprensa'].includes(l.fonte.tipo) && procurar(l.titulo)) return -0.75
     const espera = adiadas.get(origem(l))
     if (espera) return (espera.desde - agora) / dia - 1
     const anterior = anteriores.get(chave(l))
@@ -931,6 +951,7 @@ export async function observar(
         return
       }
       const evidencia = prova(artigo, registos, hoje)
+      pesquisa?.artigo(artigo, !evidencia && semEvidencia(artigo, registos))
       if (grok && (grok.sinais.has(l.url) || grok.relevante(artigo.titulo)))
         grok.artigo(artigo, !evidencia && semEvidencia(artigo, registos))
       const pista =
@@ -1058,14 +1079,18 @@ export async function observar(
   )
   // As referências usadas para verificar o Grok ficam para decisão do editor.
   const privadas = grok?.reservadas
-  const revisoes = opcoes.apenasGrok
-    ? []
-    : cruzar(
-        grok ? atuais.filter((p) => !grok.sinais.has(p.url) && !privadas?.has(p.url)) : atuais,
-        registos,
-        resultados,
-        semNovidade,
-      )
+  const investigacao = pesquisa?.concluir(atuais)
+  const revisoes =
+    opcoes.apenasGrok || opcoes.apenasInvestigacao
+      ? []
+      : cruzar(
+          atuais.filter(
+            (p) => !grok?.sinais.has(p.url) && !privadas?.has(p.url) && !pesquisa?.reservadas.has(p.url),
+          ),
+          registos,
+          resultados,
+          semNovidade,
+        )
   for (const p of atuais) {
     const id = idPublica(p.url)
     triagem.analisadas.add(id)
@@ -1099,6 +1124,7 @@ export async function observar(
     revisoes,
     fila,
     ...(opcoes.pistas ? { triagem } : {}),
+    ...(investigacao ? { investigacao } : {}),
     ...(verificacoes ? { verificacoesGrok: verificacoes } : {}),
     ...(opcoes.ia ? { ia } : {}),
   }

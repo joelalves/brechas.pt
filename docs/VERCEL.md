@@ -91,6 +91,16 @@ Se a leitura automática não identificar um seguimento, abre a ficha no backoff
 
 O painel mostra os dez últimos resultados e a base conserva trinta. Se todas as fontes falharem, o serviço guarda o relatório e devolve 503. Uma falha parcial fica visível no painel e nos logs. Verifica as decisões e os avisos em falta nas fontes originais. A coleção não é exaustiva.
 
+### Investigação editorial privada
+
+Em [Pistas](https://brechas-pt.vercel.app/admin/pistas#investigacao), **Reprocessar pistas sem publicar** pesquisa a fila atual, guarda os pareceres e cria rascunhos em investigação. O pedido exige sessão, origem e CSRF do backoffice. Não inicia a recolha pública, não altera os horários, não fecha pistas por prazo e não reescreve uma ficha editada. Consultar a última investigação manual e os registos agregados de `pistas.investigacao`. O contador de grupos inclui as pistas isoladas.
+
+O agente lê primeiro o RSS nacional do THREAT.PT, agrupa os sinais por entidade e período e procura as entidades nos índices oficiais e jornalísticos do catálogo. Só abre artigos dos canais permitidos. A pesquisa por nome é local. Um artigo usado para avaliar as pistas do Grok pode fundamentar uma proposta privada. Vários relatos da mesma alegação continuam sem constituir prova independente. A revisão editorial deve distinguir a data do incidente da divulgação e verificar o alcance em Portugal.
+
+A redação pode incluir uma nota documental por caso ativo do THREAT.PT quando o artigo já saiu dos índices. Cada linha contém cinco campos separados por `|`. Indicar o endereço do caso, o da referência, o tipo (`relato`, `ressalva` ou `alegacao`), um resumo factual e o que falta confirmar. A nota fica identificada no parecer. O servidor não consulta os destinos introduzidos e a nota não tem valor de confirmação automática. Usar apenas fontes públicas, sem amostras, anexos ou dados pessoais.
+
+Os pareceres em `analise_pistas` e os últimos 30 balanços em `investigacoes` são privados. Os rascunhos nascem sem versão visível e sem data de publicação. Pistas associadas a um rascunho automático continuam disponíveis durante a investigação. As regras habituais de revisão, arquivo e publicação aplicam-se separadamente.
+
 ### Diagnóstico de fontes e de pistas
 
 No painel, abrir **Ligações por domínio** e anotar o identificador da ronda. Nos logs de produção da Vercel, filtrar por esse identificador e conferir o evento final `recolha` com `gravacao=confirmada`. Distinguir as falhas de cada pedido das fontes totalmente indisponíveis. Uma segunda tentativa pode ter recuperado o conteúdo. Os eventos `recolha.noticia` só são emitidos para alterações confirmadas.

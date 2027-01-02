@@ -14,11 +14,13 @@ import Pagina from '../../components/Pagina.astro'
 import Icon from '../../components/Icon.astro'
 import catalogo from '../../../docs/brechas-pt-fontes.json'
 import { fonteHoraria } from '../../data/pesquisa'
-import { fecha, instante } from '../../data/registro'
+import { ErroEditorial, fecha, instante } from '../../data/registro'
 import { recolher } from '../../server/fontes'
 import { integrar, relatorios } from '../../server/recolha'
 import { estadosGrok, lerRevisoesGrok } from '../../server/revisao-grok.ts'
-import { reverGrok } from '../../server/ronda.ts'
+import { investigarFila, reverGrok } from '../../server/ronda.ts'
+import { pareceres, ultimaInvestigacao } from '../../server/investigacao.ts'
+import ParecerPista from '../../components/ParecerPista.astro'
 import { prefixoGrok } from '../../server/grok-pistas'
 import { arquivarPista, paginaPistas } from '../../server/pistas'
 const s = Astro.locals.sessao
@@ -31,11 +33,21 @@ const ligadas = !soGrok && Astro.url.searchParams.get('arquivo') === 'associadas
 const arquivo = soGrok && Astro.url.searchParams.get('arquivo') === 'prazo'
 const acao = form?.get('acao')
 if (form && form.getAll('acao').length !== 1) return new Response(null, {status:422})
-const fila = grok && (!form || acao === 'atualizar-grok' || acao === 'rever-grok' || acao === 'arquivar')
+const fila = grok && (!form || acao === 'investigar' || acao === 'atualizar-grok' || acao === 'rever-grok' || acao === 'arquivar')
   ? await atualizarFilaGrok(db, form ? Astro.locals.log : undefined)
   : undefined
 let ensaio = ''
-if (form && acao === 'testar-fontes' && Astro.locals.dev) {
+let erroPesquisa = ''
+if (form && acao==='investigar') {
+  try {
+    await investigarFila(db,form.get('referencias') ?? '',Astro.locals.log)
+    return Astro.redirect('/admin/pistas?investigacao=manual#investigacao',303)
+  } catch(e) {
+    if (!(e instanceof ErroEditorial)) throw e
+    erroPesquisa=e.message
+    Astro.response.status=422
+  }
+} else if (form && acao === 'testar-fontes' && Astro.locals.dev) {
   const post=publicacaoX(form.get('post')?.trim()??'')
   if(!post) return new Response('Indica uma publicação do X sem parâmetros.',{status:422})
   const x:Resultado={id:'F58',nome:'X',falhou:false,lidas:0,selecionadas:[]}
@@ -81,6 +93,9 @@ if (form && acao === 'testar-fontes' && Astro.locals.dev) {
 const numero = Astro.url.searchParams.get('pagina')
 const { pistas, pagina } = ligadas ? pistasAssociadas(db, numero) : arquivo ? arquivoPrazoGrok(db, numero) : paginaPistas(db, numero, soGrok)
 const associacoes = fichasDasPistas(db,pistas.map(p=>p.id))
+const analises = pareceres(db,pistas.map(p=>p.id))
+const manual=Astro.url.searchParams.get('investigacao')==='manual'
+const balanco=ultimaInvestigacao(db,manual)
 const preservadas = pareceresPreservadosGrok(db, pistas.map(p=>p.id))
 const contextos = grok || Astro.locals.dev ? contextoGrok(db,pistas.map(p=>p.id)) : undefined
 const revisoes = grok || Astro.locals.dev ? lerRevisoesGrok(db, pistas.map(p=>p.id)) : undefined
@@ -106,7 +121,34 @@ const recente = relatorios(db).find((r) =>
     <a href="/admin/agente">Descarregar o prompt do agente</a>
     <a href="/admin/agente?ficheiro=fontes">Fontes em JSON</a>
   </div>
-  {form && !ensaio && (
+  {!soGrok && !ligadas && !arquivo && (
+    <section class="painel leitura" id="investigacao">
+      <h2>Investigação privada</h2>
+      <p>O agente agrupa as pistas, procura fontes oficiais e jornalísticas e associa cada caso à ficha correspondente.
+        Quando encontra indícios suficientes, prepara um rascunho privado. A equipa decide o que publicar.</p>
+      {balanco && <div role="status">
+        <p><strong>{manual ? 'Última investigação manual' : 'Última investigação'} · {instante(balanco.quando)}</strong></p>
+        <p>{balanco.pistas} pistas analisadas · {balanco.grupos} grupos · {balanco.criadas.length} novos rascunhos · {balanco.ligadas} pistas em fichas existentes · {balanco.pendentes} sem ficha</p>
+        <p class="fine muted">{balanco.canais} canais de pesquisa · {balanco.falhas} com falhas</p>
+        {!!balanco.criadas.length && <ul>{balanco.criadas.map(c=><li><a href={'/admin/'+c.id+'#pistas'}>{c.entidade}</a></li>)}</ul>}
+      </div>}
+      <p><a href="/admin?estado=Rascunho">Ver rascunhos privados</a> · <a href="/admin/pistas?investigacao=manual#investigacao">Última investigação manual</a></p>
+      {erroPesquisa && <p class="erro" role="alert">{erroPesquisa}</p>}
+      <form method="post" class="stack">
+        <input type="hidden" name="csrf" value={s.csrf} />
+        <details open={!!erroPesquisa}>
+          <summary>Juntar referências já consultadas pela redação (opcional)</summary>
+          <p>Uma linha por caso do THREAT.PT, até 50. Separa os campos com | e usa relato, ressalva ou alegacao.
+            A nota fica privada. Uma referência manual não conta como confirmação independente.</p>
+          <label>Referências editoriais
+            <textarea name="referencias" rows="4" maxlength="40000" placeholder="URL da pista | URL da fonte | tipo | factos | o que falta confirmar">{form?.get('referencias') ?? ''}</textarea>
+          </label>
+        </details>
+        <button class="btn" name="acao" value="investigar">Reprocessar pistas sem publicar</button>
+      </form>
+    </section>
+  )}
+  {form && !ensaio && !erroPesquisa && (
     <p class="erro" role="alert">
       Não foi possível aplicar a alteração. Atualiza a página e tenta novamente.
     </p>
@@ -232,6 +274,7 @@ const recente = relatorios(db).find((r) =>
           · {fecha(p.data, true)}
         </span>
         <h3>{arquivo ? p.titulo.slice(prefixoGrok.length) : p.titulo}</h3>
+        <ParecerPista parecer={analises.get(p.id)} />
         {associacoes.has(p.id) && (
           <section aria-label="Notícia associada">
             <p><strong>Notícia associada · {associacoes.get(p.id)!.estado}</strong>{' '}
