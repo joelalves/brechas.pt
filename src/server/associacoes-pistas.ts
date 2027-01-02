@@ -44,6 +44,47 @@ function pormenores(s: string) {
   ].map((r) => r.test(s))
 }
 
+// Uma janela curta descrita nos factos pode datar uma pista do RSS. Nunca
+// substituir uma data estruturada nem inferir um ataque da data de um aviso.
+function intervaloIncidente(f: Alvo) {
+  const datas = new Set<string>()
+  if (f.incidente || !f.factos || !Number.isFinite(Date.parse(f.data))) return datas
+  const frases = f.factos.split(/[.!?\n]/).map(limpar)
+  const intervalo =
+    /\b(?:atividade maliciosa|intrusao|acesso indevido|ciberataque|ataque|incidente) (?:ocorreu )?entre (?:os dias )?(\d{1,2}) e (\d{1,2}) de ([a-z]+)(?: de (\d{4}))?\b/g
+  const candidatos = frases.flatMap((frase) => [...frase.matchAll(intervalo)])
+  if (candidatos.length !== 1) return datas
+  const [expressao, inicio, fim, nome, ano] = candidatos[0]
+  const frase = candidatos[0].input!
+  if (
+    /\b(?:nao|sem|negou|negada|descartou|desmentiu|alegado|alegada|possivel|simulacao|exercicio)\b/.test(
+      frase,
+    )
+  )
+    return datas
+  if (
+    !expressao.includes(' ocorreu ') &&
+    !/\b(?:identificou|detetou|confirmou|registou|sofreu|houve) (?:um |uma )?$/.test(
+      frase.slice(0, candidatos[0].index),
+    )
+  )
+    return datas
+  const meses =
+    'janeiro fevereiro marco abril maio junho julho agosto setembro outubro novembro dezembro'.split(' ')
+  const mes = meses.indexOf(nome) + 1
+  if (!mes || +inicio < 1 || +fim <= +inicio || +fim - +inicio > 2) return datas
+  for (let dia = +inicio; dia <= +fim; dia++) {
+    const iso = [ano ?? f.data.slice(0, 4), String(mes).padStart(2, '0'), String(dia).padStart(2, '0')].join(
+      '-',
+    )
+    const idade = Date.parse(f.data) - Date.parse(iso)
+    if (!(idade >= 0 && idade <= 30 * 86400000) || new Date(iso).toISOString().slice(0, 10) !== iso)
+      return new Set<string>()
+    datas.add(iso)
+  }
+  return datas
+}
+
 export function correspondencia(alvos: Alvo[]) {
   const porFonte = new Map<string, Set<string>>()
   const fichas = alvos.map((f) => {
@@ -56,7 +97,7 @@ export function correspondencia(alvos: Alvo[]) {
     // Apenas a descrição factual da ficha. Conselhos genéricos e o resto da página não entram.
     const nomes = nomesEntidade(f.entidade)
     const detalhes = pormenores(limpar([f.titulo, f.factos, ...(f.dados ?? [])].join(' ')))
-    return { ...f, nomes, detalhes }
+    return { ...f, nomes, detalhes, intervalo: intervaloIncidente(f) }
   })
   return (s: Sinal): { ficha: string; motivo: Motivo } | undefined => {
     const certas = new Set<string>()
@@ -70,7 +111,8 @@ export function correspondencia(alvos: Alvo[]) {
     const texto = limpar(s.titulo + ' ' + (s.resumo ?? ''))
     const detalhes = pormenores(texto)
     const possiveis = fichas.filter((f) => {
-      if (!mesmoPeriodo(f, s)) return false
+      if (f.intervalo.size && s.incidente && !f.intervalo.has(s.incidente)) return false
+      if (!mesmoPeriodo(f, s) && !f.intervalo.has(s.incidente ?? s.data)) return false
       if (s.entidade?.trim()) return f.nomes.some((nome) => declarados.includes(nome))
       return f.nomes.some((nome) => contem(texto, nome))
     })
@@ -83,7 +125,7 @@ export function correspondencia(alvos: Alvo[]) {
     if (
       nomeRSS &&
       !s.entidade &&
-      (s.data === f.incidente || s.data === f.data) &&
+      (s.data === f.incidente || s.data === f.data || f.intervalo.has(s.data)) &&
       nomesEntidade(nomeRSS).some((n) => n.length >= 6 && f.nomes.includes(n))
     )
       return { ficha: f.id, motivo: 'contexto' }

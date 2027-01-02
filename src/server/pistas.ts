@@ -405,9 +405,19 @@ export function guardarPistas(
 const abertas = 'arquivada=0 AND id NOT IN (SELECT value FROM json_each(?))'
 const ordenadas = 'SELECT id,titulo,data,fonte FROM pistas WHERE ' + abertas + ' ORDER BY data DESC, id DESC'
 
-function excluir(db: Base) {
+function excluir(db: Base, semFicha = false) {
   if (!existe(db) || !db.prepare('SELECT 1 FROM pistas WHERE arquivada=0 LIMIT 1').get()) return
-  return JSON.stringify([...identificadas(db)])
+  const ids = identificadas(db)
+  if (
+    semFicha &&
+    db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='associacoes_pistas'").get()
+  ) {
+    const ligadas = db.prepare(
+      "SELECT a.pista FROM associacoes_pistas a JOIN fichas f ON f.id=a.ficha JOIN pistas p ON p.id=a.pista WHERE p.arquivada=0 AND f.estado NOT IN ('Retirada','Rejeitada')",
+    )
+    for (const r of ligadas.all()) ids.add(String(r.pista))
+  }
+  return JSON.stringify([...ids])
 }
 const abertasGrok = 'pistas JOIN grok_contexto_v2 USING(id) WHERE ' + abertas
 function contar(db: Base, ids: string | undefined, soGrok = false) {
@@ -432,8 +442,8 @@ export function obterPista(db: Base, id: string) {
   const r = db.prepare('SELECT id,titulo,data,fonte FROM pistas WHERE arquivada=0 AND id=?').get(id)
   if (r && !identificadas(db).has(id)) return lerPista(r)
 }
-export function paginaPistas(db: Base, numero: string | null, soGrok = false) {
-  const ids = excluir(db)
+export function paginaPistas(db: Base, numero: string | null, soGrok = false, semFicha = false) {
+  const ids = excluir(db, semFicha)
   const pagina = paginacao(contar(db, ids, soGrok), numero, 25)
   const consulta = soGrok
     ? 'SELECT id,titulo,data,fonte FROM ' +

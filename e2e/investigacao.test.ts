@@ -3,10 +3,15 @@ import assert from 'node:assert/strict'
 import { abrir, transacao } from '../src/server/db.ts'
 import { painel, publicadas } from '../src/server/editorial.ts'
 import { observar, fontesAtivas, urlIndice } from '../src/server/observacao.ts'
-import { filaPistas, guardarPistas, idPublica, arquivarPista } from '../src/server/pistas.ts'
+import { filaPistas, guardarPistas, idPublica, arquivarPista, paginaPistas } from '../src/server/pistas.ts'
 import { correspondencia, fichasDasPistas } from '../src/server/associacoes-pistas.ts'
 import { pesquisaPistas, agrupar } from '../src/server/pesquisa-pistas.ts'
-import { aplicarInvestigacao, pareceres, ultimaInvestigacao } from '../src/server/investigacao.ts'
+import {
+  aplicarInvestigacao,
+  pareceres,
+  rascunhosInvestigacao,
+  ultimaInvestigacao,
+} from '../src/server/investigacao.ts'
 import { investigarFila } from '../src/server/ronda.ts'
 import { lerNotas } from '../src/server/notas-investigacao.ts'
 import { hoje } from '../src/data/registro.ts'
@@ -87,6 +92,9 @@ test('Investigar a fila pesquisa o nome em índices oficiais e jornalísticos e 
   const outra = await investigarFila(db)
   assert.equal(outra.criadas.length, 0)
   assert.equal(outra.ligadas, 1)
+  assert.deepEqual(rascunhosInvestigacao(db), [{ id: f.id, entidade: f.trabalho.entidade }])
+  assert.equal(paginaPistas(db, null).pagina.total, 1)
+  assert.equal(paginaPistas(db, null, false, true).pagina.total, 0)
   assert.deepEqual(painel(db), [f])
   assert.equal(db.prepare('SELECT count(*) AS n FROM historico').get()?.n, 1)
   assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='recolhas'").get()?.n, 0)
@@ -188,12 +196,49 @@ test('Data do ataque diferente da divulgação, ambiguidade, nomes parciais e ar
   assert.equal(painel(db).length, 0)
 })
 
+test('Só um intervalo curto e explícito de atividade identifica a data do ataque referida pelo RSS', () => {
+  const p = { ...item(), data: '2026-12-09' }
+  const f = {
+    id: 'a',
+    entidade: 'Exemplo',
+    titulo: 'Nota',
+    fontes: [],
+    data: '2026-12-21',
+    factos: 'A empresa identificou atividade maliciosa entre 9 e 10 de dezembro em servidores.',
+  }
+  assert.equal(correspondencia([f])(p)?.ficha, 'a')
+  assert.equal(correspondencia([f])({ ...p, data: '2026-12-10' })?.ficha, 'a')
+  assert.equal(correspondencia([f])({ ...p, data: '2026-12-11' }), undefined)
+  assert.equal(correspondencia([f])({ ...p, incidente: '2026-11-12' }), undefined)
+  assert.equal(correspondencia([{ ...f, incidente: '2026-12-01' }])(p), undefined)
+  assert.equal(correspondencia([f, { ...f, id: 'b' }])(p), undefined)
+  for (const factos of [
+    'A empresa publicou um aviso entre 9 e 10 de dezembro.',
+    'A empresa não identificou atividade maliciosa entre 9 e 10 de dezembro.',
+    'O incidente ocorreu entre 9 e 10 de dezembro de 2025.',
+    'O incidente ocorreu entre 9 e 10 de dezembro de 2027.',
+    'O incidente ocorreu entre 9 e 18 de dezembro.',
+    f.factos + ' O ataque ocorreu entre 15 e 16 de dezembro.',
+  ])
+    assert.equal(correspondencia([{ ...f, factos }])(p), undefined)
+})
+
 test('70 pistas reprocessadas e segundas leituras sem atribuir um incidente só pelo nome', (t) => {
   const itens = Array.from({ length: 70 }, (_, n) => item('Organização nº ' + n, caso + '-' + n))
   const { db } = preparar(t, itens)
+  assert.equal(paginaPistas(db, '3', false, true).pistas.length, 20)
   const pesquisa = pesquisaPistas(filaPistas(db).pendentes)
   const investigacao = pesquisa.concluir([])
-  const r = transacao(db, () => aplicarInvestigacao(db, { investigacao, resultados: [] }))
+  const r = transacao(db, () =>
+    aplicarInvestigacao(db, {
+      investigacao,
+      resultados: [
+        { id: 'F09', falhou: true },
+        { id: 'F67', falhou: false },
+      ],
+    }),
+  )
+  assert.deepEqual(ultimaInvestigacao(db)?.canaisComFalha, ['F09'])
   assert.equal(r.pistas, 70)
   assert.equal(r.grupos, 70)
   assert.equal(r.pendentes, 70)

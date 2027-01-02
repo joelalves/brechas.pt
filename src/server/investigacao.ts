@@ -29,6 +29,7 @@ type Resumo = {
   quando: string
   canais: number
   falhas: number
+  canaisComFalha?: string[]
 }
 type Contexto = {
   investigacao?: Grupo[]
@@ -53,6 +54,16 @@ export function ultimaInvestigacao(db: Base, manual = false): Resumo | undefined
     )
     .get()
   if (r) return JSON.parse(String(r.dados))
+}
+
+export function rascunhosInvestigacao(db: Base) {
+  return db
+    .prepare(
+      "SELECT f.id,f.trabalho->>'$.entidade' AS entidade FROM fichas f JOIN historico h ON h.ficha=f.id AND h.versao=1 " +
+        "WHERE f.estado='Rascunho' AND f.publicada IS NULL AND h.autor='investigação automática' ORDER BY h.seq DESC LIMIT 20",
+    )
+    .all()
+    .map((row) => ({ id: String(row.id), entidade: String(row.entidade) }))
 }
 
 function decidir(g: Grupo, revisoes: RevisaoGrok[], nota?: Nota) {
@@ -170,6 +181,9 @@ export function aplicarInvestigacao(
     quando: new Date().toISOString(),
     canais: ronda.resultados.length,
     falhas: ronda.resultados.filter((f) => f.falhou).length,
+    canaisComFalha: ronda.resultados.flatMap((f) =>
+      f.falhou && f.id && /^F\d{2,4}$/.test(f.id) ? [f.id] : [],
+    ),
   }
   if (!existe(db, 'pistas') || !ids.length) return rel
   db.exec(

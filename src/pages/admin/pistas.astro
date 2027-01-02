@@ -19,7 +19,7 @@ import { recolher } from '../../server/fontes'
 import { integrar, relatorios } from '../../server/recolha'
 import { estadosGrok, lerRevisoesGrok } from '../../server/revisao-grok.ts'
 import { investigarFila, reverGrok } from '../../server/ronda.ts'
-import { pareceres, ultimaInvestigacao } from '../../server/investigacao.ts'
+import { pareceres, rascunhosInvestigacao, ultimaInvestigacao } from '../../server/investigacao.ts'
 import ParecerPista from '../../components/ParecerPista.astro'
 import { prefixoGrok } from '../../server/grok-pistas'
 import { arquivarPista, paginaPistas } from '../../server/pistas'
@@ -30,6 +30,7 @@ const form = Astro.locals.form
 const grok = configuracaoGrok(Astro.locals, Astro.url)
 const soGrok = !!grok && Astro.url.searchParams.get('origem') === 'grok'
 const ligadas = !soGrok && Astro.url.searchParams.get('arquivo') === 'associadas'
+const semFicha = !soGrok && Astro.url.searchParams.get('arquivo') === 'sem-ficha'
 const arquivo = soGrok && Astro.url.searchParams.get('arquivo') === 'prazo'
 const acao = form?.get('acao')
 if (form && form.getAll('acao').length !== 1) return new Response(null, {status:422})
@@ -85,17 +86,20 @@ if (form && acao==='investigar') {
     const n = Number(Astro.url.searchParams.get('pagina'))
     const filtros = new URLSearchParams()
     if (soGrok) filtros.set('origem', 'grok')
+    if (semFicha) filtros.set('arquivo', 'sem-ficha')
     if (Number.isSafeInteger(n) && n > 1) filtros.set('pagina', String(n))
     return Astro.redirect('/admin/pistas' + (filtros.size ? '?' + filtros + '#pendentes' : ''), 303)
   }
   Astro.response.status = 422
 }
 const numero = Astro.url.searchParams.get('pagina')
-const { pistas, pagina } = ligadas ? pistasAssociadas(db, numero) : arquivo ? arquivoPrazoGrok(db, numero) : paginaPistas(db, numero, soGrok)
+const { pistas, pagina } = ligadas ? pistasAssociadas(db, numero) : arquivo ? arquivoPrazoGrok(db, numero) : paginaPistas(db, numero, soGrok, semFicha)
 const associacoes = fichasDasPistas(db,pistas.map(p=>p.id))
 const analises = pareceres(db,pistas.map(p=>p.id))
 const manual=Astro.url.searchParams.get('investigacao')==='manual'
 const balanco=ultimaInvestigacao(db,manual)
+const canaisComFalha = balanco?.canaisComFalha?.map(id => catalogo.fontes.find(f=>f.id===id)?.nome ?? id) ?? []
+const recentes = !soGrok && !ligadas ? rascunhosInvestigacao(db) : []
 const preservadas = pareceresPreservadosGrok(db, pistas.map(p=>p.id))
 const contextos = grok || Astro.locals.dev ? contextoGrok(db,pistas.map(p=>p.id)) : undefined
 const revisoes = grok || Astro.locals.dev ? lerRevisoesGrok(db, pistas.map(p=>p.id)) : undefined
@@ -106,7 +110,7 @@ const recente = relatorios(db).find((r) =>
 ---
 
 <Pagina
-  titulo={ligadas ? 'Pistas associadas a notícias' : arquivo ? 'Arquivo de pistas do Grok' : 'Pistas por verificar'}
+  titulo={ligadas ? 'Pistas associadas a notícias' : arquivo ? 'Arquivo de pistas do Grok' : semFicha ? 'Pistas sem ficha' : 'Pistas por verificar'}
   grupo="Backoffice"
   intro={ligadas ? 'Ligações privadas a fichas existentes, incluindo rascunhos. Uma associação não confirma o incidente nem altera a notícia.' : arquivo
     ? 'Pistas sem informação útil após ' + diasGrok + ' dias. Podes consultar a referência original e o último parecer do agente.'
@@ -128,11 +132,16 @@ const recente = relatorios(db).find((r) =>
         Quando encontra indícios suficientes, prepara um rascunho privado. A equipa decide o que publicar.</p>
       {balanco && <div role="status">
         <p><strong>{manual ? 'Última investigação manual' : 'Última investigação'} · {instante(balanco.quando)}</strong></p>
-        <p>{balanco.pistas} pistas analisadas · {balanco.grupos} grupos · {balanco.criadas.length} novos rascunhos · {balanco.ligadas} pistas em fichas existentes · {balanco.pendentes} sem ficha</p>
-        <p class="fine muted">{balanco.canais} canais de pesquisa · {balanco.falhas} com falhas</p>
-        {!!balanco.criadas.length && <ul>{balanco.criadas.map(c=><li><a href={'/admin/'+c.id+'#pistas'}>{c.entidade}</a></li>)}</ul>}
+        <p>{balanco.pistas} pistas analisadas · {balanco.grupos} grupos · {balanco.criadas.length} novos rascunhos</p>
+        <p>{balanco.pistas - balanco.ligadas - balanco.pendentes} pistas em novos rascunhos · {balanco.ligadas} pistas em fichas existentes · {balanco.pendentes} sem ficha</p>
+        <p class="fine muted">{balanco.canais} canais de pesquisa · {balanco.falhas} com falhas{canaisComFalha.length ? ' ('+canaisComFalha.join(', ')+')' : ''}</p>
       </div>}
-      <p><a href="/admin?estado=Rascunho">Ver rascunhos privados</a> · <a href="/admin/pistas?investigacao=manual#investigacao">Última investigação manual</a></p>
+      {!!recentes.length && <div>
+        <h3>Rascunhos privados do agente</h3>
+        <ul>{recentes.map(c=><li><a href={'/admin/'+c.id+'#pistas'}>{c.entidade}</a></li>)}</ul>
+      </div>}
+      <p><a href="/admin/pistas?arquivo=sem-ficha#pendentes">Pistas sem ficha</a> · <a href="/admin?estado=Rascunho">Ver rascunhos privados</a> · <a href="/admin/pistas?investigacao=manual#investigacao">Última investigação manual</a></p>
+      {semFicha && <p>O reprocessamento abrange todas as pistas em acompanhamento, incluindo as que já têm ficha.</p>}
       {erroPesquisa && <p class="erro" role="alert">{erroPesquisa}</p>}
       <form method="post" class="stack">
         <input type="hidden" name="csrf" value={s.csrf} />
@@ -252,12 +261,13 @@ const recente = relatorios(db).find((r) =>
     {(fila || ensaio) && (
       <nav class="botoes" aria-label="Origem das pistas">
         <a href="/admin/pistas?arquivo=associadas#pendentes" aria-current={ligadas?'page':undefined}>Associadas a notícias</a>
-        <a href="/admin/pistas#pendentes" aria-current={!soGrok && !ligadas ? 'page' : undefined}>Todas as pistas</a>
+        <a href="/admin/pistas#pendentes" aria-current={!soGrok && !ligadas && !semFicha ? 'page' : undefined}>Todas as pistas</a>
+        <a href="/admin/pistas?arquivo=sem-ficha#pendentes" aria-current={semFicha?'page':undefined}>Sem ficha</a>
         <a href="/admin/pistas?origem=grok#pendentes" aria-current={soGrok && !arquivo ? 'page' : undefined}>{fila ? 'Grok ('+fila.pendentes+')' : 'Grok'}</a>
         <a href="/admin/pistas?origem=grok&arquivo=prazo#pendentes" aria-current={arquivo ? 'page' : undefined}>Grok · Arquivadas por prazo</a>
       </nav>
     )}
-    <h2>{ligadas ? 'Pistas associadas' : arquivo ? 'Arquivadas por prazo' : soGrok ? 'Pistas do Grok' : 'Por analisar'} · {pagina.total}</h2>
+    <h2>{ligadas ? 'Pistas associadas' : arquivo ? 'Arquivadas por prazo' : soGrok ? 'Pistas do Grok' : semFicha ? 'Pistas sem ficha' : 'Em acompanhamento'} · {pagina.total}</h2>
     {!pistas.length && (
       <p>{ligadas ? 'Ainda não há correspondências seguras com as notícias.' : arquivo
         ? 'Ainda não há pistas do Grok arquivadas por fim do prazo.'
@@ -338,7 +348,7 @@ const recente = relatorios(db).find((r) =>
         )}
       </article>
     ))}
-    <Paginas pagina={pagina} destino="pendentes" filtros={ligadas ? { arquivo: 'associadas' } : arquivo ? { origem: 'grok', arquivo: 'prazo' } : soGrok ? { origem: 'grok' } : {}} rotulo="Páginas de pistas" />
+    <Paginas pagina={pagina} destino="pendentes" filtros={ligadas ? { arquivo: 'associadas' } : semFicha ? { arquivo: 'sem-ficha' } : arquivo ? { origem: 'grok', arquivo: 'prazo' } : soGrok ? { origem: 'grok' } : {}} rotulo="Páginas de pistas" />
   </section>
 </Pagina>
 <style>
