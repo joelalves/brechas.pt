@@ -42,16 +42,26 @@ function compilar(p: string) {
   if (!/^[a-z-]{3,}$/.test(p)) return undefined
   const proprias = formas(p)
   const grupo = equivalentes.find((g) => g.some((e) => proprias.includes(e))) ?? []
-  return new RegExp(`\\b(${[...new Set([...proprias, ...grupo.flatMap(formas)])].join('|')})\\b`)
+  // A pesquisa literal já encontra as formas que incluem o termo.
+  const outras = [...new Set([...proprias, ...grupo.flatMap(formas)])].filter((v) => !v.includes(p))
+  return outras.length ? new RegExp(`\\b(${outras.join('|')})\\b`) : undefined
 }
 
 // Compilar uma vez os termos conhecidos, incluindo as expressões com várias palavras.
 // As pesquisas livres nunca ficam guardadas entre pedidos.
 const conhecidos = new Map([...new Set(equivalentes.flat().flatMap(formas))].map((p) => [p, compilar(p)]))
-const variantes = (p: string) => conhecidos.get(p) ?? compilar(p)
+const variantes = (p: string) => (conhecidos.has(p) ? conhecidos.get(p) : compilar(p))
 
 /** O texto normalizado deve conter todos os termos, em qualquer ordem. */
 export function contiene(buscadas: string[]) {
   const padroes = buscadas.map(variantes)
   return (texto: string) => buscadas.every((p, i) => texto.includes(p) || !!padroes[i]?.test(texto))
+}
+
+// Partição estável antes da paginação, inclusive para o limite do catálogo MCP.
+export function priorizarExatas<T>(lista: T[], exata: (item: T) => boolean) {
+  const primeiras: T[] = []
+  const outras: T[] = []
+  for (const item of lista) (exata(item) ? primeiras : outras).push(item)
+  return primeiras.length ? primeiras.concat(outras) : lista
 }

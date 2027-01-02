@@ -33,6 +33,7 @@ if (!Astro.locals.semEdicao && !Astro.locals.dev) {
         <p>
           Não incluas nomes de vítimas, contactos pessoais, palavras-passe, ficheiros ou dados expostos.
           Indica a organização, a data aproximada e, se existir, uma fonte pública.
+          Se recebeste um aviso, basta um resumo sem dados pessoais.
         </p>
         <p>
           O navegador cifra o texto antes do envio. Não pedimos nome ou email. O alojamento pode registar
@@ -94,16 +95,20 @@ if (!Astro.locals.semEdicao && !Astro.locals.dev) {
       estado.textContent = 'Entre 20 e 3 000 caracteres.'
       btn.disabled = false
       btn.onclick = async () => {
-        const texto = campo.value.trim()
+        const rascunho = campo.value
+        const texto = rascunho.trim()
         if (texto.length < 20 || texto.length > 3000) {
           estado.textContent = 'Escreve entre 20 e 3 000 caracteres.'
           return
         }
         btn.disabled = true
+        estado.textContent = 'A enviar a mensagem cifrada…'
         try {
           const pacote = await cifrar(canal.dataset.publica!, texto)
           const r = await fetch('/api/aviso', {
             method: 'POST',
+            signal: AbortSignal.timeout(25_000),
+            redirect: 'error',
             mode: 'same-origin',
             referrerPolicy: 'same-origin',
             credentials: 'omit',
@@ -111,10 +116,15 @@ if (!Astro.locals.semEdicao && !Astro.locals.dev) {
             body: JSON.stringify({ ...pacote, marca: canal.dataset.marca }),
           })
           if (r.status !== 201 || !(await r.json()).recebido) throw Error()
-          campo.value = ''
-          estado.textContent = 'Mensagem recebida. A equipa editorial vai analisá-la.'
+          if (campo.value === rascunho) {
+            campo.value = ''
+            estado.textContent = 'Mensagem recebida. A equipa editorial vai analisá-la.'
+          } else {
+            estado.textContent = 'Mensagem recebida. As alterações que fizeste durante o envio ficaram por enviar.'
+            btn.disabled = false
+          }
         } catch {
-          estado.textContent = 'Não foi possível confirmar a entrega. Atualiza a página ou tenta mais tarde.'
+          estado.textContent = 'Não foi possível confirmar a entrega. O texto continua nesta página. Verifica a ligação antes de tentar novamente.'
           btn.disabled = false
         }
       }

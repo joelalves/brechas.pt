@@ -18,7 +18,7 @@ const sugestoes =
     ? []
     : parecidos(
         q,
-        [...grupos.keys()].map((nombre) => ({ nombre, id: identificador(nombre) })),
+        Astro.props.pesquisa.nomes.map((nombre) => ({ nombre, id: identificador(nombre) })),
       )
 const query = (chave: string, valor: string) => {
   const p = new URLSearchParams(params)
@@ -28,12 +28,11 @@ const query = (chave: string, valor: string) => {
 }
 const destaques = (dados: string[]) => dadosEmDestaque(dados, params.get('dados'))
 const iconeFiltro = categoriaDe(params.get('dados') || '')?.id
-const paginas = Math.max(1, Math.ceil(resultado.length / 15))
-const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1') || 1))
+const { paginas, atual, linhas, colecao } = Astro.props.pesquisa
 ---
 
 <div class="comandos">
-  <div class="tabs" id="vistas">
+  <div class="tabs" id="vistas" data-colecao={JSON.stringify(colecao)}>
     {modos.map((m) => (
       <a href={query('vista', m.id)} aria-current={m.id === vista ? 'page' : undefined}>
         {m.label} <span>{m.lista.length}</span>
@@ -90,7 +89,7 @@ const atual = Math.min(paginas, Math.max(1, parseInt(params.get('pagina') || '1'
           <span>Casos</span>
         )}
       </div>
-      {resultado.slice((atual - 1) * 15, atual * 15).map((f, i) => (
+      {linhas.map((f, i) => (
         <a
           class="linha entry"
           href={vista === 'brechas' ? '/brecha/' + f.id : '/entidade/' + identificador(f.entidade)}

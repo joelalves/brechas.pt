@@ -374,6 +374,39 @@ summary::-webkit-details-marker {
   grid-column: span 2;
   font-weight: 450;
 }
+#filtros-movel {
+  color: var(--ink);
+  background: var(--papel);
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  width: 100%;
+  max-width: 100%;
+  max-height: 90dvh;
+  margin: auto auto 0;
+  padding: 18px 18px max(18px, env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+}
+#filtros-movel::backdrop {
+  background: rgb(0 0 0 / 42%);
+}
+html:has(#filtros-movel[open]) {
+  overflow: hidden;
+}
+#filtros-movel .opcoes {
+  position: static;
+  border: 0;
+  padding-bottom: 0;
+}
+#filtros-movel select {
+  min-width: 0;
+  min-height: 44px;
+  font-size: 16px;
+}
+.mais-filtros summary[data-ativos]::after {
+  content: attr(data-ativos);
+  color: var(--red);
+  font-weight: 650;
+}
 .registo .active {
   padding: 16px 0;
   margin: 0;
@@ -1198,6 +1231,22 @@ html[data-tema='escuro'] {
 }
 .guia .entre {
   font-size: 14px;
+}
+.passos-acesso {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1.25rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--line);
+  font: 15px/1.5 var(--sans);
+}
+.passos-acesso dt {
+  font-weight: 650;
+  margin-bottom: 0.4rem;
+}
+.passos-acesso dd {
+  margin: 0;
+  color: var(--muted);
 }
 .modelo {
   white-space: pre-line;

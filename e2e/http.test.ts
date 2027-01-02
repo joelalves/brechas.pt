@@ -198,6 +198,15 @@ test('HTTP em produção com base temporária', async (t) => {
     assert.match(html, /href="#cronologia"/)
     assert.match(html, /A entidade publicou um esclarecimento\./)
     assert.match(html, /popovertarget="ajuda-risco"/)
+    assert.match(html, /Quando esperar resposta/)
+    assert.match(html, /apresentar queixa à CNPD/)
+    assert.match(html, /id="modelo-acesso"/)
+    const tema = await (await get('/empresas/2022')).text()
+    assert.match(tema, /"@type":"ItemList"/)
+    assert.match(tema, /"position":1,"url":"[^"]+\/entidade\/dominios-pt"/)
+    const privada = await (await get('/?q=evora')).text()
+    assert.match(privada, /name="robots" content="noindex"/)
+    assert.doesNotMatch(privada, /"@type":"ItemList"/)
     assert.doesNotMatch(html, /Observação confidencial/)
     for (const termo of [
       'Para a organização',

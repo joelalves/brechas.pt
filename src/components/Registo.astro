@@ -30,12 +30,13 @@ const opcoes = [
   { nome: 'mes', label: 'Mês', itens: meses.map((_, i) => String(i + 1).padStart(2, '0')) },
   { nome: 'coima', label: 'Coima', itens: Object.keys(filtrosCoima) },
   { nome: 'estado', label: 'Revisão', itens: ['pendente', 'revista'] },
-  { nome: 'ordem', label: 'Mais recentes', itens: ['antigas', 'risco', 'coima', 'nome'] },
+  { nome: 'ordem', label: 'Ordem automática', itens: ['recentes', 'antigas', 'risco', 'coima', 'nome'] },
 ]
 const labels: Record<string, string> = {
   ...filtrosCoima,
   pendente: 'Por validar',
   revista: 'Validadas',
+  recentes: 'Mais recentes',
   antigas: 'Mais antigas',
   risco: 'Maior risco',
   coima: 'Maior coima',
@@ -54,23 +55,7 @@ const explorar = [
 ] as const
 ---
 
-<Layout
-  title={
-    Astro.url.pathname === '/'
-      ? 'Registo de fugas de dados em Portugal'
-      : [
-          pesquisa.titulo,
-          params.get('ano'),
-          params.get('setor'),
-          params.get('dados'),
-          params.get('risco'),
-          params.has('repetidas') ? 'Vários incidentes' : '',
-          'Portugal',
-        ]
-          .filter(Boolean)
-          .join(' · ')
-  }
->
+<Layout title={pesquisa.colecao.titulo} colecao={pesquisa.colecao}>
   <div class="capa">
     <section class="apresentacao">
       <div class="marca">
@@ -155,6 +140,12 @@ const explorar = [
                 </button>
               </div>
             </details>
+            <dialog id="filtros-movel" aria-labelledby="titulo-filtros">
+              <div class="between">
+                <strong id="titulo-filtros">Filtros</strong>
+                <button type="button" class="btn small" autofocus>Cancelar</button>
+              </div>
+            </dialog>
             <noscript>
               <button class="btn small" type="submit">
                 Pesquisar

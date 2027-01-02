@@ -1,19 +1,25 @@
 ---
 import Paginas from '../components/Paginas.astro'
-import { normalizar } from '../data/busqueda'
+import { normalizar, palabras, priorizarExatas } from '../data/busqueda'
 import { paginacao } from '../data/paginacao'
 import Coima from '../components/Coima.astro'
 import Layout from '../components/Layout.astro'
 import Entidade from '../components/Entidade.astro'
 import Icon from '../components/Icon.astro'
-import { fecha, unica, identificador, contexto } from '../data/registro'
+import { fecha, unica, identificador, contexto, nomeExato } from '../data/registro'
 const lista = Astro.locals.publicacoes ?? []
 const grupos = Map.groupBy(lista, (f) => f.entidade)
 const tamanho = 50
 const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 100)
 const termo = q && normalizar(q)
 const nomes = unica([...grupos.keys()])
-const resultados = termo ? nomes.filter((n) => normalizar(n).includes(termo)) : nomes
+const consulta = palabras(q).join(' ')
+const resultados = termo
+  ? priorizarExatas(
+      nomes.filter((n) => normalizar(n).includes(termo) || nomeExato(n, consulta)),
+      (n) => nomeExato(n, consulta),
+    )
+  : nomes
 const pagina = paginacao(resultados.length, Astro.url.searchParams.get('pagina'), tamanho)
 ---
 

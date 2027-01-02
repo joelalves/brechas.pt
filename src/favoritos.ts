@@ -1,10 +1,21 @@
 const favoritos = 'bpt.entidades'
 const botoes = document.querySelectorAll<HTMLButtonElement>('[data-guardar]')
+function lerGuardadas() {
+  const valores = JSON.parse(localStorage.getItem(favoritos) || '[]')
+  if (!Array.isArray(valores) || !valores.every((v) => typeof v === 'string')) throw Error()
+  return new Set<string>(valores)
+}
 let guardadas = new Set<string>()
 try {
-  const valores = JSON.parse(localStorage.getItem(favoritos) || '[]')
-  if (Array.isArray(valores)) guardadas = new Set(valores.filter((v) => typeof v === 'string'))
-} catch {}
+  guardadas = lerGuardadas()
+} catch {
+  // Não substituir a lista se o navegador impedir a leitura.
+  for (const btn of botoes) {
+    btn.hidden = false
+    btn.disabled = true
+    btn.textContent = 'Lista indisponível neste navegador'
+  }
+}
 // As fichas no template não carregam logótipos nem entram na página até serem selecionadas.
 const modelo = document.querySelector<HTMLTemplateElement>('#casos-disponiveis')?.content
 const casos = modelo ? [...modelo.querySelectorAll<HTMLElement>('[data-caso]')] : []
@@ -17,6 +28,7 @@ const niveis = new Map(
 )
 function atualizar() {
   for (const btn of botoes) {
+    if (btn.disabled) continue
     const marca = guardadas.has(btn.dataset.guardar!)
     btn.hidden = false
     btn.setAttribute('aria-pressed', String(marca))
@@ -52,14 +64,27 @@ atualizar()
 for (const btn of botoes)
   btn.onclick = () => {
     const id = btn.dataset.guardar!
-    if (guardadas.has(id)) guardadas.delete(id)
-    else guardadas.add(id)
-    atualizar()
+    const remover = guardadas.has(id)
+    const aviso = btn.parentElement!.querySelector<HTMLElement>('[data-estado-lista]')
     try {
-      localStorage.setItem(favoritos, JSON.stringify([...guardadas]))
+      const nova = lerGuardadas()
+      if (remover) nova.delete(id)
+      else nova.add(id)
+      localStorage.setItem(favoritos, JSON.stringify([...nova]))
+      guardadas = nova
     } catch {
-      btn.textContent += ' · só nesta página'
+      const erro = aviso ?? document.createElement('span')
+      erro.dataset.estadoLista = ''
+      erro.setAttribute('role', 'status')
+      erro.className = 'fine'
+      if (!aviso) btn.after(erro)
+      erro.textContent = remover
+        ? 'Não foi possível remover a entidade da lista neste navegador.'
+        : 'Não foi possível guardar a entidade neste navegador.'
+      return
     }
+    aviso?.remove()
+    atualizar()
   }
 
 export {}

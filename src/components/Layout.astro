@@ -7,12 +7,15 @@ import Icon from './Icon.astro'
 import '../styles/global.css'
 import '../styles/portal.css'
 import { menu } from '../data/indicadores'
+import { listaSEO, type Colecao } from '../data/colecao'
 interface Props {
   title: string
   descricao?: string
+  colecao?: Colecao
 }
 const {
   title,
+  colecao,
   descricao = 'Registo de incidentes com dados pessoais em Portugal. Fontes, medidas de prevenção e apoio a quem foi afetado.',
 } = Astro.props
 const sessao = Astro.locals.sessao
@@ -21,7 +24,7 @@ const dataCopia = edicao.replace(/^(\d{4})-(\d{2})-(\d{2})(?:-v\d+)?$/, '$3/$2/$
 const rota = Astro.url.pathname
 const publico = !rota.startsWith('/admin')
 const principal = rota === '/' || /^\/(brechas|empresas|instituicoes)(\/|$)/.test(rota)
-const canonica = new URL(rota, origem(Astro.url))
+const canonica = new URL(colecao?.rota ?? rota, origem(Astro.url))
 const dadosSEO = JSON.stringify({
   '@context': 'https://schema.org',
   '@type': rota.startsWith('/brecha/') ? 'Article' : principal ? 'CollectionPage' : 'WebPage',
@@ -30,6 +33,7 @@ const dadosSEO = JSON.stringify({
   description: descricao,
   inLanguage: 'pt-PT',
   url: canonica.href,
+  mainEntity: colecao && listaSEO(colecao, canonica.origin),
   isPartOf: { '@type': 'WebSite', name: 'brechas.pt', url: canonica.origin },
 }).replaceAll('<', '\\u003c')
 const demo = process.env.BRECHAS_DEMO === '1'
@@ -42,6 +46,7 @@ const demo = process.env.BRECHAS_DEMO === '1'
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#fcfbf8" />
     <meta name="description" content={descricao} />
+    {colecao && !colecao.indexar && <meta name="robots" content="noindex" />}
     {principal && (
       <>
         <link rel="preload" href={fonteTexto} as="font" type="font/woff2" crossorigin="anonymous" />

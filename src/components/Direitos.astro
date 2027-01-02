@@ -10,8 +10,32 @@ const {
 
 <section class="direitos" id="direitos">
   <h2>Exercer os teus direitos</h2>
+  {incidente && (
+    <>
+      <p>
+        Queres saber se o incidente te afetou? Usa o modelo de acesso para pedir uma cópia dos teus
+        dados pessoais. Pergunta se foram expostos e que cuidados deves ter.
+      </p>
+      <dl class="passos-acesso">
+        <div>
+          <dt>Antes de enviar</dt>
+          <dd>Adapta o modelo abaixo e guarda o pedido com a data de envio. Usa um canal privado da entidade.</dd>
+        </div>
+        <div>
+          <dt>Quando esperar resposta</dt>
+          <dd>Em regra, o pedido é gratuito e a resposta deve chegar num mês. Uma prorrogação de até dois
+            meses exige justificação no primeiro mês. <a href="https://www.cnpd.pt/cidadaos/direitos/" rel="noreferrer">Ver prazos</a></dd>
+        </div>
+        <div>
+          <dt>Se não houver resposta</dt>
+          <dd>Reúne a correspondência e o comprovativo do pedido. Podes{' '}
+            <a href="https://www.cnpd.pt/cidadaos/participacoes/" rel="noreferrer">apresentar queixa à CNPD</a>.</dd>
+        </div>
+      </dl>
+    </>
+  )}
   <p class="fine">
-    Adapta o pedido e envia-o pelo{' '}
+    Envia o pedido pelo{' '}
     {canal ? (
       <a href={canal} rel="noreferrer">
         canal oficial da entidade

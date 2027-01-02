@@ -2,7 +2,7 @@ import type { APIRoute } from 'astro'
 import { origem, xml } from '../data/publico.ts'
 import { identificador } from '../data/registro.ts'
 import { menu, anos } from '../data/indicadores.ts'
-import { rotasTematicas } from '../data/rotas.ts'
+import { rotasTematicas, vistas } from '../data/rotas.ts'
 import { guias } from '../data/guias.ts'
 export const GET: APIRoute = ({ url, locals }) => {
   const lista = locals.publicacoes ?? []
@@ -10,7 +10,7 @@ export const GET: APIRoute = ({ url, locals }) => {
   const rotas = new Set([
     '/',
     ...rotasTematicas(lista),
-    ...menu.map((m) => m[0]).filter((m) => !m.includes('?')),
+    ...menu.map((m) => m[0]).filter((m) => !m.includes('?') && !vistas.includes(m.slice(1))),
     '/entidades',
     ...anos(lista).map((a) => '/relatorio/' + a),
     ...guias.map((g) => '/guias/' + g.id),

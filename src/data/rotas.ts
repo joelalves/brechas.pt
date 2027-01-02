@@ -1,5 +1,5 @@
 import { categorias, dadosParaFiltro } from './categorias.ts'
-import { identificador, riesgos, unica, type Publicacao } from './registro.ts'
+import { contexto, identificador, riesgos, unica, type Publicacao } from './registro.ts'
 export const vistas = ['brechas', 'empresas', 'instituicoes']
 const temas = ['ano', 'risco', 'setor', 'dados', 'repetidas']
 export const catalogo = (lista: Publicacao[]) => ({
@@ -44,8 +44,30 @@ export function lerCaminho(url: URL, lista: Publicacao[]) {
   return params
 }
 export function rotasTematicas(lista: Publicacao[]) {
-  return [
-    ...vistas,
-    ...Object.entries(catalogo(lista)).flatMap(([k, vs]) => vs.map((v) => 'brechas/' + segmento(k, v))),
-  ].map((s) => '/' + s)
+  // A primeira ficha de cada entidade dentro de um tema determina a vista,
+  // tal como no registo. Uma só passagem evita pesquisar de novo por URL.
+  const rotas = new Set<string>()
+  const grupos = Map.groupBy(lista, (f) => f.entidade)
+  for (const fichas of grupos.values()) {
+    const vistos = new Set<string>()
+    for (const f of fichas) {
+      const vista = contexto(f).tipo === 'Instituição' ? 'instituicoes' : 'empresas'
+      const partes = [
+        '',
+        segmento('ano', f.data.slice(0, 4)),
+        segmento('risco', f.risco),
+        segmento('setor', f.setor),
+        ...dadosParaFiltro(f.dados).map((d) => segmento('dados', d)),
+      ]
+      if (fichas.length > 1) partes.push('repetidas')
+      for (const parte of partes) {
+        if (vistos.has(parte)) continue
+        vistos.add(parte)
+        const sufixo = parte ? '/' + parte : ''
+        rotas.add('/brechas' + sufixo)
+        rotas.add('/' + vista + sufixo)
+      }
+    }
+  }
+  return [...rotas].sort()
 }

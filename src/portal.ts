@@ -1,4 +1,6 @@
 import { visitar, leerVisitas, guardarVisitas } from './data/novedades'
+import { atualizarColecao } from './data/colecao'
+import { iniciarFiltros } from './filtros'
 const tema = document.querySelector<HTMLButtonElement>('.tema')
 const raiz = document.documentElement
 function rotulo() {
@@ -30,6 +32,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (
     form &&
+    !form.querySelector('dialog[open]') &&
     e.key === '/' &&
     !e.ctrlKey &&
     !e.metaKey &&
@@ -59,13 +62,13 @@ if (form) {
   }
   function pesquisar() {
     cancelar()
+    const url = new URL('/', location.origin)
+    for (const [k, v] of new FormData(form!))
+      if (v && !(k === 'vista' && v === 'brechas')) url.searchParams.set(k, String(v))
     timer = window.setTimeout(async () => {
       pedido = new AbortController()
       const { signal } = pedido
       painel.setAttribute('aria-busy', 'true')
-      const url = new URL('/', location.origin)
-      for (const [k, v] of new FormData(form!))
-        if (v && !(k === 'vista' && v === 'brechas')) url.searchParams.set(k, String(v))
       try {
         const resp = await fetch('/api/pesquisa' + url.search, {
           signal,
@@ -87,6 +90,7 @@ if (form) {
         }
         document.getElementById('vistas')!.replaceWith(vistas)
         painel.replaceChildren(...resultados.childNodes)
+        atualizarColecao(JSON.parse(vistas.dataset.colecao!))
         history.replaceState(null, '', url)
         novidades()
       } catch {
@@ -96,8 +100,7 @@ if (form) {
       }
     }, 220)
   }
-  form.addEventListener('input', pesquisar)
-  form.addEventListener('submit', cancelar)
+  iniciarFiltros(form, pesquisar, cancelar)
 }
 for (const btn of document.querySelectorAll<HTMLButtonElement>('[data-copiar]')) {
   if (!navigator.clipboard) continue

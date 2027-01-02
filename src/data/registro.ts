@@ -10,7 +10,7 @@ import {
 import { dadosParaFiltro } from './categorias.ts'
 import { paragrafos } from './paragrafos.ts'
 import { enlaceWeb } from './enlace-web.ts'
-import { normalizar, palabras, contiene } from './busqueda.ts'
+import { normalizar, palabras, contiene, priorizarExatas } from './busqueda.ts'
 
 export const riesgos = ['Muito alto', 'Alto', 'Médio', 'Baixo', 'Por avaliar'] as const
 export const explicacoesRisco = [
@@ -333,9 +333,16 @@ export function contexto(f: Ficha) {
   return { tipo, regiao, incidente, detecao, fornecedor }
 }
 
-export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
+export function nomeExato(nome: string, consulta: string) {
+  return identificador(nome) === consulta || palabras(nome).join(' ') === consulta
+}
+
+// A seleção mantém a ordem de divulgação, para obter a ficha mais recente
+// de cada entidade mesmo quando a lista é ordenada por risco ou coima.
+export function selecionar(fichas: Publicacao[], p: URLSearchParams) {
   const termos = palabras((p.get('q') ?? '').slice(0, 100)).slice(0, 12)
   const coincide = contiene(termos)
+  const consulta = termos.join(' ')
   const obter = (chave: string) => p.get(chave) || ''
   const grupos = obter('repetidas') === '1' ? Map.groupBy(fichas, (f) => f.entidade) : undefined
   const coima = obter('coima')
@@ -347,7 +354,7 @@ export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
   const risco = obter('risco')
   const setor = obter('setor')
   const dado = obter('dados')
-  const lista = fichas.filter((f) => {
+  return fichas.filter((f) => {
     if (
       (grupos && grupos.get(f.entidade)!.length < 2) ||
       (mes && f.data.slice(5, 7) !== mes) ||
@@ -365,16 +372,27 @@ export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
     if (dado && !dados.includes(dado)) return false
     return (
       !termos.length ||
+      identificador(f.entidade) === consulta ||
       coincide(normalizar([f.entidade, f.titulo, f.setor, info?.fornecedor, ...dados].join(' ')))
     )
   })
-  if (obter('ordem') === 'coima')
+}
+
+export function ordenar(lista: Publicacao[], p: URLSearchParams) {
+  const ordem = p.get('ordem')
+  if (ordem === 'coima')
     return lista.sort((a, b) => (valorAtual(b.sancao) ?? -1) - (valorAtual(a.sancao) ?? -1))
-  if (obter('ordem') === 'nome') return lista.sort((a, b) => a.entidade.localeCompare(b.entidade, 'pt-PT'))
-  if (obter('ordem') === 'antigas') return lista.reverse()
-  if (obter('ordem') === 'risco') {
+  if (ordem === 'nome') return lista.sort((a, b) => a.entidade.localeCompare(b.entidade, 'pt-PT'))
+  if (ordem === 'antigas') return lista.reverse()
+  if (ordem === 'risco') {
     const peso = (r: string) => riesgos.findIndex((x) => x === r)
     return lista.sort((a, b) => peso(a.risco) - peso(b.risco))
   }
-  return lista
+  if (ordem === 'recentes' || !p.get('q')) return lista
+  const consulta = palabras(p.get('q')!.slice(0, 100)).join(' ')
+  return consulta ? priorizarExatas(lista, (f) => nomeExato(f.entidade, consulta)) : lista
+}
+
+export function filtrar(fichas: Publicacao[], p: URLSearchParams) {
+  return ordenar(selecionar(fichas, p), p)
 }

@@ -9,7 +9,7 @@ export class ArgumentoInvalido extends Error {}
 export const herramienta = {
   name: 'pesquisar_brechas',
   description:
-    'Pesquisa notícias públicas sobre incidentes em Portugal por entidade, setor, ano, risco, categoria de dados ou situação da coima. Cita a ficha e distingue as notícias por validar. Não consultes dados pessoais.',
+    'Pesquisa notícias públicas sobre incidentes em Portugal por entidade, setor, ano, risco, categoria de dados ou situação da coima. O nome ou identificador exato da entidade tem prioridade. Cita a ficha e distingue as notícias por validar. Não consultes dados pessoais.',
   inputSchema: {
     type: 'object',
     additionalProperties: false,

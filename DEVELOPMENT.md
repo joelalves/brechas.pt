@@ -2,16 +2,19 @@
 
 ## Comparar a versão de desenvolvimento
 
-A branch `dev` integra o histórico do original até [737a4b7](https://github.com/midudev/brechas.es/commit/737a4b7d3b9f32b126ce1c3a88ad9d8922f2dfd8). A sincronização adapta a pesquisa ao vocabulário português e incorpora mais seis logótipos. As ligações a outros registos continuam fora do rodapé português. As duas otimizações do gerador de imagens para redes sociais são específicas do build espanhol. Em Portugal mantemos o build Astro para Vercel, os conteúdos em português e a base SQLite em Blob. O [guia de DEV](docs/VERCEL.md#replica-dev) explica o isolamento da base e como obter uma nova cópia.
+A 2 de janeiro de 2027, a branch `dev` recebeu os [quatro commits da main](https://github.com/joelalves/brechas.pt/compare/bf5a8ef...085b2dc) e integrou o histórico de [midudev/brechas.es até 715626c](https://github.com/midudev/brechas.es/compare/737a4b7...715626c). A comparação [main → dev](https://github.com/joelalves/brechas.pt/compare/main...dev) mostra a adaptação portuguesa. O [guia de DEV](docs/VERCEL.md#replica-dev) explica o isolamento da base e como obter uma nova cópia.
 
 | Área | O que comparar com a produção |
 | --- | --- |
-| Registo | Os seis tipos de dados encontram-se em **Filtros → Dados**. A lista destaca o dado selecionado em cada resultado. |
-| Notícias | Ligações aos novos guias para nome de utilizador, mensagens privadas, dados económicos, denúncias ou sanções, IP ou localização e assinatura. Os termos originais das fontes mantêm-se nas exportações. |
-| Cronologia | Na [ficha de Lisboa](https://brechas-pt-git-dev-brechas.vercel.app/brecha/municipio-de-lisboa-2021-07-01#cronologia) comparar a divulgação com as decisões posteriores. Os acontecimentos aparecem agrupados por dia, do mais recente ao mais antigo, com as ligações às fontes. |
-| Leitura | Verificar os parágrafos, os destaques e o botão de ajuda junto do risco. Os cartões apresentam até seis entidades do mesmo setor. Se não existir outra entidade nesse setor, a página sugere até três casos próximos no tempo. As alegações em investigação ficam fora desta seleção. |
-| Identidade visual | Oito novos logótipos, sem importar incidentes espanhóis. |
-| Recolha | Verifica frases de exposição e exclusão em `e2e/desenvolvimento.test.ts`. O adaptador para Portugal mantém o armazenamento em SQLite e Blob. A alteração do índice de Cloudflare do projeto espanhol aplica-se apenas à arquitetura original. |
+| Pesquisa | Procurar [uma entidade pelo identificador](https://brechas-pt-git-dev-brechas.vercel.app/?q=dominios-pt#registo). A correspondência exata tem prioridade na ordem automática, antes da paginação e do limite do MCP público. Uma ordenação manual prevalece. |
+| Entidades | Em [Empresas de 2026](https://brechas-pt-git-dev-brechas.vercel.app/empresas/2026#registo), o número de casos e a última divulgação referem-se ao período selecionado. |
+| Telemóvel | Em [Filtros](https://brechas-pt-git-dev-brechas.vercel.app/#registo), escolher um ano e cancelar. Repetir e aplicar. Só a confirmação muda a lista. A pesquisa continua disponível com JavaScript desativado. |
+| Fichas | Na [secção de direitos](https://brechas-pt-git-dev-brechas.vercel.app/brecha/municipio-de-lisboa-2021-07-01#direitos) consultar o modelo de acesso, os prazos e os contactos da CNPD. |
+| Privacidade | Uma falha ao guardar ou remover uma entidade conserva a seleção anterior. A comunicação confidencial preserva o texto em caso de falha ou edição durante o envio. Este canal continua inativo no Preview. |
+| Descoberta | O mapa inclui temas com resultados em cada vista. As listas mantêm os metadados durante a pesquisa. O RSS português já ordenava as entradas pela data de publicação. |
+| Identidade visual | [47 logótipos e respetivas origens](docs/logotipos.md). A integração não importa casos espanhóis. |
+
+O original tem 40 novos commits desde `737a4b7`. A edição portuguesa mantém o rodapé local e os canais portugueses. O relatório anual espanhol sobre a Yotpo, os idiomas castelhano e catalão e as alterações a Cloudflare D1, KV, Turnstile e Bun são específicos do original. O portal português usa Node, SQLite e Blob. O fluxo de testes continua a verificar a `main` e os pedidos de integração, com permissões de leitura e instalação sem scripts nem cache partilhada. O agente editorial, o agendamento e o MCP de receção do Grok mantêm o comportamento da `main`.
 
 ### Edição das fichas
 

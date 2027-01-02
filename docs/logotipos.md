@@ -72,3 +72,59 @@ As imagens foram extraídas de elementos de marca, ícones oficiais ou ficheiros
 | Vimágua | [`vimagua.png`](../public/logos/vimagua.png) | [www.vimagua.pt](https://www.vimagua.pt/imgs/favicon/apple-touch-icon.png) |
 | Vorwerk Portugal | [`vorwerk-portugal.png`](../public/logos/vorwerk-portugal.png) | [www.vorwerk.com](https://www.vorwerk.com/etc.clientlibs/vorwerk/base/clientlibs/clientlib-resources/resources/images/brand/logo.svg) |
 | Worten | [`worten.png`](../public/logos/worten.png) | [www.worten.es](https://www.worten.es/favicon.svg) |
+
+## Novas imagens do registo de origem · 2 de janeiro de 2027
+
+Os 47 PNG abaixo correspondem aos ficheiros de [brechas.es](https://github.com/midudev/brechas.es/compare/737a4b7...715626c). A existência de um logótipo não indica um incidente em Portugal.
+
+Os brasões de [Paiporta](https://commons.wikimedia.org/wiki/File:Escut_de_Paiporta_de_fet.svg) e [Villena](https://commons.wikimedia.org/wiki/File:Escut_de_Villena.svg), de Macondo, mantêm a licença [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). O projeto de origem redimensionou as imagens. As variantes WebP geradas na compilação mantêm a mesma licença.
+
+| Entidade | Ficheiro local | Origem da imagem |
+| --- | --- | --- |
+| Allianz | [`allianz.png`](../public/logos/allianz.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/allianz.png) |
+| Alumbra Energía | [`alumbra.png`](../public/logos/alumbra.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/alumbra.png) |
+| AMV | [`amv.png`](../public/logos/amv.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/amv.png) |
+| Atrápalo | [`atrapalo.png`](../public/logos/atrapalo.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/atrapalo.png) |
+| Consell Comarcal del Baix Camp | [`baixcamp.png`](../public/logos/baixcamp.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/baixcamp.png) |
+| Benitatxell | [`benitatxell.png`](../public/logos/benitatxell.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/benitatxell.png) |
+| Bixoto | [`bixoto.png`](../public/logos/bixoto.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/bixoto.png) |
+| Castelldans | [`castelldans.png`](../public/logos/castelldans.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/castelldans.png) |
+| Castilla Termal | [`castillatermal.png`](../public/logos/castillatermal.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/castillatermal.png) |
+| Centro Dramático Nacional | [`centrodramaticonacional.png`](../public/logos/centrodramaticonacional.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/centrodramaticonacional.png) |
+| COFRM | [`cofrm.png`](../public/logos/cofrm.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/cofrm.png) |
+| Costa Serra | [`costaserra.png`](../public/logos/costaserra.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/costaserra.png) |
+| Desigual | [`desigual.png`](../public/logos/desigual.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/desigual.png) |
+| Ebury | [`ebury.png`](../public/logos/ebury.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/ebury.png) |
+| Exalate | [`exalate.png`](../public/logos/exalate.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/exalate.png) |
+| Farmaciasdirect | [`farmaciasdirect.png`](../public/logos/farmaciasdirect.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/farmaciasdirect.png) |
+| FIBES | [`fibes.png`](../public/logos/fibes.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/fibes.png) |
+| Foxit | [`foxit.png`](../public/logos/foxit.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/foxit.png) |
+| Gameria | [`gameria.png`](../public/logos/gameria.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/gameria.png) |
+| Gorgias | [`gorgias.png`](../public/logos/gorgias.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/gorgias.png) |
+| GUESS | [`guess.png`](../public/logos/guess.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/guess.png) |
+| Hotelinking | [`hotelinking.png`](../public/logos/hotelinking.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/hotelinking.png) |
+| Industrial Copera | [`industrialcopera.png`](../public/logos/industrialcopera.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/industrialcopera.png) |
+| Joyerías Sánchez | [`joyeriassanchez.png`](../public/logos/joyeriassanchez.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/joyeriassanchez.png) |
+| M3 Global Research | [`m3globalresearch.png`](../public/logos/m3globalresearch.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/m3globalresearch.png) |
+| Maisons du Monde | [`maisonsdumonde.png`](../public/logos/maisonsdumonde.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/maisonsdumonde.png) |
+| Mazda | [`mazda.png`](../public/logos/mazda.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/mazda.png) |
+| Michelin | [`michelin.png`](../public/logos/michelin.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/michelin.png) |
+| Microfusa | [`microfusa.png`](../public/logos/microfusa.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/microfusa.png) |
+| Mysterium VPN | [`mysterium.png`](../public/logos/mysterium.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/mysterium.png) |
+| Native Instruments | [`nativeinstruments.png`](../public/logos/nativeinstruments.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/nativeinstruments.png) |
+| Odeon Multicines | [`odeonmulticines.png`](../public/logos/odeonmulticines.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/odeonmulticines.png) |
+| Paiporta | [`paiporta.png`](../public/logos/paiporta.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/paiporta.png) |
+| Plaud | [`plaud.png`](../public/logos/plaud.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/plaud.png) |
+| Properstar | [`properstar.png`](../public/logos/properstar.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/properstar.png) |
+| QDivZero | [`qdivzero.png`](../public/logos/qdivzero.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/qdivzero.png) |
+| RFEF | [`rfef.png`](../public/logos/rfef.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/rfef.png) |
+| Sicnova | [`sicnova.png`](../public/logos/sicnova.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/sicnova.png) |
+| Skello | [`skello.png`](../public/logos/skello.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/skello.png) |
+| ThingsBoard | [`thingsboard.png`](../public/logos/thingsboard.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/thingsboard.png) |
+| TIMP | [`timp.png`](../public/logos/timp.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/timp.png) |
+| Villarreal CF | [`villarreal.png`](../public/logos/villarreal.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/villarreal.png) |
+| Villena | [`villena.png`](../public/logos/villena.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/villena.png) |
+| Vivaticket | [`vivaticket.png`](../public/logos/vivaticket.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/vivaticket.png) |
+| Yunbit | [`yunbit.png`](../public/logos/yunbit.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/yunbit.png) |
+| Zapier | [`zapier.png`](../public/logos/zapier.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/zapier.png) |
+| Zoho | [`zoho.png`](../public/logos/zoho.png) | [brechas.es](https://github.com/midudev/brechas.es/blob/715626c857ab7715c044d402175d8c096f9a4409/public/logos/zoho.png) |
