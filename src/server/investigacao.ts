@@ -1,4 +1,5 @@
 import { ErroEditorial, hoje, type Ficha } from '../data/registro.ts'
+import { atribuirMarca } from '../data/logotipos.ts'
 import { inserirRascunho } from './editorial.ts'
 import { associarPistas, fichasDasPistas } from './associacoes-pistas.ts'
 import { nomesEntidade, limpar, mesmoPeriodo } from './nomes-pistas.ts'
@@ -261,7 +262,7 @@ export function aplicarInvestigacao(
     const evitar = conflito || (alvo && !ficha) || g.provas.some((p) => p.id && p.id !== ficha)
     let criada = false
     if (!ficha && !evitar && d.abrir && g.pistas.every((p) => p.data <= hoje())) {
-      const f = rascunho(g, d)
+      const f = atribuirMarca(rascunho(g, d))
       try {
         ficha = inserirRascunho(db, f, 'investigação automática')
         rel.criadas.push({ id: ficha, entidade: f.entidade })

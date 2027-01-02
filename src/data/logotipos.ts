@@ -1,4 +1,6 @@
 import { readdirSync } from 'node:fs'
+import { normalizar } from './busqueda.ts'
+import type { Ficha } from './registro.ts'
 
 // Um logótipo escolhido pela redação tem prioridade sobre a correspondência exata.
 export const marcas: Record<string, string> = {
@@ -6,10 +8,22 @@ export const marcas: Record<string, string> = {
   'aces-entre-douro-e-vouga-ii-aveiro-norte': 'aces-aveiro-norte',
   adene: 'adene',
   'altice-portugal': 'altice-portugal',
+  ambitus: 'ambitus',
+  'brico-depot': 'brico-depot',
   'ccdr-centro': 'ccdr-centro',
   cinel: 'cinel',
   credibom: 'credibom',
   ctt: 'ctt',
+  cuf: 'cuf',
+  'hospital-cuf': 'cuf',
+  heymondo: 'heymondo',
+  medis: 'medis',
+  'pizza-hut': 'pizza-hut',
+  'pizza-hut-portugal': 'pizza-hut',
+  smartex: 'smartex',
+  'smartex-europe': 'smartex',
+  topatlantico: 'topatlantico',
+  'top-atlantico': 'topatlantico',
   'direcao-geral-da-saude-sinave': 'dgs',
   'dominios-pt': 'dominios-pt',
   'el-corte-ingles': 'el-corte-ingles',
@@ -152,3 +166,32 @@ export function marcaLocal(id: string, escolha?: string) {
   if (locais.has(imagem)) return imagem
   return porNome.get(id)
 }
+
+// Uma marca identifica a entidade inteira. Não truncar como nos slugs das notícias.
+export function idMarca(nome: string) {
+  return normalizar(nome)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+}
+
+export function marcaEntidade(nome: string, escolha?: string) {
+  const id = idMarca(nome)
+  const exata = marcaLocal(id, escolha)
+  if (exata) return exata
+  const comercial = id.replace(/-(?:s-a|sa|(?:unipessoal-)?lda)$/, '')
+  return comercial !== id ? marcaLocal(comercial) : undefined
+}
+
+export function atribuirMarca(f: Ficha): Ficha {
+  if (f.logotipo) return f
+  const logotipo = marcaEntidade(f.entidade)
+  return logotipo ? { ...f, logotipo } : f
+}
+
+// Associações revistas. Não dividir automaticamente nomes que contenham "e".
+const grupos = new Map<string, string[]>([
+  ['medis-e-hospital-cuf', ['Médis', 'Hospital CUF']],
+  ['ambitus-s-a-e-contract-mastery-lda', ['Ambitus', 'Contract Mastery']],
+  ['quatro-organismos-publicos-e-um-fornecedor-de-alojamento', []],
+])
+export const grupoEntidade = (nome: string) => grupos.get(idMarca(nome))

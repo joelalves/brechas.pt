@@ -1,6 +1,7 @@
 ---
-import { logotipo, marcaLocal } from '../data/logotipos'
+import { grupoEntidade, logotipo, marcaEntidade } from '../data/logotipos'
 import { identificador } from '../data/registro'
+import Icon from './Icon.astro'
 const { nome, logo, diferir } = Astro.props as { nome: string; logo?: string; diferir?: boolean }
 const id = identificador(nome)
 const mapa: Record<string, string> = {
@@ -14,17 +15,18 @@ const mapa: Record<string, string> = {
   ctt: 'ctt',
   'tap-air-portugal': 'TAP',
 }
-const local = marcaLocal(id, logo)
-const imagem = local ?? Astro.locals.marcas?.get(nome)
+const local = marcaEntidade(nome, logo)
+const grupo = grupoEntidade(nome)
+const imagem = local ?? (!grupo && Astro.locals.marcas?.get(nome))
 const webp = local && logotipo(id, local).webp
-const letras =
-  (Object.hasOwn(mapa, id) ? mapa[id] : '') ||
+const iniciais = (nome: string) =>
   nome
     .split(/\s+/)
     .slice(0, 2)
     .map((p) => p.charAt(0))
     .join('')
     .toUpperCase()
+const letras = (Object.hasOwn(mapa, id) ? mapa[id] : '') || iniciais(nome)
 ---
 
 {imagem ? (
@@ -39,6 +41,19 @@ const letras =
       loading={diferir ? 'lazy' : undefined}
     />
   </picture>
+) : grupo?.length ? (
+  <span class="ent-symbol marcas-duplas" aria-hidden="true">
+    {grupo.map((parte) => {
+      const src = marcaEntidade(parte)
+      return src ? (
+        <img src={src} width="36" height="16" title={parte} alt="" loading={diferir ? 'lazy' : undefined} />
+      ) : (
+        <span title={parte}>{iniciais(parte)}</span>
+      )
+    })}
+  </span>
+) : grupo ? (
+  <span class="ent-symbol" aria-hidden="true"><Icon name="edificio" /></span>
 ) : (
   <span class={'ent-symbol e-' + id} aria-hidden="true">
     {letras}

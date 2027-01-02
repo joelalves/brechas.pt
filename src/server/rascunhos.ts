@@ -1,12 +1,14 @@
 import { isDeepStrictEqual } from 'node:util'
 import { ErroEditorial, validar, type Ficha } from '../data/registro.ts'
 import { normalizar } from '../data/busqueda.ts'
+import { marcaEntidade } from '../data/logotipos.ts'
 import { orientacao } from './fontes.ts'
 import { suficiente } from './provas.ts'
 import type { Base } from './db.ts'
 import { condicaoPrivada, lacunas, type Pesquisa, type Referencia } from './pesquisa-rascunhos.ts'
 
 const campos = {
+  logotipo: 'logótipo',
   setor: 'setor',
   data: 'divulgação',
   incidente: 'início do incidente',
@@ -254,6 +256,7 @@ function preparar(
   const alegada = nivel === 'alegacao' && !forte
   const anteriores = f.dados.filter((d) => d !== 'Dados por especificar')
   const categorias = [...new Set([...anteriores, ...novos])].slice(0, 20)
+  completar('logotipo', marcaEntidade(f.entidade))
   completar('fontes', fontes, true)
   completar(
     'setor',

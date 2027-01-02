@@ -100,6 +100,19 @@ test('Investigar a fila pesquisa o nome em índices oficiais e jornalísticos e 
   assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='recolhas'").get()?.n, 0)
 })
 
+test('a investigação da Pizza Hut Portugal já grava o logótipo no primeiro rascunho privado', async (t) => {
+  const { db, respostas, pedidos } = preparar(t, [item('Pizza Hut Portugal')])
+  respostas.set(indice('F67'), xml.replace('Exemplo Portugal', 'Pizza Hut Portugal'))
+  const r = await investigarFila(db, nota)
+  assert.equal(r.criadas.length, 1)
+  const f = painel(db)[0]
+  assert.equal(f.estado, 'Rascunho')
+  assert.equal(f.trabalho.entidade, 'Pizza Hut Portugal')
+  assert.equal(f.trabalho.logotipo, '/logos/pizza-hut.png')
+  assert.equal(publicadas(db).length, 0)
+  assert.equal(pedidos.some((url) => /wikidata|wikimedia|pizzahut/i.test(url)), false)
+})
+
 test('Um caso novo do RSS motiva pesquisa na mesma ronda, mesmo com título neutro no índice', async (t) => {
   const { respostas, pedidos } = preparar(t, [])
   respostas.set(indice('F23'), '<a href="' + aviso + '">Nota sobre a Exemplo</a>')

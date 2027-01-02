@@ -52,6 +52,24 @@ test('nome completo inequívoco, país português e símbolo atual permitem pedi
   assert.equal(pedidos[2].searchParams.get('iiurlwidth'), '120')
 })
 
+test('uma marca internacional precisa do domínio oficial exato nas fontes públicas', async () => {
+  for (const [site, aceite] of [
+    ['https://www.exemplo.pt/inicio', true],
+    ['https://exemplo.pt.impostor.net/', false],
+    ['https://outro.pt@exemplo.pt/', false],
+    ['http://exemplo.pt/', false],
+    ['https://exemplo.pt:8080/', false],
+  ] as const) {
+    const respostas = [
+      encontrados,
+      dados({ P17: [d({ id: 'Q29' })], P856: [d(site)], P154: [logo] }),
+      miniatura(thumb),
+    ]
+    const resultado = await marcaWikidata(nome + ' Portugal', async () => respostas.shift(), ['exemplo.pt'])
+    assert.equal(resultado, aceite ? thumb : undefined)
+  }
+})
+
 test('rejeita homónimos, semelhanças, nomes divergentes, país incerto ou marca ambígua', async () => {
   for (const respostas of [
     [{ search: [pesquisa, { ...pesquisa, id: 'Q8' }] }],

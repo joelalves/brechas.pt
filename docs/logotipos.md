@@ -6,11 +6,13 @@ Para acrescentar uma marca ao projeto, guardar um PNG em `public/logos/`, atuali
 
 ## Recolha automática
 
-Cada ronda de produção verifica as fichas visíveis, incluindo as já validadas e as que estão em investigação. O [agente](../src/server/marcas.ts) também pode preparar imagens de entidades novas com origem conhecida. Só as guarda se a ficha for efetivamente publicada e continuar sem imagem local na altura da gravação.
+Ao criar uma notícia ou um rascunho, o [agente](../src/server/marcas.ts) preenche o campo de logótipo com o caminho local disponível. Também procura a marca ao completar um rascunho e preserva as escolhas da redação. As fichas anteriores beneficiam do mesmo catálogo na apresentação, sem alterar a versão editorial. A comparação usa o nome completo, as variantes revistas e, em último caso, o nome sem a forma jurídica.
+
+As novas fichas têm prioridade na recolha de imagens. Nos rascunhos da investigação automática, só são admitidos ficheiros locais e endereços fixos já verificados. Nenhum nome privado é enviado a um catálogo. A gravação das miniaturas exige que a ficha exista e ainda precise da imagem. O painel e o registo público apresentam as imagens guardadas, cada um para as fichas que pode mostrar.
 
 1. Usar primeiro um [endereço oficial verificado](../src/server/origens-marca.ts). O Continente Online usa a marca Continente da MC.
 2. Na falta dessa associação, aceitar o PNG do catálogo Have I Been Pwned quando a ficha cita a página exata do incidente e o identificador coincide com a entidade.
-3. Para os restantes nomes, só depois da publicação, consultar o [Wikidata](https://www.wikidata.org/wiki/Property:P154) e o Wikimedia Commons. Exigir nome completo inequívoco, país ou origem em Portugal e um único logótipo atual. Estes catálogos são fontes secundárias. A redação pode sempre substituir a imagem por uma escolha local.
+3. Para os restantes nomes, só depois da publicação, consultar o [Wikidata](https://www.wikidata.org/wiki/Property:P154) e o Wikimedia Commons. Exigir um nome inequívoco e um único logótipo atual. Se a origem portuguesa não estiver comprovada ou o nome só coincidir sem o sufixo «Portugal», exigir que o domínio HTTPS oficial atual (P856) coincida exatamente com o de uma fonte da ficha pública. A comparação ignora o prefixo `www.` e não estabelece ligações a esses endereços.
 
 O agente não segue redirecionamentos nem visita endereços propostos nos textos das notícias. Aceita PNG, JPEG e WebP até 400 KiB, com dimensões entre 32 e 1024 píxeis por lado. Verifica a assinatura, descodifica a imagem e guarda apenas uma miniatura WebP até 72 × 72 píxeis e 8 KiB. O SQLite privado guarda a origem e a data na tabela `marcas_agente`. A página incorpora a miniatura no HTML. As exportações, o histórico editorial e o estado de validação da ficha mantêm-se inalterados.
 
@@ -72,6 +74,21 @@ As imagens foram extraídas de elementos de marca, ícones oficiais ou ficheiros
 | Vimágua | [`vimagua.png`](../public/logos/vimagua.png) | [www.vimagua.pt](https://www.vimagua.pt/imgs/favicon/apple-touch-icon.png) |
 | Vorwerk Portugal | [`vorwerk-portugal.png`](../public/logos/vorwerk-portugal.png) | [www.vorwerk.com](https://www.vorwerk.com/etc.clientlibs/vorwerk/base/clientlibs/clientlib-resources/resources/images/brand/logo.svg) |
 | Worten | [`worten.png`](../public/logos/worten.png) | [www.worten.es](https://www.worten.es/favicon.svg) |
+
+## Marcas das fichas em investigação
+
+Nos casos conjuntos, a apresentação separa as marcas revistas. A Contract Mastery mantém as iniciais até haver um logótipo verificado. Os organismos sem identificação usam um símbolo institucional genérico. O logótipo branco da CUF tem fundo azul para se ler em superfícies claras.
+
+| Entidade | Ficheiro local | Origem da imagem |
+| --- | --- | --- |
+| Pizza Hut Portugal | [`pizza-hut.png`](../public/logos/pizza-hut.png) | [www.pizzahut.pt](https://www.pizzahut.pt/wp-content/uploads/2020/12/pizza-hut-favicon.png) |
+| Smartex | [`smartex.png`](../public/logos/smartex.png) | [www.smartex.ai](https://www.smartex.ai/apple-touch-icon.png) |
+| TopAtlântico | [`topatlantico.png`](../public/logos/topatlantico.png) | [www.topatlantico.pt](https://www.topatlantico.pt/assets/ico/apple-touch-icon.png) |
+| Heymondo | [`heymondo.png`](../public/logos/heymondo.png) | [heymondo.pt](https://heymondo.pt/favicon-192.png) |
+| Brico Depôt | [`brico-depot.png`](../public/logos/brico-depot.png) | [apps.apple.com](https://apps.apple.com/pt/app/brico-dep%C3%B4t/id6468678941) |
+| Médis | [`medis.png`](../public/logos/medis.png) | [www.medis.pt](https://www.medis.pt/Styles/Images/System/logo-medis-mobile.svg) |
+| CUF | [`cuf.png`](../public/logos/cuf.png) | [www.cuf.pt](https://www.cuf.pt/themes/custom/cuf_theme/logo.svg) |
+| Ambitus | [`ambitus.png`](../public/logos/ambitus.png) | [www.ambitus.com.pt](https://www.ambitus.com.pt/images/favicon/apple-icon-180x180.png) |
 
 ## Novas imagens do registo de origem · 2 de janeiro de 2027
 

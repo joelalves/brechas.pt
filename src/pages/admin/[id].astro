@@ -7,6 +7,8 @@ import ParecerPista from '../../components/ParecerPista.astro'
 import Layout from '../../components/Layout.astro'
 import Noticia from '../../components/Noticia.astro'
 import Editor from '../../components/Editor.astro'
+import Entidade from '../../components/Entidade.astro'
+import { imagensDasFichas } from '../../server/marcas'
 import Icon from '../../components/Icon.astro'
 import { anteriores, completarRecolha } from '../../server/ronda'
 import { atualizarFilaGrok } from '../../server/fila-grok.ts'
@@ -71,6 +73,7 @@ const ultima = eventos[0]
 const privado=r?.estado==='Rascunho'&&!r.publicada
 const estudo=privado?estudos(db,[id]).get(id):undefined
 const falta=privado?lacunas(ficha):[]
+Astro.locals.marcas = imagensDasFichas(db, [ficha])
 ---
 
 <Layout title={nova ? 'Nova notícia' : ficha.entidade + ' · Backoffice'}>
@@ -81,7 +84,10 @@ const falta=privado?lacunas(ficha):[]
     <Icon name="candado" /> Backoffice {r && '· Versão ' + versao}
   </div>
   <div class="between admin-head">
-    <h1>{nova ? 'Nova notícia' : editar ? 'Editar notícia' : 'Rever notícia'}</h1>
+    <h1 class="titulo-entidade">
+      {ficha.entidade && <Entidade nome={ficha.entidade} logo={ficha.logotipo} />}
+      {nova ? 'Nova notícia' : editar ? 'Editar notícia' : 'Rever notícia'}
+    </h1>
     {r && <span class="status">{r.estado}</span>}
   </div>
   {pista && (

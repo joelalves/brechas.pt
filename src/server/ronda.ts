@@ -16,7 +16,7 @@ import { chaveProducao } from './grok-producao.ts'
 import { contextoGrok } from './fila-grok.ts'
 import { filaPistas } from './pistas.ts'
 import type { LogPedido } from './logs.ts'
-import type { PlanoMarcas } from './marcas.ts'
+import { guardarMarcas, prepararMarcas, type PlanoMarcas } from './marcas.ts'
 
 export type Ronda = Omit<Awaited<ReturnType<typeof observar>>, 'fila'> & {
   marcas?: PlanoMarcas
@@ -139,6 +139,10 @@ export async function investigarFila(db: Base, texto = '', log?: LogPedido) {
     grok,
     pistas: { pendentes: fila.pendentes, arquivadas: fila.arquivadas },
   })
+  const marcas = await prepararMarcas(db, [], agora, {
+    apenasPrivadas: true,
+    investigacao: ronda.investigacao,
+  })
   log?.fase('integracao')
   const resultado = transacao(db, () => {
     guardarRevisoesGrok(db, ronda.verificacoesGrok)
@@ -152,7 +156,9 @@ export async function investigarFila(db: Base, texto = '', log?: LogPedido) {
         id: 'privada',
         inicio: new Date(agora).toISOString(),
       })
-    return aplicarInvestigacao(db, ronda, notas, true)
+    const analise = aplicarInvestigacao(db, ronda, notas, true)
+    guardarMarcas(db, marcas)
+    return analise
   })
   log?.investigar(resultado)
   return resultado
@@ -174,6 +180,7 @@ export async function completarRascunhos(db: Base, texto = '', log?: LogPedido) 
     apenasInvestigacao: true,
     rascunhos: alvos,
   })
+  const marcas = await prepararMarcas(db, [], agora, { apenasPrivadas: true })
   log?.fase('integracao')
   const resultado = transacao(db, () => {
     const pausas = ronda.leituras.filter((l) => l.retomarEm && l.retomarEm > agora)
@@ -185,7 +192,9 @@ export async function completarRascunhos(db: Base, texto = '', log?: LogPedido) 
         id: 'rascunhos',
         inicio: new Date(agora).toISOString(),
       })
-    return aplicarRascunhos(db, ronda.estudos ?? [], ronda.resultados, notas, true)
+    const analise = aplicarRascunhos(db, ronda.estudos ?? [], ronda.resultados, notas, true)
+    guardarMarcas(db, marcas)
+    return analise
   })
   log?.rascunhosTratados(resultado)
   return resultado

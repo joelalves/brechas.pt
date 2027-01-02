@@ -26,7 +26,19 @@ function atuais(item: Item, propriedade: string) {
   return (preferidas.length ? preferidas : todas).map((d) => d.mainsnak?.datavalue?.value)
 }
 
-export async function marcaWikidata(nome: string, ler: (url: string) => Promise<unknown>) {
+// Apenas para comparação local. Nunca visitar uma ligação recolhida numa ficha ou em P856.
+export function dominioMarca(valor: unknown) {
+  if (typeof valor !== 'string' || !URL.canParse(valor)) return ''
+  const u = new URL(valor)
+  if (u.protocol !== 'https:' || u.port || u.username || u.password) return ''
+  return u.hostname.replace(/^www\./, '')
+}
+
+export async function marcaWikidata(
+  nome: string,
+  ler: (url: string) => Promise<unknown>,
+  dominios: string[] = [],
+) {
   async function consultar(parametros: Record<string, string>) {
     const host = parametros.action === 'query' ? 'commons.wikimedia.org' : 'www.wikidata.org'
     const pesquisa = new URLSearchParams({ format: 'json', formatversion: '2', ...parametros })
@@ -37,7 +49,9 @@ export async function marcaWikidata(nome: string, ler: (url: string) => Promise<
 
   const chave = normalizar(nome).replace(/\s+/g, ' ')
   if (!chave || chave.length > 150) return
-  const coincide = (s?: string) => typeof s === 'string' && normalizar(s).replace(/\s+/g, ' ') === chave
+  const marca = dominios.length ? chave.replace(/ portugal$/, '') : chave
+  const texto = (s?: string) => (typeof s === 'string' ? normalizar(s).replace(/\s+/g, ' ') : '')
+  const coincide = (s?: string) => texto(s) === chave || texto(s) === marca
   const { search } = await consultar({
     action: 'wbsearchentities',
     search: nome,
@@ -56,9 +70,17 @@ export async function marcaWikidata(nome: string, ler: (url: string) => Promise<
     languages: 'pt|en',
   })
   const item = entities?.[ids]
-  if (!item || !Object.values(item.labels ?? {}).some((l) => coincide(l.value))) return
+  const designacao = texto(iguais[0].label)
+  if (!item || !Object.values(item.labels ?? {}).some((l) => texto(l.value) === designacao)) return
   const paises = [...atuais(item, 'P17'), ...atuais(item, 'P495')]
-  if (!paises.length || !paises.every((p) => p && typeof p === 'object' && p.id === 'Q45')) return
+  const portuguesa = paises.length && paises.every((p) => p && typeof p === 'object' && p.id === 'Q45')
+  if (!portuguesa || designacao !== chave) {
+    const confirmado = atuais(item, 'P856').some((site) => {
+      const host = dominioMarca(site)
+      return !!host && dominios.includes(host)
+    })
+    if (!confirmado) return
+  }
   const marcas = atuais(item, 'P154')
   const ficheiro = marcas[0]
   if (

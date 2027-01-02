@@ -26,6 +26,7 @@ import { medirFontes, type MedicaoFonte } from './saude-fontes.ts'
 import { fonteConsultada, porDominio, contar, type Dominio } from './ligacoes.ts'
 import { tipos, type Resultado } from './fontes.ts'
 import { guardarMarcas } from './marcas.ts'
+import { atribuirMarca } from '../data/logotipos.ts'
 
 export interface Relatorio {
   rascunhosPrivados?: BalancoRascunhos
@@ -405,7 +406,7 @@ export function integrar(
         }
       }
       for (const f of novas) {
-        const id = publicarAutomaticamente(db, f)!
+        const id = publicarAutomaticamente(db, atribuirMarca(f))!
         contar(dominios, 'publicadas', f.fontes)
         for (const url of f.fontes) origens.associar(chave(url), id)
         relatorio.publicadas++

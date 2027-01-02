@@ -3,6 +3,8 @@ import { configuracaoGrok } from '../../server/grok-ponte.ts'
 import AtualizacaoGrok from '../../components/AtualizacaoGrok.astro'
 import { atualizarFilaGrok } from '../../server/fila-grok.ts'
 import Coima from '../../components/Coima.astro'
+import Entidade from '../../components/Entidade.astro'
+import { imagensDasFichas } from '../../server/marcas'
 import LigacoesRecolha from '../../components/LigacoesRecolha.astro'
 import Layout from '../../components/Layout.astro'
 import Icon from '../../components/Icon.astro'
@@ -87,6 +89,7 @@ function consumo(ia: Relatorio['ia']) {
 }
 const pendentes = 'Por validar'
 const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals.db!, Astro.url.searchParams)
+Astro.locals.marcas = imagensDasFichas(Astro.locals.db!, lista.map((r) => r.trabalho))
 const mostrar=estado==='Rascunho'||!!erroRascunhos
 const balanco=mostrar?ultimoEstudo(Astro.locals.db!):undefined
 const privados=mostrar?lista.filter(r=>r.estado==='Rascunho'&&!r.publicada):[]
@@ -300,9 +303,12 @@ const analises=estudos(Astro.locals.db!,privados.map(r=>r.id))
     {lista.map((r) => (
       <a class="case-link admin-item" href={'/admin/' + r.id}>
         <span class="admin-title">
-          <b>{r.trabalho.entidade}</b>
-          {r.trabalho.titulo} {r.trabalho.emInvestigacao && <small class="auto">Em investigação</small>}
-          <Coima sancao={r.trabalho.sancao} />
+          <Entidade nome={r.trabalho.entidade} logo={r.trabalho.logotipo} diferir />
+          <span>
+            <b>{r.trabalho.entidade}</b>
+            {r.trabalho.titulo} {r.trabalho.emInvestigacao && <small class="auto">Em investigação</small>}
+            <Coima sancao={r.trabalho.sancao} />
+          </span>
         </span>
         <span>
           <span class="status">{r.estado}</span>

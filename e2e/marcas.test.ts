@@ -5,8 +5,14 @@ import sharp from 'sharp'
 import { amostra } from '../scripts/amostra.ts'
 import { abrir } from '../src/server/db.ts'
 import { criar, publicadas, publicarAutomaticamente } from '../src/server/editorial.ts'
-import { associarMarcas, guardarMarcas, marcasPublicas, prepararMarcas } from '../src/server/marcas.ts'
-import { marcaLocal } from '../src/data/logotipos.ts'
+import {
+  associarMarcas,
+  guardarMarcas,
+  imagensDasFichas,
+  marcasPublicas,
+  prepararMarcas,
+} from '../src/server/marcas.ts'
+import { atribuirMarca, grupoEntidade, marcaEntidade, marcaLocal } from '../src/data/logotipos.ts'
 import { origemOficial } from '../src/server/origens-marca.ts'
 
 const png = readFileSync('public/logos/cinel.png')
@@ -18,6 +24,49 @@ function base(t: TestContext) {
   t.after(() => db.close())
   return db
 }
+
+test('atribui a marca local por nome completo, sem substituir escolhas nem confundir entidades', () => {
+  for (const [nome, marca] of [
+    ['PIZZA HUT   PORTUGAL', 'pizza-hut'],
+    ['Pizza Hut', 'pizza-hut'],
+    ['Smartex Europe, Unipessoal Lda.', 'smartex'],
+    ['TopAtlântico', 'topatlantico'],
+    ['Heymondo', 'heymondo'],
+    ['Brico Depôt', 'brico-depot'],
+    ['Hospital CUF', 'cuf'],
+    ['Médis', 'medis'],
+    ['Ambitus S.A.', 'ambitus'],
+  ]) {
+    assert.equal(atribuirMarca(ficha(nome)).logotipo, '/logos/' + marca + '.png')
+  }
+  const manual = ficha('Pizza Hut Portugal', '/logos/cinel.png')
+  assert.equal(atribuirMarca(manual), manual)
+  assert.equal(marcaEntidade('Pizza Hut Portugal Serviços'), undefined)
+  assert.equal(marcaEntidade('Médis e Hospital CUF'), undefined)
+  assert.deepEqual(grupoEntidade('Médis e Hospital CUF'), ['Médis', 'Hospital CUF'])
+  assert.equal(marcaEntidade('Ambitus S.A. e Contract Mastery Lda.'), undefined)
+  assert.equal(marcaEntidade('Contract Mastery Lda.'), undefined)
+})
+
+test('uma nova ficha privada usa só a origem verificada e a imagem é gravada após a criação', async (t) => {
+  const db = base(t)
+  const meo = ficha('MEO')
+  const outra = ficha('Empresa Confidencial')
+  const pedidos = t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.equal(url, origemOficial('meo'))
+    return resposta()
+  })
+  const plano = await prepararMarcas(db, [], 100, { investigacao: [meo, outra], apenasPrivadas: true })
+  assert.equal(guardarMarcas(db, plano).guardadas, 0)
+  criar(db, meo, 'investigação automática')
+  criar(db, outra, 'investigação automática')
+  assert.equal(guardarMarcas(db, plano).guardadas, 1)
+  assert.match(imagensDasFichas(db, [meo, outra])!.get('MEO')!, /^data:image\/webp;base64,/)
+  assert.equal(imagensDasFichas(db, [outra])?.size, 0)
+  assert.equal(publicadas(db).length, 0)
+  assert.equal((await prepararMarcas(db, [])).balanco.procuradas, 0)
+  assert.equal(pedidos.mock.callCount(), 1)
+})
 
 test('respeita os ficheiros reais, a escolha editorial, os rascunhos e o estado de validação', async (t) => {
   const db = base(t)

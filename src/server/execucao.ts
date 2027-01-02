@@ -138,7 +138,9 @@ export async function executarRecolha(log?: LogPedido, hora?: string, local?: Ba
     const ronda = await preparar(db, id, hora, identidade())
     log?.contarFontes(ronda.resultados)
     if (ronda.verificacoesGrok) log?.reverGrok(ronda.verificacoesGrok.map((v) => v.estado))
-    ronda.marcas = await prepararMarcas(db, ronda.resultados)
+    ronda.marcas = await prepararMarcas(db, ronda.resultados, Date.now(), {
+      investigacao: ronda.investigacao,
+    })
     const relatorio = await imagem.gravar((atual) => {
       log?.fase('integracao')
       exigirReserva(atual, id)

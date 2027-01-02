@@ -105,7 +105,10 @@ function noticia(r: Linha, html: string): Ficha {
     empresa: linhas(empresa, 'li'),
     utilizador: linhas(utilizador, 'li'),
     canal: decodeHTML(todos('.story .official')[0]?.attributes.href || ''),
-    logotipo: todos('.story-title img')[0]?.attributes.src || '',
+    logotipo:
+      todos('.story-title picture.marca-entidade img')[0]?.attributes.src?.match(
+        /^\/logos\/[a-z0-9-]+\.(png|webp|svg)$/,
+      )?.[0] || '',
     ...(a
       ? {
           certificacao: texto(a)

@@ -25,13 +25,22 @@ async function pedir(url: string, signal: AbortSignal, json = false) {
   return { tipo, dados: await lerBytes(res, 400 * 1024) }
 }
 
-export async function obterMarca(nome: string, url: string | undefined, signal: AbortSignal) {
+export async function obterMarca(
+  nome: string,
+  url: string | undefined,
+  signal: AbortSignal,
+  dominios?: string[],
+) {
   const origem =
     url ??
-    (await marcaWikidata(nome, async (endpoint) => {
-      const { dados } = await pedir(endpoint, signal, true)
-      return JSON.parse(dados.toString('utf8'))
-    }))
+    (await marcaWikidata(
+      nome,
+      async (endpoint) => {
+        const { dados } = await pedir(endpoint, signal, true)
+        return JSON.parse(dados.toString('utf8'))
+      },
+      dominios,
+    ))
   if (!origem) return
   const { tipo, dados } = await pedir(origem, signal)
   const formato = tipo.slice(6)
