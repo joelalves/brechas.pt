@@ -1,4 +1,5 @@
 import { casoThreat } from './referencias-pistas.ts'
+import { pesquisarRascunhos, type Alvo } from './pesquisa-rascunhos.ts'
 import { pesquisaPistas } from './pesquisa-pistas.ts'
 import { complementarGrok } from './cobertura-pistas.ts'
 import { parse, walkSync, type Node } from 'ultrahtml'
@@ -408,6 +409,7 @@ export async function observar(
     grok?: ReturnType<typeof pesquisaGrok>
     apenasGrok?: boolean
     apenasInvestigacao?: boolean
+    rascunhos?: Alvo[]
     fila?: Espera[]
     ia?: { token?: string }
     pistas?: {
@@ -467,7 +469,9 @@ export async function observar(
         comunicados.add(p.fonte)
     }
   let pesquisa: ReturnType<typeof pesquisaPistas> | undefined
-  const procurar = (titulo: string) => !!(grok?.relevante(titulo) || pesquisa?.relevante(titulo))
+  const privados = opcoes.rascunhos?.length ? pesquisarRascunhos(opcoes.rascunhos) : undefined
+  const procurar = (titulo: string) =>
+    !!(grok?.relevante(titulo) || pesquisa?.relevante(titulo) || privados?.relevante(titulo))
   const lerCanal = async (f: Fonte) => {
     const r: Resultado = { id: f.id, nome: f.nome, lidas: 0, selecionadas: [], falhou: false }
     let links: Referencia[] = []
@@ -494,7 +498,7 @@ export async function observar(
           cache?.dia === hoje &&
             !(f.id === 'F66' && comunicados.size) &&
             !(f.id === 'F67' && grok) &&
-            !(pesquisa?.ativa && ['Oficial', 'Imprensa'].includes(f.tipo))
+            !((pesquisa?.ativa || privados) && ['Oficial', 'Imprensa'].includes(f.tipo))
             ? cache.etag
             : undefined,
         ),
@@ -732,7 +736,7 @@ export async function observar(
     adiadas.set(a.chave, a)
   }
   function reutilizavel(l: Referencia, anterior: Leitura) {
-    if (opcoes.apenasInvestigacao && (filaEditorial.has(l.url) || pesquisa?.relevante(l.titulo))) return false
+    if (opcoes.apenasInvestigacao && (filaEditorial.has(l.url) || procurar(l.titulo))) return false
     if (grok?.sinais.has(l.url) || grok?.referencias.has(l.url)) return false
     const p = anterior.evidencia
     return (
@@ -951,6 +955,7 @@ export async function observar(
         return
       }
       const evidencia = prova(artigo, registos, hoje)
+      privados?.artigo(artigo)
       pesquisa?.artigo(artigo, !evidencia && semEvidencia(artigo, registos))
       if (grok && (grok.sinais.has(l.url) || grok.relevante(artigo.titulo)))
         grok.artigo(artigo, !evidencia && semEvidencia(artigo, registos))
@@ -1080,12 +1085,17 @@ export async function observar(
   // As referências usadas para verificar o Grok ficam para decisão do editor.
   const privadas = grok?.reservadas
   const investigacao = pesquisa?.concluir(atuais)
+  const estudos = privados?.concluir(atuais)
   const revisoes =
     opcoes.apenasGrok || opcoes.apenasInvestigacao
       ? []
       : cruzar(
           atuais.filter(
-            (p) => !grok?.sinais.has(p.url) && !privadas?.has(p.url) && !pesquisa?.reservadas.has(p.url),
+            (p) =>
+              !grok?.sinais.has(p.url) &&
+              !privadas?.has(p.url) &&
+              !pesquisa?.reservadas.has(p.url) &&
+              !privados?.reservadas.has(p.url),
           ),
           registos,
           resultados,
@@ -1125,6 +1135,7 @@ export async function observar(
     fila,
     ...(opcoes.pistas ? { triagem } : {}),
     ...(investigacao ? { investigacao } : {}),
+    ...(estudos ? { estudos } : {}),
     ...(verificacoes ? { verificacoesGrok: verificacoes } : {}),
     ...(opcoes.ia ? { ia } : {}),
   }

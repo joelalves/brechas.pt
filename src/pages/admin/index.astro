@@ -10,13 +10,29 @@ import Paginas from '../../components/Paginas.astro'
 import { paginaPainel } from '../../server/editorial'
 import { tamanhoBase } from '../../server/db'
 import { capacidadeBlob } from '../../server/limite-blob'
-import { estados, instante } from '../../data/registro'
+import { ErroEditorial, estados, instante } from '../../data/registro'
+import { completarRascunhos } from '../../server/ronda.ts'
+import { estudos, ultimoEstudo } from '../../server/rascunhos.ts'
+import { lacunas } from '../../server/pesquisa-rascunhos.ts'
 import { contarPistas } from '../../server/pistas'
 import { executarRecolha } from '../../server/execucao'
 import { permitido } from '../../server/observacao'
 import { relatorios, type Relatorio } from '../../server/recolha'
 const s = Astro.locals.sessao
 if (!s) return Astro.redirect('/admin/entrar')
+const formulario=Astro.locals.form
+if(formulario&&formulario.getAll('acao').length!==1)return new Response(null,{status:422})
+let erroRascunhos=''
+if(formulario?.get('acao')==='rascunhos'){
+  try{
+    await completarRascunhos(Astro.locals.db!,formulario.get('referencias')??'',Astro.locals.log)
+    return Astro.redirect('/admin?estado=Rascunho#investigar-rascunhos',303)
+  }catch(e){
+    if(!(e instanceof ErroEditorial))throw e
+    erroRascunhos=e.message
+    Astro.response.status=422
+  }
+}
 if (Astro.locals.form?.get('acao') === 'recolher') {
   const local = import.meta.env.BRECHAS_VERCEL ? undefined : Astro.locals.db!
   const resultado = await executarRecolha(Astro.locals.log, undefined, local)
@@ -71,6 +87,10 @@ function consumo(ia: Relatorio['ia']) {
 }
 const pendentes = 'Por validar'
 const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals.db!, Astro.url.searchParams)
+const mostrar=estado==='Rascunho'||!!erroRascunhos
+const balanco=mostrar?ultimoEstudo(Astro.locals.db!):undefined
+const privados=mostrar?lista.filter(r=>r.estado==='Rascunho'&&!r.publicada):[]
+const analises=estudos(Astro.locals.db!,privados.map(r=>r.id))
 ---
 
 <Layout title="Painel editorial">
@@ -90,6 +110,7 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
       {fila && <a href="/admin/pistas?origem=grok#pendentes">Pistas do Grok ({fila.pendentes})</a>}
       <a href="/admin/pistas?arquivo=associadas#pendentes">Pistas associadas</a>
       <a href="/admin/pistas#investigacao">Investigação privada</a>
+      <a href="/admin?estado=Rascunho#investigar-rascunhos">Completar rascunhos</a>
       {grok && <a href="/admin/grok">Conector Grok</a>}
       {Astro.locals.dev && grok && <a href="/admin/grok-teste">Ensaio anterior do Grok · isolado</a>}
       <a href="/admin/avisos">
@@ -103,6 +124,39 @@ const { q, estado, total, contagens, pagina, lista } = paginaPainel(Astro.locals
       {capacidade.limite_bytes / 1048576} MiB · {capacidade.ocupacao_pct.toLocaleString('pt-PT')}%
       {capacidade.alerta && ' · ' + avisos[capacidade.alerta]}
     </p>
+    {mostrar&&<section class="box stack" id="investigar-rascunhos">
+      <h2>Investigação de rascunhos</h2>
+      <p>O agente consulta fontes oficiais e jornalísticas em cada recolha. Esta ação só trata rascunhos privados e mantém a decisão de publicação na redação.</p>
+      {balanco&&<div role="status">
+        <p><strong>{instante(balanco.quando)} · {balanco.manual?'Investigação privada':'Recolha automática'}</strong></p>
+        <p>{balanco.analisados} analisados · {balanco.alterados} atualizados · {balanco.completos} com os campos obrigatórios preenchidos · {balanco.conflitos} ignorados por alteração simultânea</p>
+        <p class="fine muted">{balanco.canais} canais consultados · {balanco.falhas} com falhas {balanco.falharam.join(', ')}</p>
+      </div>}
+      {privados.length>0&&<ul>
+        {privados.map(r=>{
+          const a=analises.get(r.id)
+          const falta=lacunas(r.trabalho)
+          return <li>
+            <a href={'/admin/'+r.id+'#investigacao'}>{r.trabalho.entidade}</a> · v{r.versao} · {falta.length?'Falta preencher '+falta.join(', '):'Campos preenchidos, sujeito a revisão'}
+            {a&&a.versao===r.versao&&<p class="fine">{a.avaliacao} {a.falta}</p>}
+          </li>
+        })}
+      </ul>}
+      {erroRascunhos&&<p role="alert" class="erro">{erroRascunhos}</p>}
+      <form method="post" class="stack" action="/admin?estado=Rascunho#investigar-rascunhos">
+        <input type="hidden" name="csrf" value={s.csrf}/>
+        <details open={!!erroRascunhos}>
+          <summary>Juntar pesquisa documental aos rascunhos (opcional)</summary>
+          <p>Uma fonte já associada por linha. Separa os campos com | e as categorias com vírgulas. Não introduzas dados pessoais ou amostras.</p>
+          <p>URL de uma fonte da ficha | alegacao, relato ou documento | setor | categorias qualificadas | factos | o que falta confirmar | divulgação | início | deteção | referência adicional</p>
+          <p>Deixa o setor e as categorias em branco para o agente os procurar nos factos. Nas alegações, identifica cada categoria manual com «(alegação)». Os últimos quatro campos são opcionais. Usa datas AAAA-MM-DD. As notas não confirmam automaticamente uma exposição.</p>
+          <label>Referências dos rascunhos
+            <textarea name="referencias" rows="5" maxlength="40000">{formulario?.get('referencias')??''}</textarea>
+          </label>
+        </details>
+        <button class="btn" name="acao" value="rascunhos">Completar rascunhos sem publicar</button>
+      </form>
+    </section>}
     <section class="box coleta" id="recolha" aria-label="Recolha automática">
       <div class="between">
         <div>

@@ -101,6 +101,14 @@ A redação pode incluir uma nota documental por caso ativo do THREAT.PT quando 
 
 Os pareceres em `analise_pistas` e os últimos 30 balanços em `investigacoes` são privados. Os rascunhos nascem sem versão visível e sem data de publicação. Pistas associadas a um rascunho automático continuam disponíveis durante a investigação. As regras habituais de revisão, arquivo e publicação aplicam-se separadamente.
 
+### Completar rascunhos
+
+Em [Investigação de rascunhos](https://brechas-pt.vercel.app/admin?estado=Rascunho#investigar-rascunhos), **Completar rascunhos sem publicar** analisa as fichas privadas, incluindo as que já não têm pistas pendentes. Esta operação autenticada é independente de **Recolher agora**. Não chama o importador público, não envia para revisão e não altera o horário. O mesmo tratamento integra as rondas normais, que conservam o fluxo de publicação das restantes notícias.
+
+O agente compara os nomes com os índices oficiais e jornalísticos do catálogo, localmente. Aproveita provas atribuíveis a um único episódio, separa hipóteses de campos documentados e sinaliza contradições. A redação pode juntar referências já consultadas, ancoradas numa fonte da ficha. Os campos e exemplos de datas estão no formulário. A presença de uma nota, de um relato ou de uma referência no X não confirma por si só a exposição. Não incluir dados pessoais, documentos privados ou amostras.
+
+Cada ficha mostra os campos obrigatórios em falta, a última análise e as dúvidas editoriais. «Por avaliar» mantém a incerteza quando a informação é insuficiente. A validação formal não substitui a decisão editorial. O agente preserva as edições manuais, verifica a versão na transação e só incrementa a versão quando o conteúdo muda. Nunca reabre fichas que já foram públicas. A base privada conserva a última análise, as três versões anteriores às alterações automáticas e os últimos 30 balanços. Consultar o evento agregado `rascunhos.investigacao` na Vercel e a contagem `rascunhos` nas recolhas.
+
 ### Diagnóstico de fontes e de pistas
 
 No painel, abrir **Ligações por domínio** e anotar o identificador da ronda. Nos logs de produção da Vercel, filtrar por esse identificador e conferir o evento final `recolha` com `gravacao=confirmada`. Distinguir as falhas de cada pedido das fontes totalmente indisponíveis. Uma segunda tentativa pode ter recuperado o conteúdo. Os eventos `recolha.noticia` só são emitidos para alterações confirmadas.

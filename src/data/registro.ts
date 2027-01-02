@@ -189,6 +189,22 @@ function ligacao(url: string) {
     )
   }
 }
+export function camposEmFalta(f: Ficha) {
+  const campos = [
+    [f.data, 'data de divulgação'],
+    [f.setor, 'setor'],
+    [f.risco, 'risco'],
+    [f.certeza, 'grau de confirmação'],
+    [f.dados.length, 'tipos de dados'],
+    [f.factos, 'factos'],
+    [f.impacto, 'impacto'],
+    [f.empresa, 'prevenção para a organização'],
+    [f.utilizador, 'prevenção para os utilizadores'],
+    [f.agora, 'ações imediatas'],
+    [f.fontes.length, 'fonte pública'],
+  ] as const
+  return campos.filter(([valor]) => !valor).map(([, nome]) => nome)
+}
 export function validar(f: Ficha, completa = true) {
   const erro = (msg: string) => {
     throw new ErroEditorial(msg)
@@ -290,12 +306,8 @@ export function validar(f: Ficha, completa = true) {
   }
   if (!completa) return
   if (!!f.certificacao !== !!f.fonteCertificado) erro('Indica a certificação e a respetiva fonte oficial.')
-  if (!f.data || !f.setor || !f.risco || !f.certeza || !f.dados.length)
-    erro('Falta a data, o setor, o risco, o grau de confirmação ou a lista de dados.')
-  if (!f.factos || !f.impacto) erro('Descreve os factos e o impacto conhecido.')
-  if (!f.empresa || !f.utilizador || !f.agora)
-    erro('Inclui medidas para a organização, prevenção para os utilizadores e ações imediatas.')
-  if (!f.fontes.length) erro('É obrigatória pelo menos uma fonte pública.')
+  const ausentes = camposEmFalta(f)
+  if (ausentes.length) erro('Preenche ' + new Intl.ListFormat('pt-PT').format(ausentes) + '.')
 }
 
 // Os complementos só se aplicam a esta fonte e a esta notícia. Uma edição manual prevalece.

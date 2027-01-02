@@ -154,7 +154,7 @@ function rascunho(g: Grupo, d: ReturnType<typeof decidir>): Ficha {
     empresa: '',
     utilizador: '',
     agora: '',
-    dados: [],
+    dados: categorias,
     fontes: d.fontes,
     canal: '',
   }

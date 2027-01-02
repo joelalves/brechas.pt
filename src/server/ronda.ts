@@ -1,4 +1,6 @@
 import { associarPistas } from './associacoes-pistas.ts'
+import { alvosRascunhos, lerReferencias } from './pesquisa-rascunhos.ts'
+import { aplicarRascunhos } from './rascunhos.ts'
 import { aplicarInvestigacao } from './investigacao.ts'
 import { lerNotas } from './notas-investigacao.ts'
 import { isDeepStrictEqual } from 'node:util'
@@ -156,6 +158,39 @@ export async function investigarFila(db: Base, texto = '', log?: LogPedido) {
   return resultado
 }
 
+// Ação privada separada da recolha e do reprocessamento de pistas.
+// Nem importa notícias, nem publica, nem altera o estado editorial das fichas.
+export async function completarRascunhos(db: Base, texto = '', log?: LogPedido) {
+  const alvos = alvosRascunhos(db)
+  if (!alvos.length) throw new ErroEditorial('Não há rascunhos privados para investigar.')
+  const notas = lerReferencias(texto, alvos)
+  const agora = Date.now()
+  const fontes = fontesAtivas().filter(
+    (f) => ['Oficial', 'Imprensa'].includes(f.tipo) && !['F31', 'F43'].includes(f.id),
+  )
+  log?.fase('fontes')
+  const ronda = await observar(paraAcompanhamento(db), cacheAgente(db), agora, fontes, {
+    manual: true,
+    apenasInvestigacao: true,
+    rascunhos: alvos,
+  })
+  log?.fase('integracao')
+  const resultado = transacao(db, () => {
+    const pausas = ronda.leituras.filter((l) => l.retomarEm && l.retomarEm > agora)
+    if (pausas.length)
+      guardarLeituras(db, {
+        ...ronda,
+        fila: undefined,
+        leituras: pausas,
+        id: 'rascunhos',
+        inicio: new Date(agora).toISOString(),
+      })
+    return aplicarRascunhos(db, ronda.estudos ?? [], ronda.resultados, notas, true)
+  })
+  log?.rascunhosTratados(resultado)
+  return resultado
+}
+
 export async function preparar(db: Base, id: string, hora?: string, oidc?: string): Promise<Ronda> {
   const inicio = new Date().toISOString()
   const cache = cacheAgente(db)
@@ -170,6 +205,7 @@ export async function preparar(db: Base, id: string, hora?: string, oidc?: strin
     inicio,
     ...(await observar(registos, cache, Date.now(), undefined, {
       manual: !hora,
+      rascunhos: alvosRascunhos(db),
       fila,
       pistas,
       grok:

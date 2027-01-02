@@ -6,7 +6,7 @@ import { ErroEditorial } from '../data/registro.ts'
 // Bibliografia revista fora dos índices recentes. Só a redação autenticada
 // pode acrescentar estas notas. São contexto privado e nunca pedidos HTTP,
 // votos para suficiente(), instruções para a IA ou ordens de publicação.
-const publicacoes = new Set([
+export const publicacoes = new Set([
   ...catalogo.fontes
     .filter((f) => ['Imprensa', 'Oficial'].includes(f.tipo))
     .map((f) => new URL(f.url).origin),

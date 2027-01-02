@@ -1,6 +1,8 @@
 ---
 import { pistasAssociadas } from '../../server/associacoes-pistas.ts'
 import { pareceres } from '../../server/investigacao.ts'
+import { estudos } from '../../server/rascunhos.ts'
+import { lacunas } from '../../server/pesquisa-rascunhos.ts'
 import ParecerPista from '../../components/ParecerPista.astro'
 import Layout from '../../components/Layout.astro'
 import Noticia from '../../components/Noticia.astro'
@@ -66,6 +68,9 @@ const versoes = r ? anteriores(db, r.id) : new Map()
 const eventos = r ? historico(db, r.id) : []
 const link = '/admin/' + id
 const ultima = eventos[0]
+const privado=r?.estado==='Rascunho'&&!r.publicada
+const estudo=privado?estudos(db,[id]).get(id):undefined
+const falta=privado?lacunas(ficha):[]
 ---
 
 <Layout title={nova ? 'Nova notícia' : ficha.entidade + ' · Backoffice'}>
@@ -103,6 +108,21 @@ const ultima = eventos[0]
   {editar && !conflito && <Editor f={ficha} versao={versao} csrf={s.csrf} publica={!!r?.publicada} />}
   {!editar && r && (
     <>
+      {privado&&<section class="box stack" id="investigacao">
+        <h2>Investigação do rascunho</h2>
+        <p><strong>{falta.length?'Falta preencher '+falta.join(', '):'Campos obrigatórios preenchidos. A decisão cabe à redação.'}</strong></p>
+        {estudo&&estudo.versao===versao&&<>
+          <p class="fine muted">Última análise · {instante(estudo.quando)} · {estudo.alterados.length?'Atualizado nesta análise':'Sem alterações nesta análise'}</p>
+          {!!estudo.ultimaAlteracao?.length&&<p>Últimos campos preenchidos pelo agente · {estudo.ultimaAlteracao.join(', ')}</p>}
+          <p>{estudo.avaliacao} {estudo.risco}</p>
+          <p><strong>Falta confirmar</strong> · {estudo.falta}</p>
+          {!!estudo.fontes.length&&<details>
+            <summary>Referências de investigação ({estudo.fontes.length})</summary>
+            <ul>{estudo.fontes.map(url=><li><a href={url} target="_blank" rel="noopener noreferrer">{new URL(url).hostname}</a> · {url===estudo.editorial?'pesquisa documental da redação':'referência para conferir'}</li>)}</ul>
+          </details>}
+        </>}
+        <a href="/admin?estado=Rascunho#investigar-rascunhos">Ver investigação dos rascunhos</a>
+      </section>}
       {relacionadas && relacionadas.pagina.total>0 && (
         <section class="box stack" id="pistas">
           <h2>Pistas associadas · {relacionadas.pagina.total}</h2>

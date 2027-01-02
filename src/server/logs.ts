@@ -106,6 +106,7 @@ export class LogPedido {
   private acao?: string
   private resultados?: number
   private investigacao?: Relatorio['investigacao']
+  private privados?: Relatorio['rascunhosPrivados']
   private verificacaoGrok?: { pesquisadas: number; comEvidencia: number; porRever: number }
   private consultaGrok?: Pick<Dominio, 'dominio' | 'pedidos' | 'adiados' | 'http' | 'motivos'>[]
   private grok?: Medidas
@@ -211,6 +212,18 @@ export class LogPedido {
     this.investigacao = { pistas, grupos, rascunhos: criadas.length, ligadas, pendentes }
   }
 
+  rascunhosTratados({
+    analisados,
+    alterados,
+    completos,
+    conflitos,
+    canais,
+    falhas,
+  }: NonNullable<Relatorio['rascunhosPrivados']>) {
+    this.evento = 'rascunhos.investigacao'
+    this.privados = { analisados, alterados, completos, conflitos, canais, falhas }
+  }
+
   reverGrok(estados: string[]) {
     const comEvidencia = estados.filter((e) => e === 'cruzada' || e === 'oficial').length
     this.verificacaoGrok = {
@@ -301,6 +314,7 @@ export class LogPedido {
 
   integracao({
     investigacao,
+    rascunhosPrivados,
     publicadas,
     repetidas,
     historicas,
@@ -314,6 +328,10 @@ export class LogPedido {
     alteracoes,
     ia,
   }: Relatorio) {
+    if (rascunhosPrivados) {
+      const { analisados, alterados, completos, conflitos, canais, falhas } = rascunhosPrivados
+      this.privados = { analisados, alterados, completos, conflitos, canais, falhas }
+    }
     if (investigacao) {
       const { pistas, grupos, rascunhos, ligadas, pendentes } = investigacao
       this.investigacao = { pistas, grupos, rascunhos, ligadas, pendentes }
@@ -442,6 +460,7 @@ export class LogPedido {
       consultaGrok: status < 400 ? this.consultaGrok : undefined,
       verificacaoGrok: status < 400 ? this.verificacaoGrok : undefined,
       investigacao: status < 400 ? this.investigacao : undefined,
+      rascunhos: status < 400 ? this.privados : undefined,
       blob: m && { ...m, ...capacidade },
       iniciativa: this.iniciativa,
       fontes: this.fontes,

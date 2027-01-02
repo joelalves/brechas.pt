@@ -8,6 +8,7 @@ import { identificador, validar, type Ficha } from '../data/registro.ts'
 import { transacao, type Base } from './db.ts'
 import { comDecisao } from './decisoes.ts'
 import { aplicarInvestigacao } from './investigacao.ts'
+import { aplicarRascunhos, type BalancoRascunhos } from './rascunhos.ts'
 import { publicarAutomaticamente } from './editorial.ts'
 import {
   concluirPistas,
@@ -27,6 +28,7 @@ import { tipos, type Resultado } from './fontes.ts'
 import { guardarMarcas } from './marcas.ts'
 
 export interface Relatorio {
+  rascunhosPrivados?: BalancoRascunhos
   investigacao?: { pistas: number; grupos: number; rascunhos: number; ligadas: number; pendentes: number }
   logotipos?: ReturnType<typeof guardarMarcas>
   triagemPistas?: TriagemPistas
@@ -410,6 +412,8 @@ export function integrar(
       }
       if (ronda) {
         guardarLeituras(db, ronda)
+        if (ronda.estudos?.length)
+          relatorio.rascunhosPrivados = aplicarRascunhos(db, ronda.estudos, resultados)
         for (const rev of ronda.revisoes) {
           const conflito = rev.provas.some((p) => {
             const anterior = origens.obter(chave(p.url))

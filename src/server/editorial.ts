@@ -1,4 +1,5 @@
 import { normalizar } from '../data/busqueda.ts'
+import { protegerEdicao } from './rascunhos.ts'
 import { paginacao } from '../data/paginacao.ts'
 import { comDecisao, idsComDecisao } from './decisoes.ts'
 import { chaveProcesso, type Sancao } from '../data/sancoes.ts'
@@ -220,6 +221,7 @@ export function alterar(db: Base, id: string, versao: number, autor: string, d: 
     }
     const data = new Date().toISOString()
     const json = JSON.stringify(ficha)
+    if (d.acao === 'guardar' && !r.publicada) protegerEdicao(db, id, r.trabalho, ficha)
     db.prepare(
       `UPDATE fichas SET trabalho=?, estado=?, versao=versao+1, atualizada=?,
       visivel=CASE WHEN ? IN ('publicar','validar','corrigir') THEN ? WHEN ?='retirar' THEN NULL ELSE visivel END,
